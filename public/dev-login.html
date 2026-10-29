@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testovací přihlášení – {{APP_NAME}}</title>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<div class="container" style="max-width:440px;margin-top:10vh">
+  <form class="card" method="post" action="/auth/dev">
+    <h2>Testovací přihlášení</h2>
+    <p class="muted">Microsoft přihlášení není nastavené a je zapnutý režim DEV_LOGIN. Na produkčním serveru ho vypněte.</p>
+    <label>Jméno</label><input name="name" required value="Učitel Test">
+    <label>Role</label>
+    <select name="role"><option value="teacher">Učitel</option><option value="admin">Správce</option><option value="student">Student</option></select>
+    <input type="hidden" name="return" id="ret">
+    <button class="btn" style="margin-top:1em">Přihlásit</button>
+  </form>
+</div>
+<script>document.getElementById('ret').value = new URLSearchParams(location.search).get('return') || '/';</script>
+</body>
+</html>

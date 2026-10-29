@@ -1,0 +1,106 @@
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+import session from 'express-session';
+import { config } from './config.js';
+
+fs.mkdirSync(config.dataDir, { recursive: true });
+export const db = new DatabaseSync(path.join(config.dataDir, 'kvizarna.db'));
+
+db.exec(`
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS users (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  ms_oid     TEXT UNIQUE,
+  email      TEXT,
+  name       TEXT,
+  role       TEXT NOT NULL DEFAULT 'student',   -- student | teacher | admin
+  created_at INTEGER NOT NULL,
+  last_login INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS quizzes (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title       TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  questions   TEXT NOT NULL DEFAULT '[]',
+  shared      INTEGER NOT NULL DEFAULT 0,          -- 1 = vidí ostatní učitelé (mohou kopírovat)
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS games (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  quiz_id    INTEGER REFERENCES quizzes(id) ON DELETE SET NULL,
+  host_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  quiz_title TEXT NOT NULL,
+  mode       TEXT NOT NULL,
+  started_at INTEGER NOT NULL,
+  ended_at   INTEGER,
+  results    TEXT
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  sid     TEXT PRIMARY KEY,
+  data    TEXT NOT NULL,
+  expires INTEGER NOT NULL
+);
+`);
+
+/** Úložiště relací v SQLite, aby restart serveru neodhlásil učitele. */
+export class SqliteStore extends session.Store {
+  constructor() {
+    super();
+    this.getStmt = db.prepare('SELECT data, expires FROM sessions WHERE sid = ?');
+    this.setStmt = db.prepare('INSERT OR REPLACE INTO sessions (sid, data, expires) VALUES (?, ?, ?)');
+    this.delStmt = db.prepare('DELETE FROM sessions WHERE sid = ?');
+    setInterval(() => db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now()), 3600_000).unref();
+  }
+  expiry(sess) {
+    return sess?.cookie?.expires ? new Date(sess.cookie.expires).getTime() : Date.now() + 86400_000;
+  }
+  get(sid, cb) {
+    try {
+      const row = this.getStmt.get(sid);
+      if (!row || row.expires < Date.now()) return cb(null, null);
+      cb(null, JSON.parse(row.data));
+    } catch (e) { cb(e); }
+  }
+  set(sid, sess, cb) {
+    try { this.setStmt.run(sid, JSON.stringify(sess), this.expiry(sess)); cb?.(null); } catch (e) { cb?.(e); }
+  }
+  destroy(sid, cb) {
+    try { this.delStmt.run(sid); cb?.(null); } catch (e) { cb?.(e); }
+  }
+  touch(sid, sess, cb) { this.set(sid, sess, cb); }
+}
+
+// Migrace: předmět a ročník kvízu (doplněno později).
+const quizCols = db.prepare('PRAGMA table_info(quizzes)').all().map((c) => c.name);
+if (!quizCols.includes('subject')) db.exec("ALTER TABLE quizzes ADD COLUMN subject TEXT NOT NULL DEFAULT ''");
+if (!quizCols.includes('grade')) db.exec('ALTER TABLE quizzes ADD COLUMN grade INTEGER');
+
+export const now = () => Date.now();
+
+/** Předmět: oříznutý text; ročník: celé číslo 1–13, jinak null (neurčeno). */
+export function cleanMeta({ subject, grade } = {}) {
+  const g = parseInt(grade, 10);
+  return {
+    subject: String(subject ?? '').replace(/\s+/g, ' ').trim().slice(0, 60),
+    grade: Number.isInteger(g) && g >= 1 && g <= 13 ? g : null,
+  };
+}
+
+/** questions = již normalizovaný seznam otázek nebo jeho JSON. */
+// Nové kvízy jsou ve výchozím stavu sdílené s ostatními učiteli (učitel to může v editoru vypnout).
+export function insertQuiz({ ownerId, title, description = '', questions, shared = true, subject, grade }) {
+  const m = cleanMeta({ subject, grade });
+  const qs = typeof questions === 'string' ? questions : JSON.stringify(questions);
+  const r = db.prepare(`INSERT INTO quizzes (owner_id, title, description, questions, shared, subject, grade, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(ownerId, String(title || 'Nový kvíz').slice(0, 200), String(description || '').slice(0, 1000), qs, shared ? 1 : 0, m.subject, m.grade, now(), now());
+  return Number(r.lastInsertRowid);
+}

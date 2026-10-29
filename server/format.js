@@ -1,0 +1,61 @@
+// Popis formátu kvízu pro AI asistenty – sdílí ho MCP konektor i ruční „zkopíruj do ChatGPT/Claude/Gemini“.
+
+export const FORMAT_GUIDE = `Kvíz je JSON objekt {"title": "...", "description": "...", "subject": "Matematika", "grade": 7, "questions": [...]}.
+"subject" je předmět, "grade" ročník (1–9 ZŠ; 10–13 = 1.–4. ročník SŠ) – obtížnost a slovní zásobu otázek přizpůsob ročníku.
+Každá otázka má "type", "text" (max ~120 znaků) a volitelně "time" (sekundy na odpověď, 10–120, výchozí 20),
+"points" ("standard" | "double" | "none") a "media" ({"kind": "image"|"video"|"audio"|"youtube", "url": "https://..."}).
+
+Typy otázek:
+- "choice": výběr odpovědi. "options": [{"text": "...", "correct": true|false}] (2–6 možností, max 80 znaků).
+  "multi": true, pokud je správných víc.
+- "truefalse": tvrzení, "answer": true|false.
+- "order": seřazení. "items": položky ve SPRÁVNÉM pořadí (2–8), studentům se zamíchají. V "text" uveď kritérium.
+- "text": krátká napsaná odpověď. "accepted": všechny přijatelné varianty (velikost písmen a diakritika nevadí).
+- "poll": anketa bez správné odpovědi. "options": [{"text": "..."}].
+- "wordcloud": otevřená otázka, z odpovědí vznikne word cloud. "maxWords": 1–3, volitelně "display": "visible" | "hidden" (sbírat skrytě).
+- "open": otevřená otázka na delší odpověď (názor, vysvětlení, nápad). Žáci mohou poslat víc odpovědí a hlasovat pro odpovědi ostatních.
+  Volitelně "maxAnswers": 1–5 (výchozí 3), "display": "visible" (ukázat hned) | "approve" (učitel schvaluje) | "hidden" (sbírat skrytě),
+  "allowVotes": true|false, "showNames": true|false. "time" 0 = bez časového limitu.
+- "slide": snímek prezentace bez odpovídání. "text" = nadpis, "body" = obsah (odrážky přes "\\n").
+- "pin": označení místa na obrázku. Vyžaduje "media" s obrázkem a "pin": {"x": 0–100, "y": 0–100, "r": 3–20}
+  (střed správné oblasti v procentech šířky/výšky obrázku a poloměr v procentech šířky).
+- "reveal": obrázek se postupně odkrývá. Vyžaduje "media" s obrázkem; buď "options" jako u choice,
+  nebo "accepted" pro napsanou odpověď.
+
+Typy "pin" a "reveal" použij jen tehdy, když máš veřejnou https adresu vhodného obrázku (např. z Wikimedia Commons);
+jinak je vynech – učitel obrázek doplní v editoru.
+
+Zásady: otázky věcně správné, jednoznačné, přiměřené věku; u "choice" věrohodné chybné možnosti;
+střídej typy, pokud učitel neurčí jinak; prezentaci můžeš prokládat snímky "slide".`;
+
+export const EXAMPLE = {
+  title: 'Planety sluneční soustavy',
+  description: 'Opakování pro 6. ročník',
+  subject: 'Zeměpis',
+  grade: 6,
+  questions: [
+    { type: 'slide', text: 'Sluneční soustava', body: '• 8 planet\n• Slunce je hvězda' },
+    { type: 'choice', text: 'Která planeta je největší?', time: 20, options: [{ text: 'Jupiter', correct: true }, { text: 'Saturn', correct: false }, { text: 'Země', correct: false }, { text: 'Neptun', correct: false }] },
+    { type: 'truefalse', text: 'Mars je nejblíže Slunci.', answer: false },
+    { type: 'order', text: 'Seřaď planety od Slunce', items: ['Merkur', 'Venuše', 'Země', 'Mars'], time: 30 },
+    { type: 'text', text: 'Jak se jmenuje přirozená družice Země?', accepted: ['Měsíc', 'Luna'] },
+    { type: 'wordcloud', text: 'Co tě na vesmíru nejvíc zajímá?', maxWords: 2 },
+  ],
+};
+
+/** Zadání, které učitel zkopíruje do svého ChatGPT / Claude / Gemini. */
+export function manualPrompt(wish, { subject, grade } = {}) {
+  const meta = [subject && `Předmět: ${subject}`, grade && `Ročník: ${grade}. (přizpůsob tomu obtížnost)`].filter(Boolean).join('\n');
+  return `Jsi zkušený učitel a pomáháš mi připravit kvíz do školní aplikace.
+${meta ? `\n${meta}\n` : ''}
+${wish ? `Co chci: ${wish}\n\n` : 'Nejdřív se mě krátce zeptej, jaký kvíz chci (téma, ročník, počet otázek), pokud to ještě nevíš.\n\n'}Až budeš mít otázky hotové, vypiš je jako JSON v bloku kódu – přesně v tomto formátu:
+
+${FORMAT_GUIDE}
+
+Příklad:
+\`\`\`json
+${JSON.stringify(EXAMPLE, null, 2)}
+\`\`\`
+
+Když tě požádám o úpravy, vždy znovu vypiš celý JSON.`;
+}

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Projektor – {{APP_NAME}}</title>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="host">
+<div class="host-screen">
+  <div class="host-top">
+    <span class="pill" id="tTitle"></span>
+    <span class="pill" id="tProgress"></span>
+    <span class="spacer"></span>
+    <span class="pill hidden" id="tPin"></span>
+    <span class="pill" id="tPlayers"></span>
+    <button class="btn small secondary" id="btnFull" title="Celá obrazovka (F)" style="background:rgba(255,255,255,.2);color:#fff">⛶</button>
+  </div>
+  <div class="host-main" id="main"></div>
+  <div class="host-controls" id="controls"></div>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script type="module" src="/js/host.js"></script>
+</body>
+</html>

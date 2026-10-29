@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{APP_NAME}}</title>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="player">
+<div class="player-screen">
+  <div class="join-box">
+    <h1 class="center" style="font-size:2.4em">{{APP_NAME}}</h1>
+    <form class="card" id="joinForm">
+      <input id="pin" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="PIN hry" required>
+      <button class="btn big" style="width:100%;margin-top:.7em">Připojit se</button>
+    </form>
+    <p class="center" style="margin-top:2em"><a href="/teacher.html" style="color:#fff">Jsem učitel – přihlásit se</a></p>
+  </div>
+</div>
+<script type="module">
+document.getElementById('joinForm').onsubmit = (e) => {
+  e.preventDefault();
+  location.href = '/play.html?pin=' + encodeURIComponent(document.getElementById('pin').value.trim());
+};
+</script>
+</body>
+</html>

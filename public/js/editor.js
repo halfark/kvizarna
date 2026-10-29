@@ -1,0 +1,338 @@
+import { $, el, api, toast, SHAPES, TYPE_INFO, renderMedia, guessMediaKind, revealImage, metaPicker, gradeLabel } from './common.js';
+
+const id = new URLSearchParams(location.search).get('id');
+let quiz = null;
+let sel = 0;
+let dirty = false;
+let saveTimer = null;
+
+const DEFAULTS = {
+  choice: () => ({ options: [{ text: '', correct: true }, { text: '', correct: false }, { text: '', correct: false }, { text: '', correct: false }], multi: false }),
+  truefalse: () => ({ options: [{ text: 'Pravda', correct: true }, { text: 'Nepravda', correct: false }] }),
+  order: () => ({ items: ['', '', '', ''], time: 30 }),
+  pin: () => ({ pin: { x: 50, y: 50, r: 8, aspect: 1 }, time: 30 }),
+  reveal: () => ({ options: [{ text: '', correct: true }, { text: '', correct: false }, { text: '', correct: false }, { text: '', correct: false }], reveal: { cols: 6, rows: 4 }, accepted: [], time: 30 }),
+  text: () => ({ accepted: [''], time: 30 }),
+  wordcloud: () => ({ maxWords: 1, points: 'none', time: 60 }),
+  open: () => ({ display: 'visible', maxAnswers: 3, allowVotes: true, showNames: false, points: 'none', time: 0 }),
+  poll: () => ({ options: [{ text: '' }, { text: '' }], points: 'none' }),
+  slide: () => ({ body: '', points: 'none', time: 0 }),
+};
+
+function newQuestion(type) {
+  return { id: crypto.randomUUID(), type, text: '', time: 20, points: 'standard', manualStart: false, media: null, ...DEFAULTS[type]() };
+}
+
+async function init() {
+  const me = await api('/me');
+  for (const p of me.ai.providers) $('#aiProvider').append(el('option', { value: p.id, selected: p.id === me.ai.default }, p.label));
+  if (!me.ai.providers.length) $('#btnAiAdd').classList.add('hidden');
+
+  quiz = await api(`/quizzes/${id}`);
+  if (!quiz.canEdit) { toast('Tento kvíz nemůžete upravovat', true); return; }
+  $('#title').value = quiz.title;
+  $('#shared').checked = quiz.shared;
+  // Předmět, ročník a popis – podle nich se kvíz řadí do složek a AI volí obtížnost.
+  $('#quizMeta').append(el('div', { class: 'row', style: { alignItems: 'flex-end' } },
+    el('div', { style: { flex: 2, minWidth: '18em' } }, metaPicker(me, quiz, changed)),
+    el('div', { style: { flex: 3, minWidth: '14em' } }, el('label', {}, 'Popis (nepovinné)'),
+      el('input', { value: quiz.description || '', maxlength: 1000, placeholder: 'např. opakování před písemkou, kapitola 4',
+        oninput: (e) => { quiz.description = e.target.value; changed(); } }))));
+  $('#typePicker').append(...Object.entries(TYPE_INFO).map(([t, info]) => el('button', { onclick: () => addQuestion(t) },
+    el('span', { class: 'ico' }, info.ico), el('b', {}, info.label), el('div', { class: 'muted', style: { fontSize: '.8em' } }, info.desc))));
+  renderList();
+  renderEdit();
+}
+
+function changed() {
+  dirty = true;
+  $('#saveState').textContent = 'Neuloženo';
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(save, 1500);
+}
+
+async function save() {
+  clearTimeout(saveTimer);
+  if (!quiz) return;
+  try {
+    $('#saveState').textContent = 'Ukládám…';
+    await api(`/quizzes/${id}`, { method: 'PUT', body: { title: $('#title').value, description: quiz.description, subject: quiz.subject, grade: quiz.grade, shared: $('#shared').checked, questions: quiz.questions } });
+    dirty = false;
+    $('#saveState').textContent = 'Uloženo ✓';
+  } catch (e) {
+    $('#saveState').textContent = 'Chyba ukládání';
+    toast(e.message, true);
+  }
+}
+
+$('#btnSave').onclick = save;
+$('#title').oninput = changed;
+$('#shared').onchange = changed;
+window.addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
+document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); save(); } });
+
+function addQuestion(type) {
+  quiz.questions.splice(sel + 1, 0, newQuestion(type));
+  sel = quiz.questions.length === 1 ? 0 : sel + 1;
+  $('#dlgType').close();
+  changed();
+  renderList();
+  renderEdit();
+}
+$('#btnAdd').onclick = () => $('#dlgType').showModal();
+
+function renderList() {
+  const qs = quiz.questions;
+  $('#qList').replaceChildren(...qs.map((q, i) => el('div', {
+    class: `q-item${i === sel ? ' active' : ''}`,
+    onclick: () => { sel = i; renderList(); renderEdit(); },
+  }, el('b', {}, i + 1), el('span', {}, TYPE_INFO[q.type].ico),
+  el('span', { class: 't' }, q.text || el('i', { class: 'muted' }, TYPE_INFO[q.type].label)))));
+}
+
+function move(delta) {
+  const j = sel + delta;
+  if (j < 0 || j >= quiz.questions.length) return;
+  const qs = quiz.questions;
+  [qs[sel], qs[j]] = [qs[j], qs[sel]];
+  sel = j;
+  changed(); renderList(); renderEdit();
+}
+
+/* ---------- Pomocné prvky formuláře ---------- */
+const field = (label, input) => el('div', {}, el('label', {}, label), input);
+function textInput(obj, key, opts = {}) {
+  const tag = opts.multiline ? 'textarea' : 'input';
+  return el(tag, { value: obj[key] ?? '', placeholder: opts.placeholder || '', maxlength: opts.max || 500, rows: opts.rows || 3,
+    oninput: (e) => { obj[key] = e.target.value; changed(); if (opts.list) renderList(); } });
+}
+function numInput(obj, key, min, max, after) {
+  return el('input', { type: 'number', min, max, value: obj[key], style: { maxWidth: '8em' },
+    oninput: (e) => { obj[key] = Number(e.target.value); changed(); after?.(); } });
+}
+
+function mediaEditor(q, { required = false, imageOnly = false, onChange } = {}) {
+  const box = el('div');
+  const preview = el('div', { class: 'media-preview' });
+  const urlIn = el('input', { placeholder: imageOnly ? 'URL obrázku' : 'URL obrázku, videa, zvuku nebo odkaz na YouTube', value: q.media?.url?.startsWith('/uploads/') ? '' : q.media?.url || '' });
+  const file = el('input', { type: 'file', accept: imageOnly ? 'image/*' : 'image/*,video/mp4,video/webm,audio/*', class: 'hidden' });
+
+  const draw = () => {
+    preview.replaceChildren();
+    if (q.media) {
+      if (!onChange) preview.append(renderMedia(q.media));
+      preview.append(el('button', { class: 'btn small danger', style: { marginTop: '.4em' }, onclick: () => { q.media = null; urlIn.value = ''; changed(); draw(); onChange?.(); } }, 'Odebrat médium'));
+    }
+  };
+  urlIn.onchange = () => {
+    const url = urlIn.value.trim();
+    q.media = url ? { kind: imageOnly ? 'image' : guessMediaKind(url), url } : null;
+    changed(); draw(); onChange?.();
+  };
+  file.onchange = async () => {
+    if (!file.files[0]) return;
+    const fd = new FormData();
+    fd.append('file', file.files[0]);
+    try {
+      toast('Nahrávám…');
+      const r = await api('/upload', { body: fd });
+      q.media = { kind: r.kind, url: r.url };
+      urlIn.value = '';
+      changed(); draw(); onChange?.();
+      toast('Nahráno');
+    } catch (e) { toast(e.message, true); }
+  };
+  box.append(el('label', {}, imageOnly ? 'Obrázek' : 'Obrázek, video nebo zvuk', required ? ' *' : ''),
+    el('div', { class: 'row' }, el('button', { class: 'btn secondary small', onclick: () => file.click() }, '📁 Nahrát soubor'),
+      el('span', { class: 'muted' }, 'nebo'), el('div', { style: { flex: 1 } }, urlIn)), file, preview);
+  draw();
+  return box;
+}
+
+function optionsEditor(q, { correctToggle = true, max = 6, fixed = false } = {}) {
+  const box = el('div');
+  const draw = () => {
+    box.replaceChildren(el('label', {}, correctToggle ? 'Možnosti (zaškrtněte správné)' : 'Možnosti'),
+      ...q.options.map((o, i) => el('div', { class: `opt-row opt-${i}` },
+        el('span', { class: 'swatch' }),
+        el('span', { class: 'shape' }, SHAPES[i]),
+        el('input', { type: 'text', value: o.text, maxlength: 200, disabled: fixed, placeholder: `Možnost ${i + 1}`, oninput: (e) => { o.text = e.target.value; changed(); } }),
+        correctToggle ? el('input', { type: 'checkbox', checked: o.correct, title: 'Správná odpověď', onchange: (e) => {
+          if (!q.multi && e.target.checked) q.options.forEach((x) => (x.correct = false));
+          o.correct = e.target.checked;
+          changed(); draw();
+        } }) : null,
+        !fixed && q.options.length > 2 ? el('button', { class: 'btn ghost small', title: 'Odebrat', onclick: () => { q.options.splice(i, 1); changed(); draw(); } }, '✕') : null)),
+      !fixed && q.options.length < max ? el('button', { class: 'btn ghost small', onclick: () => { q.options.push({ text: '', correct: false }); changed(); draw(); } }, '+ Přidat možnost') : null);
+  };
+  draw();
+  return box;
+}
+
+function listEditor(arr, label, placeholder, { min = 1, max = 8, numbered = false } = {}) {
+  const box = el('div');
+  const draw = () => box.replaceChildren(el('label', {}, label),
+    ...arr.map((v, i) => el('div', { class: 'opt-row' },
+      numbered ? el('b', { style: { width: '1.5em' } }, `${i + 1}.`) : null,
+      el('input', { type: 'text', value: v, placeholder, maxlength: 150, oninput: (e) => { arr[i] = e.target.value; changed(); } }),
+      arr.length > min ? el('button', { class: 'btn ghost small', onclick: () => { arr.splice(i, 1); changed(); draw(); } }, '✕') : null)),
+    arr.length < max ? el('button', { class: 'btn ghost small', onclick: () => { arr.push(''); changed(); draw(); } }, '+ Přidat') : null);
+  draw();
+  return box;
+}
+
+function pinEditor(q) {
+  const box = el('div');
+  const draw = () => {
+    box.replaceChildren();
+    if (!q.media?.url) return box.append(el('p', { class: 'muted' }, 'Nejdřív vložte obrázek, pak na něj klikněte pro označení správného místa.'));
+    const img = el('img', { src: q.media.url, alt: '', style: { maxHeight: '420px' } });
+    const zone = el('div', { class: 'pin-zone' });
+    const place = () => {
+      const a = q.pin.aspect || 1;
+      Object.assign(zone.style, { left: `${q.pin.x - q.pin.r}%`, top: `${q.pin.y - q.pin.r * a}%`, width: `${2 * q.pin.r}%`, height: `${2 * q.pin.r * a}%` });
+    };
+    img.onload = () => { q.pin.aspect = img.naturalWidth / img.naturalHeight; place(); };
+    const wrap = el('div', { class: 'pin-wrap', style: { cursor: 'crosshair' }, onclick: (e) => {
+      const r = img.getBoundingClientRect();
+      q.pin.x = Math.round(((e.clientX - r.left) / r.width) * 1000) / 10;
+      q.pin.y = Math.round(((e.clientY - r.top) / r.height) * 1000) / 10;
+      place(); changed();
+    } }, img, zone);
+    const radius = el('input', { type: 'range', min: 2, max: 30, value: q.pin.r, oninput: (e) => { q.pin.r = Number(e.target.value); place(); changed(); } });
+    place();
+    box.append(el('label', {}, 'Klikněte na správné místo'), wrap, field('Tolerance (velikost oblasti)', radius));
+  };
+  draw();
+  return { node: box, redraw: draw };
+}
+
+function revealEditor(q) {
+  const box = el('div');
+  const draw = () => {
+    box.replaceChildren();
+    if (q.media?.url) {
+      const r = revealImage(q.media.url, q.reveal.cols, q.reveal.rows, q.id);
+      r.update(0.35);
+      r.node.querySelector('img').style.maxHeight = '300px';
+      box.append(el('label', {}, 'Náhled (cca třetina odkryta)'), r.node);
+    }
+    box.append(el('div', { class: 'row' },
+      field('Sloupců', numInput(q.reveal, 'cols', 2, 12, draw)), field('Řádků', numInput(q.reveal, 'rows', 2, 12, draw))));
+  };
+  draw();
+  const mode = el('select', { onchange: (e) => {
+    if (e.target.value === 'text') { q.options = []; if (!q.accepted.length) q.accepted.push(''); }
+    else if (!q.options.length) q.options = DEFAULTS.reveal().options;
+    changed(); renderEdit();
+  } }, el('option', { value: 'options', selected: q.options.length > 0 }, 'Výběr z možností'),
+  el('option', { value: 'text', selected: !q.options.length }, 'Napsat odpověď'));
+  return { node: box, redraw: draw, mode };
+}
+
+function renderEdit() {
+  const ed = $('#qEdit');
+  const q = quiz.questions[sel];
+  if (!q) {
+    return ed.replaceChildren(el('div', { class: 'center' }, el('h3', {}, 'Kvíz je zatím prázdný'),
+      el('button', { class: 'btn', onclick: () => $('#dlgType').showModal() }, '+ Přidat první otázku')));
+  }
+  const info = TYPE_INFO[q.type];
+  const parts = [
+    el('div', { class: 'row', style: { justifyContent: 'space-between' } },
+      el('h3', { style: { margin: 0 } }, `${info.ico} ${info.label}`),
+      el('div', { class: 'row' },
+        el('button', { class: 'btn ghost small', onclick: () => move(-1) }, '▲'),
+        el('button', { class: 'btn ghost small', onclick: () => move(1) }, '▼'),
+        el('button', { class: 'btn ghost small', onclick: () => { const c = structuredClone(q); c.id = crypto.randomUUID(); quiz.questions.splice(sel + 1, 0, c); sel++; changed(); renderList(); renderEdit(); } }, 'Duplikovat'),
+        el('button', { class: 'btn danger small', onclick: () => { if (!confirm('Smazat?')) return; quiz.questions.splice(sel, 1); sel = Math.max(0, sel - 1); changed(); renderList(); renderEdit(); } }, 'Smazat'))),
+    field(q.type === 'slide' ? 'Nadpis snímku' : 'Text otázky', textInput(q, 'text', { list: true, placeholder: q.type === 'slide' ? 'Nadpis' : 'Na co se ptáte?' })),
+  ];
+
+  let pin = null, reveal = null;
+  const imageOnly = q.type === 'pin' || q.type === 'reveal';
+  const onMedia = q.type === 'pin' ? () => pin.redraw() : q.type === 'reveal' ? () => reveal.redraw() : undefined;
+  parts.push(mediaEditor(q, { required: imageOnly, imageOnly, onChange: onMedia }));
+
+  switch (q.type) {
+    case 'choice':
+      parts.push(el('label', { class: 'inline' }, el('input', { type: 'checkbox', checked: q.multi, onchange: (e) => { q.multi = e.target.checked; changed(); } }), 'Více správných odpovědí'));
+      parts.push(optionsEditor(q));
+      break;
+    case 'truefalse':
+      parts.push(optionsEditor(q, { fixed: true }));
+      break;
+    case 'poll':
+      parts.push(optionsEditor(q, { correctToggle: false }));
+      break;
+    case 'order':
+      parts.push(listEditor(q.items, 'Položky ve SPRÁVNÉM pořadí (studentům se zamíchají)', 'Položka', { min: 2, numbered: true }));
+      break;
+    case 'text':
+      parts.push(listEditor(q.accepted, 'Přijímané odpovědi (nezáleží na velikosti písmen a diakritice, toleruje 1 překlep)', 'Správná odpověď', { max: 20 }));
+      break;
+    case 'wordcloud':
+      parts.push(field('Kolik slov může každý poslat', numInput(q, 'maxWords', 1, 3)));
+      parts.push(field('Zobrazení na projektoru (lze přepnout i během hry)', el('select', { onchange: (e) => { q.display = e.target.value; changed(); } },
+        [['visible', 'Zobrazovat hned'], ['hidden', 'Skryté, odkryji sám']].map(([v, l]) => el('option', { value: v, selected: (q.display || 'visible') === v }, l)))));
+      break;
+    case 'open': {
+      const check = (key, label) => el('label', { class: 'inline' },
+        el('input', { type: 'checkbox', checked: q[key], onchange: (e) => { q[key] = e.target.checked; changed(); } }), label);
+      parts.push(field('Zobrazení odpovědí na projektoru (lze přepnout i během hry)', el('select', { onchange: (e) => { q.display = e.target.value; changed(); } },
+        [['visible', 'Zobrazovat hned'], ['approve', 'Nejdřív schvaluji'], ['hidden', 'Skryté, odkryji sám']]
+          .map(([v, l]) => el('option', { value: v, selected: q.display === v }, l)))));
+      parts.push(field('Kolik odpovědí může každý žák poslat', numInput(q, 'maxAnswers', 1, 5)));
+      parts.push(el('div', {}, check('allowVotes', 'Hlasování 👍 pro odpovědi'), check('showNames', 'Zobrazovat jména autorů')));
+      break;
+    }
+    case 'pin':
+      pin = pinEditor(q);
+      parts.push(pin.node);
+      break;
+    case 'reveal':
+      reveal = revealEditor(q);
+      parts.push(reveal.node, field('Způsob odpovědi', reveal.mode));
+      parts.push(q.options.length ? optionsEditor(q) : listEditor(q.accepted, 'Přijímané odpovědi', 'Odpověď', { max: 20 }));
+      break;
+    case 'slide':
+      parts.push(field('Text snímku', textInput(q, 'body', { multiline: true, rows: 8, max: 3000, placeholder: 'Obsah snímku (odrážky, poznámky…)' })));
+      break;
+  }
+
+  if (q.type !== 'slide') {
+    const scored = !['poll', 'wordcloud', 'open'].includes(q.type);
+    parts.push(el('div', { class: 'row', style: { marginTop: '.8em', alignItems: 'flex-end' } },
+      field('Čas (s)', el('select', { onchange: (e) => { q.time = Number(e.target.value); changed(); } },
+        [0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 600].map((t) => el('option', { value: t, selected: q.time === t }, t ? `${t} s` : 'bez limitu')))),
+      scored ? field('Body', el('select', { onchange: (e) => { q.points = e.target.value; changed(); } },
+        [['standard', 'Standardní'], ['double', 'Dvojnásobné'], ['none', 'Bez bodů']].map(([v, l]) => el('option', { value: v, selected: q.points === v }, l)))) : null,
+      el('label', { class: 'inline' }, el('input', { type: 'checkbox', checked: q.manualStart, onchange: (e) => { q.manualStart = e.target.checked; changed(); } }),
+        'Odpovídání spustím ručně (např. po přehrání videa)')));
+  }
+  ed.replaceChildren(...parts);
+}
+
+/* ---------- AI doplnění ---------- */
+$('#btnAiAdd').onclick = () => $('#dlgAi').showModal();
+$('#aiForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const go = $('#aiGo');
+  go.disabled = true;
+  go.textContent = 'Generuji…';
+  try {
+    const gen = await api('/ai/generate', { body: {
+      topic: $('#aiTopic').value, sourceText: $('#aiText').value, count: Number($('#aiCount').value),
+      provider: $('#aiProvider').value, types: ['choice', 'truefalse', 'order', 'text'],
+      grade: quiz.grade ? gradeLabel(quiz.grade) : '', subject: quiz.subject,
+    } });
+    quiz.questions.push(...gen.questions);
+    sel = quiz.questions.length - gen.questions.length;
+    $('#dlgAi').close();
+    changed(); renderList(); renderEdit();
+    toast(`Přidáno ${gen.questions.length} otázek`);
+  } catch (err) { toast(err.message, true); }
+  finally { go.disabled = false; go.textContent = 'Vygenerovat a přidat'; }
+};
+
+init().catch((e) => toast(e.message, true));

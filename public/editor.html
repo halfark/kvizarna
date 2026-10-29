@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Editor kvízu – {{APP_NAME}}</title>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="btn ghost small" href="/teacher.html">← Zpět</a>
+  <input id="title" style="max-width:420px;font-weight:700" placeholder="Název kvízu">
+  <span class="spacer"></span>
+  <span class="muted" id="saveState"></span>
+  <label class="inline" style="margin:0"><input type="checkbox" id="shared"> Sdílet s kolegy</label>
+  <button class="btn secondary small" id="btnAiAdd">✨ Doplnit s AI</button>
+  <button class="btn small" id="btnSave">Uložit</button>
+</header>
+<main class="container" style="max-width:1300px">
+  <section class="card" id="quizMeta" style="margin-bottom:1em"></section>
+  <div class="editor">
+    <aside>
+      <div class="q-list" id="qList"></div>
+      <button class="btn secondary" style="width:100%;margin-top:.6em" id="btnAdd">+ Přidat otázku / snímek</button>
+    </aside>
+    <section class="card" id="qEdit"></section>
+  </div>
+</main>
+
+<dialog id="dlgType">
+  <h2>Vyberte typ</h2>
+  <div class="type-picker" id="typePicker"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:1em"><button class="btn ghost" onclick="this.closest('dialog').close()">Zrušit</button></div>
+</dialog>
+
+<dialog id="dlgAi">
+  <h2>✨ Doplnit otázky pomocí AI</h2>
+  <form id="aiForm">
+    <label>Téma nebo zadání</label><input id="aiTopic" required>
+    <label>Podkladový text (nepovinné)</label><textarea id="aiText" rows="4"></textarea>
+    <div class="row"><div style="flex:1"><label>Počet</label><input id="aiCount" type="number" value="5" min="1" max="30"></div>
+      <div style="flex:1"><label>AI služba</label><select id="aiProvider"></select></div></div>
+    <div class="row" style="justify-content:flex-end;margin-top:1em">
+      <button type="button" class="btn ghost" onclick="this.closest('dialog').close()">Zrušit</button>
+      <button class="btn" id="aiGo">Vygenerovat a přidat</button>
+    </div>
+  </form>
+</dialog>
+
+<script type="module" src="/js/editor.js"></script>
+</body>
+</html>

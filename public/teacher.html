@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moje kvízy – {{APP_NAME}}</title>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="logo" href="/teacher.html" id="logo">{{APP_NAME}}</a>
+  <span class="spacer"></span>
+  <span class="who" id="who"></span>
+  <a class="btn ghost small" href="/auth/logout">Odhlásit</a>
+</header>
+<main class="container">
+  <div class="row" style="justify-content:space-between;margin-bottom:1em">
+    <div class="tabs" id="tabs">
+      <button data-tab="mine" class="active">Moje kvízy</button>
+      <button data-tab="shared">Sdílené ve škole</button>
+      <button data-tab="games">Výsledky her</button>
+      <button data-tab="users" class="hidden" id="tabUsers">Uživatelé</button>
+    </div>
+    <div class="row">
+      <button class="btn secondary" id="btnImport">Importovat</button>
+      <button class="btn secondary" id="btnAi">✨ Vytvořit s AI</button>
+      <button class="btn" id="btnNew">+ Nový kvíz</button>
+    </div>
+  </div>
+  <div id="content"></div>
+</main>
+
+<dialog id="dlgStart">
+  <h2>Spustit „<span id="startTitle"></span>“</h2>
+  <label>Režim</label>
+  <label class="inline"><input type="radio" name="mode" value="quiz" checked> Kvíz (body, časomíra, pořadí)</label><br>
+  <label class="inline"><input type="radio" name="mode" value="present"> Prezentace (bez bodů a časomíry, krokování šipkami)</label>
+  <label>Připojení studentů</label>
+  <label class="inline"><input type="checkbox" id="optLogin"> Vyžadovat přihlášení školním účtem Microsoft</label><br>
+  <label class="inline"><input type="checkbox" id="optDevices" checked> Zobrazit otázky a obrázky i na zařízeních studentů</label>
+  <div class="row" style="justify-content:flex-end;margin-top:1.2em">
+    <button class="btn ghost" value="cancel" formmethod="dialog" onclick="this.closest('dialog').close()">Zrušit</button>
+    <button class="btn" id="btnStartGo">▶ Spustit na projektoru</button>
+  </div>
+</dialog>
+
+<dialog id="dlgAi" style="max-width:min(760px,94vw)">
+  <h2>✨ Vytvořit kvíz s AI</h2>
+  <div id="aiMeta" style="margin-bottom:.8em"></div>
+  <div class="tabs" id="aiTabs">
+    <button data-pane="manual" class="active">Z mého AI chatu</button>
+    <button data-pane="connector">Propojit moje AI</button>
+    <button data-pane="server" id="aiTabServer" class="hidden">AI na serveru</button>
+  </div>
+
+  <div class="ai-pane" data-pane="manual">
+    <p class="muted">Funguje s ChatGPT, Claude, Gemini, Copilotem i jiným chatem – použijete svůj vlastní účet.</p>
+    <label>1. Co chcete za kvíz? (nepovinné – můžete to napsat až v chatu)</label>
+    <textarea id="mWish" rows="3" placeholder="např. 15 otázek na Present Perfect pro 8. třídu, různé typy, na začátek úvodní snímek"></textarea>
+    <div class="row" style="margin-top:.6em">
+      <button class="btn" type="button" id="mCopy">📋 Zkopírovat zadání pro AI</button>
+      <a class="btn secondary small" href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a>
+      <a class="btn secondary small" href="https://claude.ai/new" target="_blank" rel="noopener">Claude</a>
+      <a class="btn secondary small" href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a>
+      <a class="btn secondary small" href="https://copilot.microsoft.com/" target="_blank" rel="noopener">Copilot</a>
+    </div>
+    <label style="margin-top:1em">2. Vložte zadání do chatu, dolaďte otázky a odpověď AI s JSONem vložte sem</label>
+    <textarea id="mPaste" rows="6" placeholder='Vložte celou odpověď AI (stačí, když obsahuje { "title": …, "questions": [ … ] })'></textarea>
+    <div class="row" style="justify-content:flex-end;margin-top:1em">
+      <button type="button" class="btn ghost" onclick="this.closest('dialog').close()">Zavřít</button>
+      <button class="btn" type="button" id="mImport">Vytvořit kvíz</button>
+    </div>
+  </div>
+
+  <div class="ai-pane hidden" data-pane="connector">
+    <p>Propojte aplikaci se svým AI asistentem. Pak mu stačí napsat třeba <i>„Vytvoř mi v aplikaci {{APP_NAME}} kvíz o fotosyntéze pro 7. třídu, 12 otázek“</i>
+      a kvíz se rovnou objeví mezi vašimi kvízy. Umí je i upravovat („přidej 3 těžší otázky“).</p>
+    <div id="cState"></div>
+    <details style="margin-top:1em"><summary><b>Claude</b> (claude.ai, aplikace Claude)</summary>
+      <ol><li>Nastavení → <b>Konektory</b> → <b>Přidat vlastní konektor</b>.</li>
+      <li>Název „{{APP_NAME}}“, do pole URL vložte svůj osobní odkaz. Uložte.</li>
+      <li>V novém chatu zapněte konektor v nabídce nástrojů a popište kvíz.</li></ol></details>
+    <details><summary><b>ChatGPT</b></summary>
+      <ol><li>Nastavení → <b>Aplikace a konektory</b> → <b>Pokročilé</b> → zapněte <b>Režim pro vývojáře</b> (dostupnost závisí na typu předplatného).</li>
+      <li>Vytvořte nový konektor, URL = váš osobní odkaz, ověření „Bez ověření“.</li>
+      <li>V chatu ho vyberte v nabídce „+“ a popište kvíz.</li></ol></details>
+    <details><summary><b>Gemini</b></summary>
+      <p>Webová aplikace Gemini vlastní konektory nepodporuje – použijte záložku <b>Z mého AI chatu</b>.
+      V <b>Gemini CLI</b> přidejte do <code>settings.json</code>: <code>"mcpServers": {"kvizarna": {"httpUrl": "VÁŠ_ODKAZ"}}</code>.</p></details>
+    <p class="muted" style="font-size:.85em;margin-top:1em">Odkaz je jako heslo – kdo ho zná, může vytvářet a měnit kvízy ve vašem účtu. Nesdílejte ho; když unikne, vygenerujte nový (starý přestane fungovat).
+      Cloudové AI (claude.ai, ChatGPT) se musí na server dostat z internetu, takže konektor funguje až na veřejné adrese s HTTPS.</p>
+    <div class="row" style="justify-content:flex-end;margin-top:1em"><button type="button" class="btn ghost" onclick="this.closest('dialog').close()">Zavřít</button></div>
+  </div>
+
+  <form id="aiForm" class="ai-pane hidden" data-pane="server">
+    <label>Téma</label>
+    <input id="aiTopic" placeholder="např. Fotosyntéza, Present Perfect, Karel IV.">
+    <label>Podkladový text (nepovinné) – otázky budou vycházet z něj</label>
+    <textarea id="aiText" rows="5" placeholder="Vložte text z učebnice, poznámky…"></textarea>
+    <div class="row" style="align-items:flex-start">
+      <div style="flex:1"><label>Počet otázek</label><input id="aiCount" type="number" min="1" max="30" value="10"></div>
+      <div style="flex:1"><label>Obtížnost</label>
+        <select id="aiDiff"><option>lehká</option><option selected>střední</option><option>těžká</option></select></div>
+    </div>
+    <div class="row" style="align-items:flex-start">
+      <div style="flex:1"><label>Jazyk otázek</label><input id="aiLang" value="čeština"></div>
+      <div style="flex:1"><label>AI služba</label><select id="aiProvider"></select></div>
+    </div>
+    <label>Typy otázek</label>
+    <div id="aiTypes"></div>
+    <div class="row" style="justify-content:flex-end;margin-top:1.2em">
+      <button type="button" class="btn ghost" onclick="this.closest('dialog').close()">Zrušit</button>
+      <button class="btn" id="aiGo">Vygenerovat</button>
+    </div>
+  </form>
+</dialog>
+<input type="file" id="importFile" accept="application/json,.json" class="hidden">
+
+<script type="module" src="/js/teacher.js"></script>
+</body>
+</html>

@@ -1,0 +1,57 @@
+import crypto from 'node:crypto';
+import path from 'node:path';
+
+const env = process.env;
+const list = (v) => (v || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+
+export const config = {
+  appName: env.APP_NAME || 'Kvízy ZŠ Moravský Beroun',
+  port: Number(env.PORT || 3000),
+  // Veřejná adresa serveru – z ní se generuje QR kód a návratová URL pro Microsoft přihlášení.
+  publicUrl: (env.PUBLIC_URL || `http://localhost:${env.PORT || 3000}`).replace(/\/$/, ''),
+  dataDir: path.resolve(env.DATA_DIR || './data'),
+  sessionSecret: env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
+  maxUploadMb: Number(env.MAX_UPLOAD_MB || 50),
+
+  ms: {
+    tenantId: env.MS_TENANT_ID || '',
+    clientId: env.MS_CLIENT_ID || '',
+    clientSecret: env.MS_CLIENT_SECRET || '',
+  },
+  // Kdo je učitel: výčet e-mailů, regulární výraz nad e-mailem, nebo členství ve skupině Entra ID.
+  roles: {
+    adminEmails: list(env.ADMIN_EMAILS),
+    teacherEmails: list(env.TEACHER_EMAILS),
+    teacherEmailRegex: env.TEACHER_EMAIL_REGEX ? new RegExp(env.TEACHER_EMAIL_REGEX, 'i') : null,
+    teacherGroupId: env.TEACHER_GROUP_ID || '',
+  },
+  // Pouze pro lokální zkoušení bez Microsoft účtu. Na produkci nikdy nezapínat.
+  devLogin: env.DEV_LOGIN === 'true',
+
+  // Nabídka předmětů v editoru (učitel může napsat i jiný). Přepsat lze proměnnou SUBJECTS="Matematika,Fyzika,…".
+  subjects: env.SUBJECTS ? env.SUBJECTS.split(',').map((s) => s.trim()).filter(Boolean) : [
+    'Český jazyk', 'Anglický jazyk', 'Německý jazyk', 'Ruský jazyk', 'Matematika', 'Fyzika', 'Chemie', 'Přírodopis',
+    'Zeměpis', 'Dějepis', 'Výchova k občanství', 'Výchova ke zdraví', 'Informatika', 'Prvouka', 'Přírodověda', 'Vlastivěda',
+    'Hudební výchova', 'Výtvarná výchova', 'Tělesná výchova', 'Pracovní činnosti', 'Třídnická hodina',
+  ],
+  // Ročníky 1–9 (ZŠ); GRADE_MAX=13 přidá 1.–4. ročník SŠ.
+  gradeMax: Math.min(13, Math.max(1, Number(env.GRADE_MAX || 9))),
+
+  ai: {
+    anthropic: { apiKey: env.ANTHROPIC_API_KEY || '', model: env.ANTHROPIC_MODEL || 'claude-sonnet-5-5' },
+    openai: {
+      apiKey: env.OPENAI_API_KEY || '',
+      model: env.OPENAI_MODEL || 'gpt-4o-mini',
+      baseUrl: (env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, ''),
+    },
+    azure: {
+      apiKey: env.AZURE_OPENAI_API_KEY || '',
+      endpoint: (env.AZURE_OPENAI_ENDPOINT || '').replace(/\/$/, ''),
+      deployment: env.AZURE_OPENAI_DEPLOYMENT || '',
+      apiVersion: env.AZURE_OPENAI_API_VERSION || '2024-10-21',
+    },
+    defaultProvider: env.AI_PROVIDER || '',
+  },
+};
+
+export const msConfigured = () => Boolean(config.ms.tenantId && config.ms.clientId && config.ms.clientSecret);
