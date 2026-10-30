@@ -60,7 +60,7 @@ async function save() {
   if (!quiz) return;
   try {
     $('#saveState').textContent = 'Ukládám…';
-    await api(`/quizzes/${id}`, { method: 'PUT', body: { title: $('#title').value, description: quiz.description, subject: quiz.subject, grade: quiz.grade, lang: quiz.lang, shared: $('#shared').checked, questions: quiz.questions } });
+    await api(`/quizzes/${id}`, { method: 'PUT', body: { title: $('#title').value, description: quiz.description, subject: quiz.subject, grade: quiz.grade, gradeTo: quiz.gradeTo, lang: quiz.lang, shared: $('#shared').checked, questions: quiz.questions } });
     dirty = false;
     $('#saveState').textContent = 'Uloženo ✓';
   } catch (e) {
@@ -328,7 +328,7 @@ $('#aiForm').onsubmit = async (e) => {
     const gen = await api('/ai/generate', { body: {
       topic: $('#aiTopic').value, sourceText: $('#aiText').value, count: Number($('#aiCount').value),
       provider: $('#aiProvider').value, types: ['choice', 'truefalse', 'order', 'text'],
-      grade: quiz.grade ? gradeLabel(quiz.grade) : '', subject: quiz.subject,
+      grade: quiz.grade ? gradeLabel(quiz.grade, quiz.gradeTo) : '', subject: quiz.subject,
     } });
     quiz.questions.push(...gen.questions);
     sel = quiz.questions.length - gen.questions.length;

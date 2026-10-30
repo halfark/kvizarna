@@ -48,6 +48,7 @@ const DICT = {
     'h.fully': 'Zcela správně: {a} z {b}', 'h.hits': 'Trefilo se: {a} z {b}', 'h.standings': 'Průběžné pořadí',
     'h.presentEnd': 'Konec prezentace', 'h.results': '🏆 Výsledky', 'h.present': 'Prezentace', 'h.quiz': 'Kvíz',
     'h.soundHint': '🔇 Klikněte pro zvuk', 'h.disconnected': 'Spojení se serverem přerušeno…',
+    'h.zoomQr': '🔍 Zvětšit QR kód', 'h.closeQr': 'Zavřít', 'h.joinShort': 'Připoj se: {host} · PIN {pin}',
   },
   en: {
     'join.title': 'Game {pin}', 'join.nick': 'Your nickname', 'join.go': "Let's go!",
@@ -96,6 +97,7 @@ const DICT = {
     'h.fully': 'Fully correct: {a} of {b}', 'h.hits': 'On target: {a} of {b}', 'h.standings': 'Leaderboard',
     'h.presentEnd': 'End of presentation', 'h.results': '🏆 Results', 'h.present': 'Presentation', 'h.quiz': 'Quiz',
     'h.soundHint': '🔇 Click for sound', 'h.disconnected': 'Connection to the server lost…',
+    'h.zoomQr': '🔍 Enlarge QR code', 'h.closeQr': 'Close', 'h.joinShort': 'Join: {host} · PIN {pin}',
   },
 };
 

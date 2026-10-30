@@ -1,5 +1,13 @@
 # Změny
 
+## 1.2.0 – 2026-10-30
+
+- Hudba hraje kapela: kytara (akordy, prstoklad, rockové tlumené údery, sólo), baskytara, bicí a elektrické piano;
+  kapelou zní i odhalení odpovědi, fanfára a připojení hráče. Retro a Elektro zůstávají jako syntezátorové styly.
+- Rozmezí ročníků u kvízu (např. 6.–8. ročník): kvíz je ve složce každého ročníku z rozmezí, zná ho filtr, AI i import/export.
+- Zvětšení QR kódu na celou obrazovku (tlačítko v lobby, klávesa Q).
+- Během spuštěného kvízu je v záhlaví projektoru adresa, PIN a malý QR kód pro dodatečné připojení.
+
 ## 1.1.0 – 2026-10-30
 
 - Avatary zvířátek: žák si při připojení graficky vybere zvíře, barvu, oči a doplněk (lze změnit i v lobby);

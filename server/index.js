@@ -65,7 +65,7 @@ api.get('/me', (req, res) => {
 
 const quizRow = (r) => ({
   id: r.id, title: r.title, description: r.description, shared: Boolean(r.shared),
-  subject: r.subject || '', grade: r.grade ?? null, lang: r.lang || 'auto',
+  subject: r.subject || '', grade: r.grade ?? null, gradeTo: r.grade_to ?? r.grade ?? null, lang: r.lang || 'auto',
   ownerId: r.owner_id, ownerName: r.owner_name, updatedAt: r.updated_at,
   questionCount: JSON.parse(r.questions).length,
 });
@@ -97,7 +97,7 @@ api.get('/quizzes/:id', requireTeacher, (req, res) => {
 api.post('/quizzes', requireTeacher, (req, res) => {
   const b = req.body || {};
   const id = insertQuiz({ ownerId: req.user.id, title: b.title, description: b.description, questions: normalizeQuestions(b.questions),
-    shared: b.shared, subject: b.subject, grade: b.grade, lang: b.lang });
+    shared: b.shared, subject: b.subject, grade: b.grade, gradeTo: b.gradeTo, lang: b.lang });
   res.json({ id });
 });
 
@@ -106,9 +106,9 @@ api.put('/quizzes/:id', requireTeacher, (req, res) => {
   if (!row) return;
   const b = req.body || {};
   const m = cleanMeta(b);
-  db.prepare('UPDATE quizzes SET title = ?, description = ?, questions = ?, shared = ?, subject = ?, grade = ?, lang = ?, updated_at = ? WHERE id = ?')
+  db.prepare('UPDATE quizzes SET title = ?, description = ?, questions = ?, shared = ?, subject = ?, grade = ?, grade_to = ?, lang = ?, updated_at = ? WHERE id = ?')
     .run(String(b.title || 'Bez názvu').slice(0, 200), String(b.description || '').slice(0, 1000),
-      JSON.stringify(normalizeQuestions(b.questions)), b.shared ? 1 : 0, m.subject, m.grade, cleanLang(b.lang), now(), row.id);
+      JSON.stringify(normalizeQuestions(b.questions)), b.shared ? 1 : 0, m.subject, m.grade, m.gradeTo, cleanLang(b.lang), now(), row.id);
   res.json({ ok: true });
 });
 
@@ -117,8 +117,12 @@ api.patch('/quizzes/:id', requireTeacher, (req, res) => {
   const row = loadQuiz(req, res, { write: true });
   if (!row) return;
   const b = req.body || {};
-  const m = cleanMeta({ subject: 'subject' in b ? b.subject : row.subject, grade: 'grade' in b ? b.grade : row.grade });
-  db.prepare('UPDATE quizzes SET subject = ?, grade = ?, updated_at = ? WHERE id = ?').run(m.subject, m.grade, now(), row.id);
+  const m = cleanMeta({
+    subject: 'subject' in b ? b.subject : row.subject,
+    grade: 'grade' in b ? b.grade : row.grade,
+    gradeTo: 'grade' in b ? b.gradeTo : row.grade_to,
+  });
+  db.prepare('UPDATE quizzes SET subject = ?, grade = ?, grade_to = ?, updated_at = ? WHERE id = ?').run(m.subject, m.grade, m.gradeTo, now(), row.id);
   res.json({ ok: true });
 });
 
@@ -127,7 +131,7 @@ api.post('/quizzes/:id/copy', requireTeacher, (req, res) => {
   if (!row) return;
   // Kopie zůstává soukromá, aby se ve sdílených kvízech neobjevovaly duplikáty.
   const id = insertQuiz({ ownerId: req.user.id, title: `${row.title} (kopie)`, description: row.description, questions: row.questions,
-    shared: false, subject: row.subject, grade: row.grade, lang: row.lang });
+    shared: false, subject: row.subject, grade: row.grade, gradeTo: row.grade_to, lang: row.lang });
   res.json({ id });
 });
 
@@ -143,7 +147,7 @@ api.get('/quizzes/:id/export', requireTeacher, (req, res) => {
   const row = loadQuiz(req, res);
   if (!row) return;
   res.setHeader('Content-Disposition', `attachment; filename="kviz-${row.id}.json"`);
-  res.json({ title: row.title, description: row.description, subject: row.subject, grade: row.grade, lang: row.lang, questions: JSON.parse(row.questions) });
+  res.json({ title: row.title, description: row.description, subject: row.subject, grade: row.grade, gradeTo: row.grade_to, lang: row.lang, questions: JSON.parse(row.questions) });
 });
 
 api.post('/ai/generate', requireTeacher, async (req, res) => {
@@ -175,7 +179,9 @@ api.post('/ai/import', requireTeacher, (req, res) => {
   // Předmět a ročník zvolené v dialogu mají přednost před tím, co napsala AI.
   const chosen = cleanMeta(req.body);
   const id = insertQuiz({ ownerId: req.user.id, title: data.title || 'Kvíz z AI', description: data.description, questions,
-    subject: chosen.subject || data.subject, grade: chosen.grade ?? data.grade, lang: data.lang });
+    subject: chosen.subject || data.subject,
+    ...(chosen.grade != null ? { grade: chosen.grade, gradeTo: chosen.gradeTo } : { grade: data.grade, gradeTo: data.gradeTo }),
+    lang: data.lang });
   res.json({ id, count: questions.length });
 });
 

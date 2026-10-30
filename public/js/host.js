@@ -65,9 +65,12 @@ function render() {
   $('#tTitle').textContent = s.title;
   $('#tProgress').textContent = s.index >= 0 && s.phase !== 'end' ? `${s.index + 1} / ${s.total}` : s.mode === 'present' ? t('h.present') : t('h.quiz');
   $('#tPlayers').textContent = `👥 ${s.players.length}`;
+  // Během hry se lze stále připojit – adresa, PIN a malý QR kód jsou v záhlaví.
   const tPin = $('#tPin');
-  tPin.textContent = `PIN ${s.pin}`;
-  tPin.classList.toggle('hidden', s.phase === 'lobby');
+  $('#tPinText').textContent = t('h.joinShort', { host: new URL(s.joinUrl).host, pin: formatPin(s.pin) });
+  if ($('#tPinQr').getAttribute('src') !== s.qr) $('#tPinQr').src = s.qr;
+  tPin.title = t('h.zoomQr');
+  tPin.classList.toggle('hidden', s.phase === 'lobby' || s.phase === 'end' || s.locked);
   document.title = `${s.title} – ${s.pin}`;
 
   renderControls(q);
@@ -101,7 +104,6 @@ function renderControls(q) {
   }
   if (s.mode === 'present' && s.index > 0 && s.phase !== 'end' && s.phase !== 'lobby') c.unshift(btn(t('h.prev'), () => emit('host:prev'), 'secondary'));
   c.push(el('span', { style: { flex: 1 } }));
-  if (s.phase !== 'lobby' && s.phase !== 'end') c.push(el('span', { class: 'pill' }, t('h.joinAt', { host: new URL(s.joinUrl).host, pin: s.pin })));
   if (s.phase !== 'end') c.push(btn(t('h.end'), () => confirm(t('h.endConfirm')) && emit('host:end'), 'secondary'));
   else c.push(el('a', { class: 'btn secondary', href: '/teacher.html' }, t('h.backToList')));
   controls.replaceChildren(...c);
@@ -129,12 +131,14 @@ function lobby() {
   });
   return el('div', {},
     el('div', { class: 'lobby' },
-      el('div', { class: 'qr' }, el('img', { src: s.qr, alt: 'QR' })),
+      el('div', { class: 'qr-box' },
+        el('button', { class: 'qr', type: 'button', title: t('h.zoomQr'), onclick: openQr }, el('img', { src: s.qr, alt: 'QR' })),
+        el('button', { class: 'btn small secondary qr-zoom', type: 'button', onclick: openQr }, t('h.zoomQr'))),
       el('div', {},
         el('div', { style: { fontSize: '1.5em', fontWeight: 600 } }, t('h.scan')),
         el('div', { style: { fontSize: '2em', fontWeight: 800 } }, new URL(s.joinUrl).host),
         el('div', { style: { fontSize: '1.3em', marginTop: '.5em' } }, t('h.enterPin')),
-        el('div', { class: 'pin-big' }, s.pin.replace(/(\d{3})(\d{3})/, '$1 $2')),
+        el('div', { class: 'pin-big' }, formatPin(s.pin)),
         s.requireLogin ? el('div', { class: 'pill', style: { display: 'inline-block', marginTop: '.6em' } }, t('h.login')) : null)),
     el('div', { style: { marginTop: '1.5em', fontSize: '1.2em', fontWeight: 700 } },
       s.players.length ? t('h.joined', { n: s.players.length }) : t('h.waiting'),
@@ -550,6 +554,26 @@ function openPlayersList() {
   dlg.showModal();
 }
 
+/* ---------- Zvětšený QR kód (lobby i během hry, klávesa Q) ---------- */
+const formatPin = (pin) => String(pin).replace(/(\d{3})(\d{3})/, '$1 $2');
+$('#tPin').onclick = openQr;
+
+function openQr() {
+  if (!s || document.querySelector('.qr-dlg[open]')) return;
+  document.querySelectorAll('.qr-dlg').forEach((d) => d.remove());
+  const dlg = el('dialog', { class: 'qr-dlg', onclick: (e) => { if (e.target === dlg) dlg.close(); } },
+    el('img', { src: s.qr, alt: 'QR' }),
+    el('div', { class: 'qr-dlg-info' },
+      el('div', { style: { fontSize: '1.4em', fontWeight: 600 } }, t('h.scan')),
+      el('div', { style: { fontSize: '2em', fontWeight: 800 } }, new URL(s.joinUrl).host),
+      el('div', { style: { fontSize: '1.3em' } }, t('h.enterPin')),
+      el('div', { class: 'pin-big' }, formatPin(s.pin)),
+      el('button', { class: 'btn big', type: 'button', onclick: () => dlg.close() }, t('h.closeQr'))));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
 $('#btnFull').onclick = toggleFull;
 function toggleFull() {
   if (document.fullscreenElement) document.exitFullscreen();
@@ -559,6 +583,7 @@ function toggleFull() {
 document.addEventListener('keydown', (e) => {
   if (!s || e.target.closest('input, textarea, select') || document.querySelector('dialog[open]')) return;
   if (e.key === 'f' || e.key === 'F') toggleFull();
+  if (e.key === 'q' || e.key === 'Q') openQr();
   if (e.key === 'm' || e.key === 'M') { audio.settings.music = !audio.settings.music; audio.saveSettings(); toast(audio.settings.music ? '🎵 Hudba zapnuta' : '🔇 Hudba vypnuta'); }
   if (e.key === 'ArrowLeft' || e.key === 'PageUp') emit('host:prev');
   if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {

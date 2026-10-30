@@ -35,32 +35,33 @@ const ZNELKA = [
 
 export const THEMES = {
   znelka: {
-    label: 'Kvízová znělka', bpm: [104, 132], lead: 'square', pad: 'triangle', bassWave: 'triangle',
+    label: 'Kvízová znělka (kapela)', band: { guitar: 'crunch', drums: 'rock', keys: 'ep' },
+    bpm: [104, 132], lead: 'square', pad: 'triangle', bassWave: 'triangle',
     chords: [CH.C, CH.Am, CH.F, CH.G], bass: ['C2', 'A1', 'F1', 'G1'], kick: [0, 8, 10], arp: [0, 1, 2, 3, 2, 1, 0, 2],
     song: ZNELKA,
   },
   pohoda: {
-    label: 'Pohodová', bpm: [92, 120], lead: 'triangle', pad: 'sine', bassWave: 'triangle',
+    label: 'Pohodová (akustická kytara a piano)', band: { guitar: 'clean', drums: 'light', keys: 'piano' }, bpm: [92, 120], lead: 'triangle', pad: 'sine', bassWave: 'triangle',
     chords: [['C4', 'E4', 'G4'], ['A3', 'C4', 'E4'], ['F3', 'A3', 'C4'], ['G3', 'B3', 'D4']],
     bass: ['C2', 'A1', 'F1', 'G1'], kick: [0, 8, 10], arp: [0, 1, 2, 3, 2, 1, 0, 2],
   },
   napeti: {
-    label: 'Napínavá', bpm: [84, 132], lead: 'sawtooth', pad: 'triangle', bassWave: 'sawtooth',
+    label: 'Napínavá (rock)', band: { guitar: 'heavy', drums: 'rock', keys: 'ep' }, bpm: [84, 132], lead: 'sawtooth', pad: 'triangle', bassWave: 'sawtooth',
     chords: [['A3', 'C4', 'E4'], ['A3', 'C4', 'E4'], ['F3', 'A3', 'C4'], ['E3', 'G#3', 'B3']],
     bass: ['A1', 'A1', 'F1', 'E1'], kick: [0, 3, 8, 11], arp: [0, 2, 1, 3, 0, 2, 1, 2],
   },
   retro: {
-    label: 'Retro 8-bit', bpm: [104, 144], lead: 'square', pad: 'square', bassWave: 'square',
+    label: 'Retro 8-bit (syntezátor)', bpm: [104, 144], lead: 'square', pad: 'square', bassWave: 'square',
     chords: [['C4', 'E4', 'G4'], ['G3', 'B3', 'D4'], ['A3', 'C4', 'E4'], ['F3', 'A3', 'C4']],
     bass: ['C2', 'G1', 'A1', 'F1'], kick: [0, 6, 8, 14], arp: [0, 1, 2, 3, 0, 1, 2, 3],
   },
   elektro: {
-    label: 'Elektro', bpm: [110, 126], lead: 'sawtooth', pad: 'sawtooth', bassWave: 'square',
+    label: 'Elektro (syntezátory)', bpm: [110, 126], lead: 'sawtooth', pad: 'sawtooth', bassWave: 'square',
     chords: [['D4', 'F4', 'A4'], ['A#3', 'D4', 'F4'], ['F3', 'A3', 'C4'], ['C4', 'E4', 'G4']],
     bass: ['D2', 'A#1', 'F1', 'C2'], kick: [0, 4, 8, 12], arp: [3, 2, 1, 0, 1, 2, 3, 2],
   },
   klid: {
-    label: 'Klidná', bpm: [76, 100], lead: 'sine', pad: 'sine', bassWave: 'sine',
+    label: 'Klidná (kytara prsty a piano)', band: { guitar: 'fingers', drums: 'brush', keys: 'piano' }, bpm: [76, 100], lead: 'sine', pad: 'sine', bassWave: 'sine',
     chords: [['F3', 'A3', 'C4', 'E4'], ['D3', 'F3', 'A3', 'C4'], ['A#2', 'D3', 'F3', 'A3'], ['C3', 'E3', 'G3', 'A#3']],
     bass: ['F1', 'D1', 'A#0', 'C1'], kick: [0, 10], arp: [0, 2, 1, 3, 2, 4, 3, 1],
   },
@@ -210,8 +211,244 @@ function playCustom(kind) {
   return { kind, theme: 'custom', stop: () => customEl.pause() };
 }
 
+/* ---------- Kapela: kytara, baskytara, klávesy a bicí ----------
+ Nástroje jsou syntetizované (žádné stahované nahrávky): kytara je model drnknuté struny (Karplus-Strong)
+ se šesti strunami a úhozy dolů/nahoru, klávesy jsou FM elektrické piano, bicí jsou skládané z několika vrstev. */
+
+/** Kytarový hmat ze tří tónů akordu: basový kořen, kvinta, oktáva, tercie… (power = jen kořen, kvinta, oktáva). */
+function voicing(chord, power = false) {
+  const midi = (n) => T.Frequency(n).toMidi();
+  const r = midi(chord[0]);
+  let base = r - 12;
+  while (base < 40) base += 12;
+  while (base > 52) base -= 12;
+  const rel = (n) => (((midi(n) - r) % 12) + 12) % 12;
+  const fifth = base + rel(chord[2]);
+  const third = base + rel(chord[1]) + 12;
+  const notes = power ? [base, base + 7, base + 12] : [base, fifth, base + 12, third, fifth + 12, base + 24];
+  return notes.map((m) => T.Frequency(m, 'midi').toNote());
+}
+
+function makeKit(mk, out, style) {
+  const brush = style === 'brush';
+  const kick = mk(new T.MembraneSynth({ pitchDecay: 0.05, octaves: 7, envelope: { attack: 0.001, decay: 0.4, sustain: 0, release: 0.1 }, volume: brush ? -9 : -4 }).connect(out));
+  const snareFilter = mk(new T.Filter(brush ? 2500 : 1500, 'highpass').connect(out));
+  const snareNoise = mk(new T.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: brush ? 0.02 : 0.001, decay: brush ? 0.28 : 0.17, sustain: 0 }, volume: brush ? -18 : -10 }).connect(snareFilter));
+  const snareBody = mk(new T.MembraneSynth({ pitchDecay: 0.01, octaves: 1.5, envelope: { attack: 0.001, decay: 0.12, sustain: 0 }, volume: brush ? -30 : -16 }).connect(out));
+  const metal = (decay, vol, res = 4000) => mk(new T.MetalSynth({
+    envelope: { attack: 0.001, decay, release: decay / 3 }, harmonicity: 5.1, modulationIndex: 32, resonance: res, octaves: 1.5, volume: vol,
+  }).connect(out));
+  const hat = metal(0.05, brush ? -38 : -32);
+  const ohat = metal(0.35, -36);
+  const crash = metal(1.6, -34, 3000);
+  const tom = mk(new T.MembraneSynth({ pitchDecay: 0.03, octaves: 3, envelope: { attack: 0.001, decay: 0.3, sustain: 0 }, volume: -10 }).connect(out));
+  return {
+    kick: (t, v = 1) => kick.triggerAttackRelease('C1', '8n', t, v),
+    snare: (t, v = 1) => { snareNoise.triggerAttackRelease('16n', t, v); snareBody.triggerAttackRelease('G3', '16n', t, v); },
+    hat: (t, v = 1) => hat.triggerAttackRelease(420, '32n', t, v),
+    ohat: (t, v = 1) => ohat.triggerAttackRelease(420, '8n', t, v),
+    crash: (t, v = 1) => crash.triggerAttackRelease(300, '1n', t, v),
+    tom: (note, t, v = 1) => tom.triggerAttackRelease(note, '8n', t, v),
+  };
+}
+
+/** Kytara: clean (akustická), fingers (prstoklad), crunch (lehce zkreslená), heavy (rocková, tlumené osminy). */
+function makeGuitar(mk, out, type) {
+  const drive = { crunch: 0.4, heavy: 0.75 }[type] || 0;
+  const filter = mk(new T.Filter({ clean: 5200, fingers: 4600, crunch: 3400, heavy: 2600 }[type] || 4000, 'lowpass').connect(out));
+  let dest = filter;
+  if (drive) dest = mk(new T.Distortion({ distortion: drive, wet: 1 }).connect(filter));
+  const vol = mk(new T.Volume(drive ? -17 : -7).connect(dest));
+  // Struny jen drnkneme a necháme doznít; délku tónu určuje rezonance (rocková kytara = krátké, tlumené údery).
+  const strings = [...Array(6)].map(() => mk(new T.PluckSynth({
+    attackNoise: drive ? 0.8 : 1.4, dampening: drive ? 3000 : 4300, resonance: type === 'heavy' ? 0.9 : 0.975,
+  }).connect(vol)));
+  return {
+    /** Úder přes struny; nahoru jen horní čtyři struny v opačném pořadí. */
+    strum(notes, t, { up = false, spread = 0.012 } = {}) {
+      const idx = notes.map((_, i) => i);
+      const order = up ? idx.slice(-4).reverse() : idx;
+      order.forEach((i, k) => strings[i].triggerAttack(notes[i], t + k * spread));
+    },
+    pick(note, i, t) { strings[i % 6].triggerAttack(note, t); },
+  };
+}
+
+/** Sólová kytara se zkreslením a ozvěnou (melodie v refrénech rockových stylů). */
+function makeLead(mk, out) {
+  const delay = mk(new T.FeedbackDelay({ delayTime: '8n', feedback: 0.22, wet: 0.18 }).connect(out));
+  const filter = mk(new T.Filter(3800, 'lowpass').connect(delay));
+  const dist = mk(new T.Distortion({ distortion: 0.8, wet: 1 }).connect(filter));
+  const vol = mk(new T.Volume(-21).connect(dist));
+  const s = mk(new T.PluckSynth({ attackNoise: 1, dampening: 4500, resonance: 0.985 }).connect(vol));
+  return { play: (note, dur, t) => s.triggerAttack(note, t) };
+}
+
+/** Klávesy: 'ep' = elektrické piano, 'piano' = jasnější pianový zvuk. */
+function makeKeys(mk, out, type) {
+  const keys = mk(new T.PolySynth(T.FMSynth, type === 'piano' ? {
+    harmonicity: 3, modulationIndex: 1.2, oscillator: { type: 'triangle' }, modulation: { type: 'sine' },
+    envelope: { attack: 0.002, decay: 1.6, sustain: 0.05, release: 1.2 },
+    modulationEnvelope: { attack: 0.002, decay: 0.6, sustain: 0, release: 0.5 }, volume: -13,
+  } : {
+    harmonicity: 1, modulationIndex: 3.5, oscillator: { type: 'sine' }, modulation: { type: 'sine' },
+    envelope: { attack: 0.003, decay: 1.4, sustain: 0.2, release: 0.9 },
+    modulationEnvelope: { attack: 0.002, decay: 0.35, sustain: 0.1, release: 0.4 }, volume: -11,
+  }).connect(out));
+  keys.maxPolyphony = 24;
+  return keys;
+}
+
+function makeBass(mk, out) {
+  return mk(new T.MonoSynth({
+    oscillator: { type: 'square' }, filter: { Q: 1, type: 'lowpass', rolloff: -24 }, volume: -9,
+    envelope: { attack: 0.004, decay: 0.3, sustain: 0.5, release: 0.15 },
+    filterEnvelope: { attack: 0.003, decay: 0.12, sustain: 0.25, release: 0.2, baseFrequency: 110, octaves: 2.6 },
+  }).connect(out));
+}
+
+/** Společné „studio“ (kompresor + dozvuk) – vytvoří se jednou pro hudbu a jednou pro efekty. */
+const studios = new Map();
+function studio(bus) {
+  if (!studios.has(bus)) {
+    const rev = new T.Reverb({ decay: 1.8, preDelay: 0.01, wet: 0.16 }).connect(bus);
+    studios.set(bus, new T.Compressor({ threshold: -20, ratio: 3, attack: 0.01, release: 0.2 }).connect(rev));
+  }
+  return studios.get(bus);
+}
+
+function playBand(kind, th) {
+  const game = kind === 'game';
+  const st = th.band;
+  const song = flatten(arrange(th), !game);
+  const melodies = song.map((b) => parseMelody(b.melody));
+  const voicings = song.map((b) => voicing(b.chord, st.guitar === 'heavy'));
+  const nodes = [];
+  const mk = (n) => { nodes.push(n); return n; };
+  const out = studio(musicBus);
+  const kit = makeKit(mk, out, st.drums);
+  const gtr = makeGuitar(mk, out, st.guitar);
+  const keys = makeKeys(mk, out, st.keys);
+  const bass = makeBass(mk, out);
+  const lead = st.guitar === 'crunch' || st.guitar === 'heavy' ? makeLead(mk, out) : null;
+
+  const transport = T.getTransport();
+  transport.stop();
+  transport.cancel();
+  const bpm = th.bpm[game ? 1 : 0];
+  transport.bpm.value = bpm;
+  const eighth = 30 / bpm;
+  const up = (n, semis) => T.Frequency(n).transpose(semis).toNote();
+  const STRUM = { 0: false, 4: false, 6: true, 10: true, 12: false, 14: true }; // false = dolů, true = nahoru
+  const PICK = [0, 3, 2, 4, 1, 5, 3, 2];
+  let step = 0;
+
+  mk(new T.Loop((time) => {
+    const s16 = step % 16;
+    const barIdx = Math.floor(step / 16) % song.length;
+    const b = song[barIdx];
+    const { sec } = b;
+    const v = voicings[barIdx];
+    const drums = game ? sec.drums : 'lobby';
+    const breakdown = drums === 'break' && b.pos < b.len - 2;
+    const build = drums === 'break' && !breakdown;
+
+    // Kytara
+    if (st.guitar === 'fingers' || (!game && st.guitar !== 'heavy')) {
+      if (s16 % 2 === 0) { const i = PICK[s16 / 2] % v.length; gtr.pick(v[i], i, time); }
+    } else if (breakdown || (!game && st.guitar === 'heavy')) {
+      if (s16 === 0) gtr.strum(v, time, { spread: 0.03 });
+    } else if (drums === 'intro') {
+      if (s16 === 0 || s16 === 8) gtr.strum(v, time);
+    } else if (st.guitar === 'heavy') {
+      if (s16 % 2 === 0) gtr.strum(v, time, { spread: 0.004 });
+    } else if (s16 in STRUM) {
+      gtr.strum(v, time, { up: STRUM[s16] });
+    }
+
+    // Melodie: klávesy, v refrénech rockových stylů sólová kytara (klávesy o oktávu níž)
+    const melodyOn = sec.lead === 'melody' || sec.lead === 'melody2';
+    const leadPlays = lead && game && (sec.lead === 'melody2' || sec.lead === 'arpHigh');
+    if (melodyOn) {
+      for (const n of melodies[barIdx]) {
+        if (n.step !== s16) continue;
+        const dur = n.eighths * eighth * 0.95;
+        if (leadPlays) {
+          lead.play(n.note, dur, time);
+          keys.triggerAttackRelease(up(n.note, -12), dur, time, 0.35);
+        } else {
+          keys.triggerAttackRelease(n.note, dur, time, game ? 0.8 : 0.55);
+        }
+      }
+    } else if (sec.lead === 'motif' || sec.lead === 'arpHigh') {
+      const k = [0, 3, 6, 8, 12, 14].indexOf(s16);
+      if (k >= 0) {
+        const order = b.pos % 2 ? [3, 2, 1, 2, 0, 1] : [0, 1, 2, 3, 2, 1];
+        const at = (i) => (i >= b.chord.length ? up(b.chord[0], 12) : b.chord[i]);
+        const note = up(at(order[k]), sec.lead === 'arpHigh' ? 12 : 0);
+        if (leadPlays) lead.play(up(note, 12), eighth * 0.9, time);
+        else keys.triggerAttackRelease(up(note, 12), k === 2 ? '8n' : '16n', time, game ? 0.7 : 0.5);
+      }
+    }
+    // Doprovod kláves: v lobby a ve zlomu dlouhé akordy, jinak synkopy, když klávesy nehrají melodii
+    const keysBusy = (melodyOn && !leadPlays) || (sec.lead === 'motif' && !leadPlays);
+    if ((!game || breakdown) && s16 === 0) keys.triggerAttackRelease(b.chord, '1m', time, 0.3);
+    else if (game && !keysBusy && !breakdown && (s16 === 6 || s16 === 14)) keys.triggerAttackRelease(b.chord, '16n', time, 0.5);
+
+    // Baskytara
+    if (breakdown) {
+      if (s16 === 0) bass.triggerAttackRelease(b.bass, '2n', time);
+    } else if (!game) {
+      if (s16 === 0 || s16 === 8) bass.triggerAttackRelease(b.bass, '4n', time, 0.7);
+    } else if (drums === 'drive' || st.guitar === 'heavy' || build) {
+      if (s16 % 2 === 0) bass.triggerAttackRelease(b.bass, '8n', time);
+    } else if ([0, 6, 8, 11, 14].includes(s16)) {
+      bass.triggerAttackRelease(s16 === 14 ? up(b.bass, 12) : b.bass, '8n', time);
+    }
+
+    // Bicí
+    if (drums === 'lobby') {
+      if (s16 === 0) kit.kick(time, 0.6);
+      if (s16 === 8) kit.kick(time, 0.4);
+      if (s16 % 4 === 2) kit.hat(time, 0.5);
+      if (s16 === 12 && st.drums !== 'brush') kit.snare(time, 0.3);
+    } else if (drums === 'intro') {
+      if (s16 % 4 === 0) kit.kick(time, 0.9);
+      if (s16 % 2 === 0) kit.hat(time, 0.7);
+      if (b.last && s16 >= 8 && s16 % 2 === 0) kit.tom(['A2', 'F2', 'D2', 'A1'][(s16 - 8) / 2], time);
+    } else if (breakdown) {
+      if (s16 === 0) kit.kick(time, 0.8);
+      if (s16 % 4 === 0) kit.hat(time, 0.4);
+    } else if (build) {
+      const dense = b.pos === b.len - 1;
+      if (s16 % 4 === 0) kit.kick(time);
+      if (dense || s16 % 2 === 0) kit.snare(time, 0.35 + (s16 / 16) * 0.6);
+    } else {
+      const fill = b.last && s16 >= 12;
+      if (th.kick.includes(s16)) kit.kick(time);
+      if (s16 === 4 || (s16 === 12 && !fill)) kit.snare(time, st.drums === 'brush' ? 0.5 : 1);
+      if (fill) kit.tom(['A2', 'G2', 'E2', 'C2'][s16 - 12], time, 0.9);
+      else if (drums === 'drive') kit.hat(time, s16 % 2 ? 0.45 : 0.9);
+      else if (s16 === 14 && st.drums === 'rock') kit.ohat(time, 0.7);
+      else if (s16 % 2 === 0) kit.hat(time, s16 % 4 ? 0.6 : 0.9);
+    }
+    if (game && b.first && s16 === 0 && drums !== 'intro' && !breakdown) kit.crash(time, 0.8);
+    step++;
+  }, '16n').start(0));
+  transport.start('+0.05');
+  return {
+    kind, theme: settings.theme,
+    stop() {
+      transport.stop();
+      transport.cancel();
+      setTimeout(() => nodes.forEach((n) => n.dispose()), 2500);
+    },
+  };
+}
+
 function playTheme(kind) {
   const th = THEMES[settings.theme] || THEMES.znelka;
+  if (th.band) return playBand(kind, th);
   const game = kind === 'game';
   const song = flatten(arrange(th), !game);
   const melodies = song.map((b) => parseMelody(b.melody));
@@ -344,23 +581,20 @@ function effects() {
     poly: new T.PolySynth(T.Synth, { oscillator: { type: 'triangle' }, envelope: { attack: 0.01, decay: 0.3, sustain: 0.3, release: 0.8 }, volume: -8 }).connect(sfxBus),
     buzz: new T.Synth({ oscillator: { type: 'sawtooth' }, envelope: { attack: 0.01, decay: 0.2, sustain: 0.6, release: 0.3 }, volume: -16 }).connect(sfxBus),
     sweepFilter: new T.Filter(600, 'bandpass', -24).connect(sfxBus),
-    // Zvonkový třpyt (FM) a „žesťový“ hlas pro fanfáru.
-    bell: new T.PolySynth(T.FMSynth, {
-      harmonicity: 3.01, modulationIndex: 12, volume: -14,
-      envelope: { attack: 0.001, decay: 0.9, sustain: 0, release: 0.9 },
-      modulationEnvelope: { attack: 0.001, decay: 0.3, sustain: 0, release: 0.2 },
-    }).connect(sfxBus),
-    brassFilter: new T.Filter(2600, 'lowpass').connect(sfxBus),
-    timp: new T.MembraneSynth({ pitchDecay: 0.06, octaves: 3, envelope: { attack: 0.001, decay: 0.6, sustain: 0 }, volume: -6 }).connect(sfxBus),
   };
-  fx.brass = new T.PolySynth(T.Synth, {
-    oscillator: { type: 'fatsawtooth', count: 3, spread: 18 }, volume: -16,
-    envelope: { attack: 0.03, decay: 0.2, sustain: 0.7, release: 0.35 },
-  }).connect(fx.brassFilter);
   fx.noise = new T.NoiseSynth({ noise: { type: 'pink' }, envelope: { attack: 0.05, decay: 0.3, sustain: 0 }, volume: -8 }).connect(fx.sweepFilter);
   return fx;
 }
 const ok = () => unlocked && settings.sfx;
+let sfxBandInst = null;
+function sfxBand() {
+  if (!sfxBandInst) {
+    const out = studio(sfxBus);
+    const keep = (n) => n;
+    sfxBandInst = { kit: makeKit(keep, out, 'rock'), gtr: makeGuitar(keep, out, 'crunch'), keys: makeKeys(keep, out, 'ep'), bass: makeBass(keep, out) };
+  }
+  return sfxBandInst;
+}
 const now = () => T.now();
 
 export const sfx = {
@@ -379,19 +613,23 @@ export const sfx = {
   /** Odhalení správné odpovědi. */
   reveal() {
     if (!ok()) return;
-    // Krátké „ta-dá“: zvonkový běh vzhůru a měkký durový akord se třpytem.
-    const f = effects();
-    const t = now();
-    ['G5', 'C6', 'E6', 'G6'].forEach((n, i) => f.bell.triggerAttackRelease(n, '16n', t + i * 0.055, 0.8));
-    f.poly.triggerAttackRelease(['C4', 'G4', 'E5'], 0.55, t + 0.22, 0.7);
-    f.bell.triggerAttackRelease(['C7', 'E7'], '8n', t + 0.3, 0.45);
+    // Úder kapely: virbl, činel, kytarový akord, basa a pianový běh vzhůru.
+    const b = sfxBand();
+    const t = now() + 0.03;
+    b.kit.snare(t, 0.6);
+    b.kit.kick(t + 0.12);
+    b.kit.crash(t + 0.12, 0.7);
+    b.gtr.strum(voicing(['C4', 'E4', 'G4']), t + 0.12);
+    b.bass.triggerAttackRelease('C2', 0.6, t + 0.12);
+    ['G4', 'C5', 'E5', 'G5', 'C6'].forEach((n, i) => b.keys.triggerAttackRelease(n, 0.5, t + 0.12 + i * 0.055, 0.7));
   },
   /** Nový hráč v lobby. */
   join() {
     if (!ok()) return;
-    const f = effects();
-    f.blip.triggerAttackRelease('G5', '32n', now());
-    f.blip.triggerAttackRelease('C6', '32n', now() + 0.06);
+    // Dvě drnknutí na kytaru místo pípnutí.
+    const b = sfxBand();
+    b.gtr.pick('G4', 4, now());
+    b.gtr.pick('C5', 5, now() + 0.07);
   },
   /** Načítání skóre – výška tónu roste s průběhem (0–1). */
   scoreTick(p) {
@@ -410,19 +648,32 @@ export const sfx = {
   },
   fanfare() {
     if (!ok()) return;
-    // Slavnostní fanfára: trojitý nástup, dlouhé C, stoupání a závěrečný akord s tympánem a třpytem.
-    const f = effects();
+    // Slavnostní závěr kapely: tři údery, dlouhý akord, rozjezd a velké finále s činely.
+    const b = sfxBand();
     const t = now() + 0.05;
-    const notes = [
-      [0, ['G4'], 0.12], [0.15, ['G4'], 0.12], [0.3, ['G4'], 0.12],
-      [0.45, ['C4', 'E4', 'C5'], 0.42],
-      [0.95, ['G4'], 0.14], [1.12, ['C5'], 0.14], [1.29, ['E5'], 0.14],
-      [1.46, ['C4', 'G4', 'C5', 'E5', 'G5'], 1.3],
-    ];
-    for (const [at, n, d] of notes) f.brass.triggerAttackRelease(n, d, t + at, 0.8);
-    f.timp.triggerAttackRelease('C2', '8n', t + 0.45);
-    f.timp.triggerAttackRelease('G1', '8n', t + 1.29, 0.6);
-    f.timp.triggerAttackRelease('C2', '4n', t + 1.46);
-    ['C6', 'E6', 'G6', 'C7', 'E7', 'G7'].forEach((n, i) => f.bell.triggerAttackRelease(n, '16n', t + 1.5 + i * 0.06, 0.5));
+    const C = voicing(['C4', 'E4', 'G4']), G = voicing(['G3', 'B3', 'D4']), F = voicing(['F3', 'A3', 'C4']);
+    const hits = [[0, G, 'G1'], [0.16, G, 'G1'], [0.32, G, 'G1'], [0.48, C, 'C2'], [1.0, F, 'F1'], [1.16, G, 'G1']];
+    for (const [at, chord, root] of hits) {
+      b.gtr.strum(chord, t + at);
+      b.kit.snare(t + at, 0.7);
+      b.bass.triggerAttackRelease(root, 0.15, t + at);
+    }
+    b.kit.kick(t + 0.48);
+    b.kit.crash(t + 0.48, 0.6);
+    for (let i = 0; i < 4; i++) b.kit.tom(['A2', 'G2', 'E2', 'C2'][i], t + 1.32 + i * 0.07);
+    const fin = t + 1.62;
+    b.kit.kick(fin);
+    b.kit.crash(fin, 1);
+    b.gtr.strum(C, fin, { spread: 0.02 });
+    b.bass.triggerAttackRelease('C2', 1.6, fin);
+    b.keys.triggerAttackRelease(['C4', 'E4', 'G4', 'C5'], 1.8, fin, 0.6);
+    ['C5', 'E5', 'G5', 'C6', 'E6', 'G6'].forEach((n, i) => b.keys.triggerAttackRelease(n, 0.4, fin + 0.15 + i * 0.07, 0.5));
   },
 };
+
+// Efekty se mohou překrývat (např. připojení hráče během fanfáry); kolize v plánování nesmí shodit stránku –
+// v nejhorším případě se jeden efekt nezahraje.
+for (const k of Object.keys(sfx)) {
+  const f = sfx[k];
+  sfx[k] = (...args) => { try { f(...args); } catch {} };
+}

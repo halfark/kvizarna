@@ -133,8 +133,20 @@ body.host { background: linear-gradient(160deg, #3a1fd1 0%, #6a35e8 55%, #9b4fd9
 .side-by-side { display: flex; gap: 1.2em; align-items: center; justify-content: space-between; }
 
 .lobby { display: grid; grid-template-columns: auto 1fr; gap: 2em; align-items: center; }
-.lobby .qr { background: #fff; border-radius: var(--radius); padding: .8em; width: min(34vh, 360px); }
+.qr-box { display: flex; flex-direction: column; align-items: center; gap: .5em; }
+.lobby .qr { background: #fff; border: 0; border-radius: var(--radius); padding: .8em; width: min(34vh, 360px); cursor: zoom-in; display: block; }
 .lobby .qr img { width: 100%; display: block; }
+.host .qr-zoom { background: rgba(255,255,255,.2); color: #fff; }
+/* Záhlaví během hry: kam se připojit */
+.join-pill { display: inline-flex; align-items: center; gap: .5em; background: #fff; color: var(--text); border: 0; border-radius: 999px;
+  padding: .25em .9em .25em .3em; font: inherit; font-weight: 800; font-size: 1.05em; cursor: zoom-in; }
+.join-pill img { width: 2.1em; height: 2.1em; border-radius: 6px; display: block; }
+/* Zvětšený QR kód přes celou obrazovku */
+.qr-dlg { max-width: none; width: min(96vw, 1400px); padding: 2vh 2vw; text-align: center; color: var(--text); }
+.qr-dlg[open] { display: flex; align-items: center; justify-content: center; gap: 3vw; flex-wrap: wrap; }
+.qr-dlg img { width: min(78vh, 90vw); height: auto; image-rendering: pixelated; }
+.qr-dlg-info { display: flex; flex-direction: column; gap: .4em; align-items: center; }
+.qr-dlg .pin-big { color: var(--brand); }
 .pin-big { font-size: clamp(3em, 9vw, 7em); font-weight: 900; letter-spacing: .08em; line-height: 1; }
 .players { display: flex; flex-wrap: wrap; gap: .5em; margin-top: 1em; }
 .player-chip { background: rgba(255,255,255,.95); color: var(--text); padding: .4em .9em; border-radius: 999px; font-weight: 700; cursor: pointer; }

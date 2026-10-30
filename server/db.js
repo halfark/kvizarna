@@ -83,17 +83,24 @@ const quizCols = db.prepare('PRAGMA table_info(quizzes)').all().map((c) => c.nam
 if (!quizCols.includes('subject')) db.exec("ALTER TABLE quizzes ADD COLUMN subject TEXT NOT NULL DEFAULT ''");
 if (!quizCols.includes('grade')) db.exec('ALTER TABLE quizzes ADD COLUMN grade INTEGER');
 // Jazyk ovládání pro žáky: 'auto' (podle předmětu), 'cs', 'en'.
+// Rozmezí ročníků: grade = od, grade_to = do (u jednoho ročníku stejné).
+if (!quizCols.includes('grade_to')) {
+  db.exec('ALTER TABLE quizzes ADD COLUMN grade_to INTEGER');
+  db.exec('UPDATE quizzes SET grade_to = grade');
+}
 if (!quizCols.includes('lang')) db.exec("ALTER TABLE quizzes ADD COLUMN lang TEXT NOT NULL DEFAULT 'auto'");
 
 export const now = () => Date.now();
 
-/** Předmět: oříznutý text; ročník: celé číslo 1–13, jinak null (neurčeno). */
-export function cleanMeta({ subject, grade } = {}) {
-  const g = parseInt(grade, 10);
-  return {
-    subject: String(subject ?? '').replace(/\s+/g, ' ').trim().slice(0, 60),
-    grade: Number.isInteger(g) && g >= 1 && g <= 13 ? g : null,
-  };
+/** Předmět: oříznutý text; ročníky: celá čísla 1–13 (od–do), jinak null (neurčeno). */
+export function cleanMeta({ subject, grade, gradeTo } = {}) {
+  const ok = (v) => { const g = parseInt(v, 10); return Number.isInteger(g) && g >= 1 && g <= 13 ? g : null; };
+  let from = ok(grade);
+  let to = ok(gradeTo);
+  if (from == null) { from = to; to = null; }
+  if (to == null || from == null) to = from;
+  if (from > to) [from, to] = [to, from];
+  return { subject: String(subject ?? '').replace(/\s+/g, ' ').trim().slice(0, 60), grade: from, gradeTo: to };
 }
 
 /** questions = již normalizovaný seznam otázek nebo jeho JSON. */
@@ -106,11 +113,11 @@ export function effectiveLang(row) {
   return /anglick|english/i.test(row.subject || '') ? 'en' : 'cs';
 }
 
-export function insertQuiz({ ownerId, title, description = '', questions, shared = true, subject, grade, lang }) {
-  const m = cleanMeta({ subject, grade });
+export function insertQuiz({ ownerId, title, description = '', questions, shared = true, subject, grade, gradeTo, lang }) {
+  const m = cleanMeta({ subject, grade, gradeTo });
   const qs = typeof questions === 'string' ? questions : JSON.stringify(questions);
-  const r = db.prepare(`INSERT INTO quizzes (owner_id, title, description, questions, shared, subject, grade, lang, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(ownerId, String(title || 'Nový kvíz').slice(0, 200), String(description || '').slice(0, 1000), qs, shared ? 1 : 0, m.subject, m.grade, cleanLang(lang), now(), now());
+  const r = db.prepare(`INSERT INTO quizzes (owner_id, title, description, questions, shared, subject, grade, grade_to, lang, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(ownerId, String(title || 'Nový kvíz').slice(0, 200), String(description || '').slice(0, 1000), qs, shared ? 1 : 0, m.subject, m.grade, m.gradeTo, cleanLang(lang), now(), now());
   return Number(r.lastInsertRowid);
 }

@@ -148,14 +148,23 @@ export async function loadMe() {
   return api('/me');
 }
 
-/** Ročník 1–9 = ZŠ, 10–13 = 1.–4. ročník SŠ. */
-export function gradeLabel(g) {
+/** Ročník 1–9 = ZŠ, 10–13 = 1.–4. ročník SŠ; s druhým parametrem rozmezí („6.–8. ročník“). */
+export function gradeLabel(g, to) {
   if (!g) return 'Ročník neurčen';
-  return g <= 9 ? `${g}. ročník` : `${g - 9}. ročník SŠ`;
+  if (!to || to === g) return g <= 9 ? `${g}. ročník` : `${g - 9}. ročník SŠ`;
+  if (to <= 9) return `${g}.–${to}. ročník`;
+  if (g >= 10) return `${g - 9}.–${to - 9}. ročník SŠ`;
+  return `${g}. ročník ZŠ – ${to - 9}. ročník SŠ`;
 }
 
+/** Obsahuje kvíz daný ročník? g = 0 znamená „ročník neurčen“. */
+export const quizHasGrade = (q, g) => (g === 0 ? !q.grade : Boolean(q.grade) && q.grade <= g && g <= (q.gradeTo || q.grade));
+
+/** Seznam ročníků kvízu (u rozmezí všechny), [0] pro neurčený. */
+export const quizGrades = (q) => (q.grade ? Array.from({ length: (q.gradeTo || q.grade) - q.grade + 1 }, (_, i) => q.grade + i) : [0]);
+
 /**
- * Výběr předmětu (s nabídkou + vlastní text) a ročníku. meta = { subject, grade } se mění na místě.
+ * Výběr předmětu (s nabídkou + vlastní text) a rozmezí ročníků. meta = { subject, grade, gradeTo } se mění na místě.
  * extraSubjects = předměty, které učitel už použil (doplní nabídku).
  */
 export function metaPicker(me, meta, onChange, extraSubjects = []) {
@@ -163,12 +172,27 @@ export function metaPicker(me, meta, onChange, extraSubjects = []) {
   const all = [...new Set([...me.subjects, ...extraSubjects.filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'cs'));
   const subject = el('input', { value: meta.subject || '', placeholder: 'např. Matematika', list: listId, maxlength: 60,
     oninput: (e) => { meta.subject = e.target.value; onChange?.(); } });
-  const grade = el('select', { onchange: (e) => { meta.grade = e.target.value ? Number(e.target.value) : null; onChange?.(); } },
-    el('option', { value: '' }, '— neurčen —'),
-    [...Array(me.gradeMax)].map((_, i) => el('option', { value: i + 1, selected: meta.grade === i + 1 }, gradeLabel(i + 1))));
+  const opts = (sel, empty) => [el('option', { value: '' }, empty),
+    ...[...Array(me.gradeMax)].map((_, i) => el('option', { value: i + 1, selected: sel === i + 1 }, gradeLabel(i + 1)))];
+  const to = el('select', { disabled: !meta.grade, onchange: (e) => {
+    const v = e.target.value ? Number(e.target.value) : null;
+    meta.gradeTo = v && v > meta.grade ? v : meta.grade;
+    if (v && v < meta.grade) { meta.gradeTo = meta.grade; meta.grade = v; from.value = v; }
+    to.value = meta.gradeTo > meta.grade ? meta.gradeTo : '';
+    onChange?.();
+  } }, opts(meta.gradeTo && meta.gradeTo !== meta.grade ? meta.gradeTo : null, '— jen jeden —'));
+  const from = el('select', { onchange: (e) => {
+    meta.grade = e.target.value ? Number(e.target.value) : null;
+    if (!meta.grade) meta.gradeTo = null;
+    else if (!meta.gradeTo || meta.gradeTo < meta.grade) meta.gradeTo = meta.grade;
+    to.disabled = !meta.grade;
+    to.value = meta.gradeTo > meta.grade ? meta.gradeTo : '';
+    onChange?.();
+  } }, opts(meta.grade, '— neurčen —'));
   return el('div', { class: 'row', style: { alignItems: 'flex-end' } },
     el('div', { style: { flex: 2, minWidth: '12em' } }, el('label', {}, 'Předmět'), subject, el('datalist', { id: listId }, all.map((s) => el('option', { value: s })))),
-    el('div', { style: { flex: 1, minWidth: '10em' } }, el('label', {}, 'Ročník'), grade));
+    el('div', { style: { flex: 1, minWidth: '9em' } }, el('label', {}, 'Ročník od'), from),
+    el('div', { style: { flex: 1, minWidth: '9em' } }, el('label', {}, 'do'), to));
 }
 
 /** Obrazovka nezhasne, dokud je stránka otevřená (projektor i telefon během hry). */

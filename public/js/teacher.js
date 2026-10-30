@@ -1,4 +1,4 @@
-import { $, el, api, toast, fmtDate, TYPE_INFO, gradeLabel, metaPicker } from './common.js';
+import { $, el, api, toast, fmtDate, TYPE_INFO, gradeLabel, metaPicker, quizHasGrade, quizGrades } from './common.js';
 import { installButton } from './install.js';
 
 installButton($('#btnInstall'));
@@ -50,7 +50,7 @@ function loadFilter() {
 function saveFilter() {
   try { localStorage.setItem('kvz:filter', JSON.stringify(filter)); } catch {}
 }
-const matchGrade = (q, g) => g == null || (g === 0 ? !q.grade : q.grade === g);
+const matchGrade = (q, g) => g == null || quizHasGrade(q, g);
 const matchSubject = (q, s) => s == null || q.subject === s;
 
 function visibleQuizzes() {
@@ -71,7 +71,7 @@ async function moveQuiz(q, patch) {
     await api(`/quizzes/${q.id}`, { method: 'PATCH', body: patch });
     Object.assign(q, patch);
     drawQuizzes();
-    toast(`Přesunuto: ${q.subject || 'Bez předmětu'} / ${gradeLabel(q.grade)}`);
+    toast(`Přesunuto: ${q.subject || 'Bez předmětu'} / ${gradeLabel(q.grade, q.gradeTo)}`);
   } catch (e) { toast(e.message, true); }
 }
 
@@ -81,7 +81,8 @@ function folderTree() {
     const s = q.subject || NONE;
     if (!bySubject.has(s)) bySubject.set(s, new Map());
     const g = bySubject.get(s);
-    g.set(q.grade || 0, (g.get(q.grade || 0) || 0) + 1);
+    // Kvíz pro rozmezí ročníků je ve složce každého ročníku z rozmezí.
+    for (const gr of quizGrades(q)) g.set(gr, (g.get(gr) || 0) + 1);
   }
   const subjects = [...bySubject.keys()].sort((a, b) => (a === NONE) - (b === NONE) || a.localeCompare(b, 'cs'));
   const node = (label, count, active, onclick, drop, depth = 0) => {
@@ -102,13 +103,13 @@ function folderTree() {
   const out = [node('📚 Všechny kvízy', quizList.length, filter.subject == null && filter.grade == null, () => setFilter({ subject: null, grade: null }))];
   for (const s of subjects) {
     const grades = bySubject.get(s);
-    const total = [...grades.values()].reduce((a, b) => a + b, 0);
+    const total = quizList.filter((q) => (q.subject || NONE) === s).length;
     const open = filter.subject === s;
     out.push(node(`${open ? '📂' : '📁'} ${s || 'Bez předmětu'}`, total, open && filter.grade == null,
       () => setFilter({ subject: s, grade: null }), { subject: s }));
     if (open) {
       for (const g of [...grades.keys()].sort((a, b) => (a || 99) - (b || 99))) {
-        out.push(node(gradeLabel(g), grades.get(g), filter.grade === g, () => setFilter({ subject: s, grade: g }), { subject: s, grade: g || null }, 1));
+        out.push(node(gradeLabel(g), grades.get(g), filter.grade === g, () => setFilter({ subject: s, grade: g }), { subject: s, grade: g || null, gradeTo: g || null }, 1));
       }
     }
   }
@@ -117,7 +118,7 @@ function folderTree() {
 }
 
 function gradeChips() {
-  const used = [...new Set(quizList.filter((q) => matchSubject(q, filter.subject)).map((q) => q.grade || 0))].sort((a, b) => (a || 99) - (b || 99));
+  const used = [...new Set(quizList.filter((q) => matchSubject(q, filter.subject)).flatMap(quizGrades))].sort((a, b) => (a || 99) - (b || 99));
   const chip = (label, g) => el('button', { class: `chip${filter.grade === g ? ' active' : ''}`, onclick: () => setFilter({ grade: g }) }, label);
   return el('div', { class: 'row', style: { gap: '.3em' } }, el('span', { class: 'muted', style: { fontSize: '.9em' } }, 'Ročník:'),
     chip('vše', null), used.map((g) => chip(g ? (g <= 9 ? `${g}.` : `${g - 9}. SŠ`) : 'neurčen', g)));
@@ -126,7 +127,7 @@ function gradeChips() {
 function quizCard(q) {
   const card = el('div', { class: 'card quiz-card', draggable: quizMine ? 'true' : null },
     el('div', { class: 'row', style: { gap: '.3em', marginBottom: '.4em' } },
-      el('span', { class: 'badge' }, q.subject || 'Bez předmětu'), el('span', { class: 'badge grade' }, gradeLabel(q.grade))),
+      el('span', { class: 'badge' }, q.subject || 'Bez předmětu'), el('span', { class: 'badge grade' }, gradeLabel(q.grade, q.gradeTo))),
     el('h3', {}, q.title),
     el('div', { class: 'muted', style: { fontSize: '.9em' } },
       `${q.questionCount} otázek • ${fmtDate(q.updatedAt)}`, quizMine ? (q.shared ? ' • sdíleno' : '') : ` • ${q.ownerName}`),
@@ -173,23 +174,24 @@ function drawQuizzes() {
 }
 
 function openMove(q) {
-  const meta = { subject: q.subject, grade: q.grade };
+  const meta = { subject: q.subject, grade: q.grade, gradeTo: q.gradeTo };
   const dlg = el('dialog', {},
     el('h2', {}, `Přesunout „${q.title}“`),
     metaPicker(me, meta, null, quizList.map((x) => x.subject)),
     el('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '1.2em' } },
       el('button', { class: 'btn ghost', onclick: () => dlg.close() }, 'Zrušit'),
-      el('button', { class: 'btn', onclick: () => { dlg.close(); moveQuiz(q, { subject: (meta.subject || '').trim(), grade: meta.grade }); } }, 'Přesunout')));
+      el('button', { class: 'btn', onclick: () => { dlg.close(); moveQuiz(q, { subject: (meta.subject || '').trim(), grade: meta.grade, gradeTo: meta.gradeTo }); } }, 'Přesunout')));
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);
   dlg.showModal();
 }
 
 /** Předmět a ročník pro nově vytvářený kvíz – výchozí je právě otevřená složka. */
-const newMeta = { subject: '', grade: null };
+const newMeta = { subject: '', grade: null, gradeTo: null };
 function presetNewMeta() {
   newMeta.subject = filter.subject || '';
   newMeta.grade = filter.grade || null;
+  newMeta.gradeTo = newMeta.grade;
 }
 
 function renderGames(list) {
@@ -305,7 +307,7 @@ $('#aiForm').onsubmit = async (e) => {
   e.preventDefault();
   const body = {
     topic: $('#aiTopic').value.trim(), sourceText: $('#aiText').value.trim(),
-    count: Number($('#aiCount').value), grade: newMeta.grade ? gradeLabel(newMeta.grade) : '', subject: newMeta.subject, difficulty: $('#aiDiff').value,
+    count: Number($('#aiCount').value), grade: newMeta.grade ? gradeLabel(newMeta.grade, newMeta.gradeTo) : '', subject: newMeta.subject, difficulty: $('#aiDiff').value,
     language: $('#aiLang').value.trim(), provider: $('#aiProvider').value,
     types: [...document.querySelectorAll('#aiTypes input:checked')].map((i) => i.value),
   };
@@ -331,7 +333,7 @@ $('#importFile').onchange = async (e) => {
   if (!f) return;
   try {
     const data = JSON.parse(await f.text());
-    const { id } = await api('/quizzes', { body: { title: data.title, description: data.description, subject: data.subject, grade: data.grade, lang: data.lang, questions: data.questions } });
+    const { id } = await api('/quizzes', { body: { title: data.title, description: data.description, subject: data.subject, grade: data.grade, gradeTo: data.gradeTo, lang: data.lang, questions: data.questions } });
     location.href = `/editor.html?id=${id}`;
   } catch (err) { toast(`Import selhal: ${err.message}`, true); }
 };

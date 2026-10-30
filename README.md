@@ -117,6 +117,8 @@ Na produkci `DEV_LOGIN` nikdy nezapínejte.
 | Mezerník / → | další krok (spustit, ukončit odpovídání, další otázka) |
 | ← | předchozí snímek (režim prezentace) |
 | F | celá obrazovka |
+| Q | zvětšit QR kód pro připojení |
+| M | hudba zap/vyp |
 
 Kliknutím na jméno v lobby hráče odeberete (nevhodná přezdívka). Tlačítkem „Zamknout připojování“ zabráníte dalším vstupům.
 
@@ -137,5 +139,5 @@ Požadavky mimo Docker: Node.js 22.13+ (používá vestavěné `node:sqlite`, ž
 
 ## Verze a licence
 
-Aktuální verze je **1.1.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
+Aktuální verze je **1.2.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
 Projekt je pod licencí [MIT](LICENSE).

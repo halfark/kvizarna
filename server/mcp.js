@@ -51,7 +51,8 @@ const Question = z.object({
 });
 
 const Subject = z.string().optional().describe(`Předmět, ideálně jeden z: ${config.subjects.join(', ')}`);
-const Grade = z.number().int().min(1).max(13).optional().describe('Ročník 1–9 (ZŠ), 10–13 = 1.–4. ročník SŠ; podle něj zvol obtížnost');
+const Grade = z.number().int().min(1).max(13).optional().describe('Ročník (u rozmezí nejnižší): 1–9 ZŠ, 10–13 = 1.–4. ročník SŠ; podle něj zvol obtížnost');
+const GradeTo = z.number().int().min(1).max(13).optional().describe('Nejvyšší ročník, pokud je kvíz pro rozmezí ročníků (např. grade 6, gradeTo 8)');
 
 const Lang = z.enum(['auto', 'cs', 'en']).optional().describe('Jazyk ovládání pro žáky: en u anglických kvízů, jinak cs (auto = podle předmětu)');
 
@@ -71,10 +72,10 @@ ${FORMAT_GUIDE}`,
   server.registerTool('create_quiz', {
     title: 'Vytvořit kvíz',
     description: 'Uloží nový kvíz (nebo prezentaci) do účtu učitele. Vrací odkaz na editor, odkud ho učitel spustí.',
-    inputSchema: { title: z.string(), description: z.string().optional(), subject: Subject, grade: Grade, lang: Lang, questions: z.array(Question).min(1) },
-  }, async ({ title, description, subject, grade, lang, questions }) => {
+    inputSchema: { title: z.string(), description: z.string().optional(), subject: Subject, grade: Grade, gradeTo: GradeTo, lang: Lang, questions: z.array(Question).min(1) },
+  }, async ({ title, description, subject, grade, gradeTo, lang, questions }) => {
     const qs = normalizeQuestions(questions);
-    const id = insertQuiz({ ownerId: user.id, title, description, questions: qs, subject, grade, lang });
+    const id = insertQuiz({ ownerId: user.id, title, description, questions: qs, subject, grade, gradeTo, lang });
     return text(`Kvíz „${title}“ uložen (id ${id}, ${qs.length} otázek). Učitel ho najde v přehledu „Moje kvízy“, upravit může zde: ${editorUrl(id)}`);
   });
 
@@ -84,9 +85,9 @@ ${FORMAT_GUIDE}`,
     inputSchema: {},
     annotations: { readOnlyHint: true },
   }, async () => {
-    const rows = db.prepare('SELECT id, title, subject, grade, questions, updated_at FROM quizzes WHERE owner_id = ? ORDER BY updated_at DESC LIMIT 100').all(user.id);
+    const rows = db.prepare('SELECT id, title, subject, grade, grade_to, questions, updated_at FROM quizzes WHERE owner_id = ? ORDER BY updated_at DESC LIMIT 100').all(user.id);
     if (!rows.length) return text('Učitel zatím nemá žádné kvízy.');
-    return text(rows.map((r) => `${r.id}: ${r.title} – ${r.subject || 'bez předmětu'}, ${r.grade ? `${r.grade}. ročník` : 'ročník neurčen'} (${JSON.parse(r.questions).length} otázek)`).join('\n'));
+    return text(rows.map((r) => `${r.id}: ${r.title} – ${r.subject || 'bez předmětu'}, ${r.grade ? (r.grade_to && r.grade_to !== r.grade ? `${r.grade}.–${r.grade_to}. ročník` : `${r.grade}. ročník`) : 'ročník neurčen'} (${JSON.parse(r.questions).length} otázek)`).join('\n'));
   });
 
   server.registerTool('get_quiz', {
@@ -97,20 +98,20 @@ ${FORMAT_GUIDE}`,
   }, async ({ id }) => {
     const q = ownQuiz(id);
     if (!q) return fail('Kvíz nenalezen.');
-    return text(JSON.stringify({ id: q.id, title: q.title, description: q.description, subject: q.subject, grade: q.grade, questions: JSON.parse(q.questions) }, null, 1));
+    return text(JSON.stringify({ id: q.id, title: q.title, description: q.description, subject: q.subject, grade: q.grade, gradeTo: q.grade_to, questions: JSON.parse(q.questions) }, null, 1));
   });
 
   server.registerTool('update_quiz', {
     title: 'Upravit kvíz',
     description: 'Nahradí název, popis a/nebo celý seznam otázek existujícího kvízu. Pro úpravy nejdřív načti kvíz přes get_quiz a pošli kompletní nový seznam otázek.',
-    inputSchema: { id: z.number(), title: z.string().optional(), description: z.string().optional(), subject: Subject, grade: Grade, questions: z.array(Question).optional() },
-  }, async ({ id, title, description, subject, grade, questions }) => {
+    inputSchema: { id: z.number(), title: z.string().optional(), description: z.string().optional(), subject: Subject, grade: Grade, gradeTo: GradeTo, questions: z.array(Question).optional() },
+  }, async ({ id, title, description, subject, grade, gradeTo, questions }) => {
     const q = ownQuiz(id);
     if (!q) return fail('Kvíz nenalezen.');
     const qs = questions ? JSON.stringify(normalizeQuestions(questions)) : q.questions;
-    const m = cleanMeta({ subject: subject ?? q.subject, grade: grade ?? q.grade });
-    db.prepare('UPDATE quizzes SET title = ?, description = ?, questions = ?, subject = ?, grade = ?, updated_at = ? WHERE id = ?')
-      .run((title ?? q.title).slice(0, 200), (description ?? q.description).slice(0, 1000), qs, m.subject, m.grade, now(), q.id);
+    const m = cleanMeta({ subject: subject ?? q.subject, grade: grade ?? q.grade, gradeTo: grade != null ? gradeTo : q.grade_to });
+    db.prepare('UPDATE quizzes SET title = ?, description = ?, questions = ?, subject = ?, grade = ?, grade_to = ?, updated_at = ? WHERE id = ?')
+      .run((title ?? q.title).slice(0, 200), (description ?? q.description).slice(0, 1000), qs, m.subject, m.grade, m.gradeTo, now(), q.id);
     return text(`Kvíz ${q.id} upraven: ${editorUrl(q.id)}`);
   });
 

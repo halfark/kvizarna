@@ -1,7 +1,8 @@
 // Popis formátu kvízu pro AI asistenty – sdílí ho MCP konektor i ruční „zkopíruj do ChatGPT/Claude/Gemini“.
 
 export const FORMAT_GUIDE = `Kvíz je JSON objekt {"title": "...", "description": "...", "subject": "Matematika", "grade": 7, "questions": [...]}.
-"subject" je předmět, "grade" ročník (1–9 ZŠ; 10–13 = 1.–4. ročník SŠ) – obtížnost a slovní zásobu otázek přizpůsob ročníku.
+"subject" je předmět, "grade" ročník (1–9 ZŠ; 10–13 = 1.–4. ročník SŠ), u rozmezí ročníků navíc "gradeTo" (např. 6 až 8)
+– obtížnost a slovní zásobu otázek přizpůsob ročníku.
 "lang": "en" pro kvízy v angličtině (žáci pak mají ovládání v angličtině), jinak "cs".
 Každá otázka má "type", "text" (max ~120 znaků) a volitelně "time" (sekundy na odpověď, 10–120, výchozí 20),
 "points" ("standard" | "double" | "none") a "media" ({"kind": "image"|"video"|"audio"|"youtube", "url": "https://..."}).
@@ -45,8 +46,9 @@ export const EXAMPLE = {
 };
 
 /** Zadání, které učitel zkopíruje do svého ChatGPT / Claude / Gemini. */
-export function manualPrompt(wish, { subject, grade } = {}) {
-  const meta = [subject && `Předmět: ${subject}`, grade && `Ročník: ${grade}. (přizpůsob tomu obtížnost)`].filter(Boolean).join('\n');
+export function manualPrompt(wish, { subject, grade, gradeTo } = {}) {
+  const g = grade && (gradeTo && gradeTo !== grade ? `${grade}.–${gradeTo}.` : `${grade}.`);
+  const meta = [subject && `Předmět: ${subject}`, g && `Ročník: ${g} (přizpůsob tomu obtížnost)`].filter(Boolean).join('\n');
   return `Jsi zkušený učitel a pomáháš mi připravit kvíz do školní aplikace.
 ${meta ? `\n${meta}\n` : ''}
 ${wish ? `Co chci: ${wish}\n\n` : 'Nejdřív se mě krátce zeptej, jaký kvíz chci (téma, ročník, počet otázek), pokud to ještě nevíš.\n\n'}Až budeš mít otázky hotové, vypiš je jako JSON v bloku kódu – přesně v tomto formátu:
