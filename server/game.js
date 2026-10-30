@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import QRCode from 'qrcode';
-import { db, now } from './db.js';
+import { db, now, effectiveLang } from './db.js';
 import { config } from './config.js';
 import { getUser } from './auth.js';
 import { publicQuestion, normText, SCORED } from './questions.js';
@@ -234,10 +234,54 @@ function solution(q) {
   }
 }
 
+/** Přezdívka: zkrácená, bez nadbytečných mezer; null = neplatná nebo obsazená jiným hráčem. */
+function cleanNick(game, raw, self = null) {
+  const name = String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 24);
+  if (!name) return null;
+  const taken = [...game.players.values()].some((p) => p !== self && !p.kicked && p.nick.toLowerCase() === name.toLowerCase());
+  return taken ? null : name;
+}
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+/* ---------- Avatary (stejné klíče jako public/js/avatar.js) ---------- */
+const AV = {
+  animal: ['kocka', 'pes', 'liska', 'medved', 'panda', 'zaba', 'sova', 'kralik'],
+  eyes: ['normal', 'stastne', 'bryle', 'mrk'],
+  acc: ['nic', 'cepice', 'koruna', 'masle', 'sluchatka', 'klobouk'],
+  colors: 8,
+};
+const pickOf = (arr) => arr[Math.floor(Math.random() * arr.length)];
+function cleanAvatar(a) {
+  a = a && typeof a === 'object' ? a : {};
+  const color = Number(a.color);
+  return {
+    animal: AV.animal.includes(a.animal) ? a.animal : pickOf(AV.animal),
+    color: Number.isInteger(color) && color >= 0 && color < AV.colors ? color : Math.floor(Math.random() * AV.colors),
+    eyes: AV.eyes.includes(a.eyes) ? a.eyes : 'normal',
+    acc: AV.acc.includes(a.acc) ? a.acc : 'nic',
+  };
+}
+
 function ranking(game) {
-  return [...game.players.values()].filter((p) => !p.kicked)
+  return [...game.players.values()].filter((p) => !p.kicked && !p.needsNick)
     .sort((a, b) => b.score - a.score)
-    .map((p, i) => ({ id: p.id, nick: p.nick, score: p.score, rank: i + 1 }));
+    .map((p, i) => ({ id: p.id, nick: p.nick, score: p.score, rank: i + 1, avatar: p.avatar }));
+}
+
+/** Volitelné zamíchání možností odpovědí (pravda/nepravda a seřazení se nemíchají – seřazení se míchá vždy). */
+function prepareQuestions(questions, opts) {
+  if (!opts?.shuffleAnswers) return questions;
+  for (const q of questions) {
+    if (['choice', 'poll', 'reveal'].includes(q.type) && q.options?.length > 1) shuffle(q.options);
+  }
+  return questions;
 }
 
 export function createGameServer(io) {
@@ -248,9 +292,10 @@ export function createGameServer(io) {
   function hostSnapshot(game) {
     const q = current(game);
     const players = [...game.players.values()].filter((p) => !p.kicked)
-      .map((p) => ({ id: p.id, nick: p.nick, score: p.score, online: p.sockets.size > 0, answered: q ? Boolean(p.answers[q.id]) : false }));
+      .map((p) => ({ id: p.id, nick: p.nick, avatar: p.avatar, score: p.score, online: p.sockets.size > 0, needsNick: Boolean(p.needsNick), answered: q ? Boolean(p.answers[q.id]) : false }));
     return {
       pin: game.pin,
+      lang: game.lang,
       joinUrl: game.joinUrl,
       qr: game.qr,
       title: game.quiz.title,
@@ -273,9 +318,9 @@ export function createGameServer(io) {
   function playerSnapshot(game, p) {
     const q = current(game);
     const s = {
-      pin: game.pin, title: game.quiz.title, mode: game.mode, phase: game.phase,
+      pin: game.pin, lang: game.lang, avatar: p.avatar, title: game.quiz.title, mode: game.mode, phase: game.phase,
       index: game.index, total: game.quiz.questions.length,
-      nick: p.nick, score: p.score, showOnDevices: game.showOnDevices,
+      nick: p.nick, score: p.score, showOnDevices: game.showOnDevices, needsNick: Boolean(p.needsNick),
       startedAt: game.qStartedAt, endsAt: game.qEndsAt, serverNow: now(),
     };
     if (q && game.phase !== 'lobby' && game.phase !== 'end') {
@@ -296,6 +341,13 @@ export function createGameServer(io) {
       if (game.phase === 'end') s.podium = r.slice(0, 3);
     }
     return s;
+  }
+
+  function renamePlayer(game, p, name) {
+    p.nick = name;
+    // Příspěvky v otevřených otázkách nesou jméno autora – přejmenujeme i je.
+    for (const b of game.open.values()) for (const x of b.posts) if (x.playerId === p.id) x.nick = name;
+    broadcast(game);
   }
 
   function broadcast(game) {
@@ -399,6 +451,7 @@ export function createGameServer(io) {
   }
 
   function recordAnswer(game, p, raw) {
+    if (p.needsNick) return false;
     const q = current(game);
     if (q?.type === 'open') return game.phase === 'question' && postOpen(game, p, q, raw);
     if (!q || game.phase !== 'question' || q.type === 'slide' || p.answers[q.id]) return false;
@@ -452,7 +505,8 @@ export function createGameServer(io) {
           requireLogin: Boolean(opts.requireLogin),
           showOnDevices: opts.showOnDevices !== false,
           locked: false,
-          quiz: { title: row.title, questions: JSON.parse(row.questions) },
+          lang: effectiveLang(row),
+          quiz: { title: row.title, questions: prepareQuestions(JSON.parse(row.questions), opts) },
           players: new Map(), open: new Map(), cloud: new Map(), phase: 'lobby', index: -1,
           joinUrl, qr: await QRCode.toDataURL(joinUrl, { margin: 1, width: 600 }),
           created: now(), activity: now(),
@@ -539,6 +593,24 @@ export function createGameServer(io) {
       broadcastSoon(g);
     });
 
+    socket.on('host:rename', ({ playerId, nick } = {}, ack) => {
+      const g = hostGame();
+      const p = g?.players.get(playerId);
+      if (!p || p.kicked) return ack?.({ error: 'Hráč nenalezen' });
+      const name = cleanNick(g, nick, p);
+      if (!name) return ack?.({ error: 'Přezdívka je prázdná nebo ji už má jiný hráč.' });
+      renamePlayer(g, p, name);
+      ack?.({ ok: true });
+    });
+    socket.on('host:requireNick', (playerId) => {
+      const g = hostGame();
+      const p = g?.players.get(playerId);
+      if (!p || p.kicked) return;
+      p.needsNick = true;
+      p.oldNick = p.nick;
+      broadcast(g);
+    });
+
     socket.on('host:kick', (playerId) => {
       const g = hostGame();
       const p = g?.players.get(playerId);
@@ -548,35 +620,53 @@ export function createGameServer(io) {
       broadcast(g);
     });
 
-    socket.on('player:join', ({ pin, nick, token } = {}, ack) => {
+    socket.on('player:join', ({ pin, nick, token, avatar } = {}, ack) => {
       const game = games.get(String(pin || '').trim());
-      if (!game || game.phase === 'end') return ack?.({ error: 'Hra s tímto PINem neexistuje.' });
+      if (!game || game.phase === 'end') return ack?.({ error: 'Hra s tímto PINem neexistuje.', code: 'not_found' });
       const user = getUser(session);
-      if (game.requireLogin && !user) return ack?.({ error: 'login', loginRequired: true });
+      if (game.requireLogin && !user) return ack?.({ error: 'login', loginRequired: true, lang: game.lang });
 
       // Návrat po obnovení stránky / výpadku sítě.
       let player = [...game.players.values()].find((p) => (token && p.token === token) || (user && p.userId === user.id));
-      if (player?.kicked) return ack?.({ error: 'Byli jste z této hry odebráni.' });
+      if (player?.kicked) return ack?.({ error: 'Byli jste z této hry odebráni.', code: 'kicked', lang: game.lang });
 
       if (!player) {
-        if (game.locked) return ack?.({ error: 'Hra je uzamčená, nové připojení není možné.' });
+        if (game.locked) return ack?.({ error: 'Hra je uzamčená, nové připojení není možné.', code: 'locked', lang: game.lang });
         let name = String((game.requireLogin && user ? user.name : nick) || '').replace(/\s+/g, ' ').trim().slice(0, 24);
-        if (!name) return ack?.({ error: 'Zadejte přezdívku.' });
+        if (!name) return ack?.({ error: 'Zadejte přezdívku.', code: 'nick_required', lang: game.lang });
         const taken = new Set([...game.players.values()].map((p) => p.nick.toLowerCase()));
         const baseName = name;
         for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${baseName} ${i}`;
         player = {
           id: rid(8), token: rid(18), nick: name, score: 0, answers: {}, sockets: new Set(),
           userId: user?.id || null, userName: user?.name || null, userEmail: user?.email || null,
+          avatar: cleanAvatar(avatar),
         };
         game.players.set(player.id, player);
       }
       if (playing) playing.player.sockets.delete(socket.id);
       player.sockets.add(socket.id);
       playing = { game, player };
-      ack?.({ ok: true, token: player.token, nick: player.nick });
+      ack?.({ ok: true, token: player.token, nick: player.nick, lang: game.lang });
       socket.emit('game:state', playerSnapshot(game, player));
       broadcastSoon(game);
+    });
+
+    socket.on('player:avatar', (avatar) => {
+      if (!playing || playing.player.kicked) return;
+      playing.player.avatar = cleanAvatar(avatar);
+      socket.emit('game:state', playerSnapshot(playing.game, playing.player));
+      broadcastSoon(playing.game);
+    });
+
+    socket.on('player:setNick', (nick, ack) => {
+      if (!playing || playing.player.kicked || !playing.player.needsNick) return ack?.({ error: 'Nelze' });
+      const { game: g, player: p } = playing;
+      const name = cleanNick(g, nick, p);
+      if (!name || name.toLowerCase() === (p.oldNick || '').toLowerCase()) return ack?.({ error: 'Zvol jinou přezdívku.', code: 'nick_same' });
+      p.needsNick = false;
+      renamePlayer(g, p, name);
+      ack?.({ ok: true });
     });
 
     socket.on('player:answer', (answer, ack) => {

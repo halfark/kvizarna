@@ -53,6 +53,8 @@ const Question = z.object({
 const Subject = z.string().optional().describe(`Předmět, ideálně jeden z: ${config.subjects.join(', ')}`);
 const Grade = z.number().int().min(1).max(13).optional().describe('Ročník 1–9 (ZŠ), 10–13 = 1.–4. ročník SŠ; podle něj zvol obtížnost');
 
+const Lang = z.enum(['auto', 'cs', 'en']).optional().describe('Jazyk ovládání pro žáky: en u anglických kvízů, jinak cs (auto = podle předmětu)');
+
 const text = (t) => ({ content: [{ type: 'text', text: t }] });
 const fail = (t) => ({ content: [{ type: 'text', text: t }], isError: true });
 
@@ -69,10 +71,10 @@ ${FORMAT_GUIDE}`,
   server.registerTool('create_quiz', {
     title: 'Vytvořit kvíz',
     description: 'Uloží nový kvíz (nebo prezentaci) do účtu učitele. Vrací odkaz na editor, odkud ho učitel spustí.',
-    inputSchema: { title: z.string(), description: z.string().optional(), subject: Subject, grade: Grade, questions: z.array(Question).min(1) },
-  }, async ({ title, description, subject, grade, questions }) => {
+    inputSchema: { title: z.string(), description: z.string().optional(), subject: Subject, grade: Grade, lang: Lang, questions: z.array(Question).min(1) },
+  }, async ({ title, description, subject, grade, lang, questions }) => {
     const qs = normalizeQuestions(questions);
-    const id = insertQuiz({ ownerId: user.id, title, description, questions: qs, subject, grade });
+    const id = insertQuiz({ ownerId: user.id, title, description, questions: qs, subject, grade, lang });
     return text(`Kvíz „${title}“ uložen (id ${id}, ${qs.length} otázek). Učitel ho najde v přehledu „Moje kvízy“, upravit může zde: ${editorUrl(id)}`);
   });
 

@@ -1,5 +1,20 @@
 # Změny
 
+## 1.1.0 – 2026-10-30
+
+- Avatary zvířátek: žák si při připojení graficky vybere zvíře, barvu, oči a doplněk (lze změnit i v lobby);
+  avatary tančí v lobby na projektoru, jsou v průběžném pořadí a na stupních vítězů, které se odhalují postupně.
+- Jazyk ovládání podle kvízu: anglické kvízy mají ovládání žáků i projektoru v angličtině (automaticky podle předmětu,
+  nebo ručně v editoru); vypnutý automatický překlad Google Translate.
+- Instalace na plochu (Android i iOS): ikony, manifest, tlačítko „Přidat na plochu“ s návodem pro iPhone/iPad.
+- Hudba při odpovídání je minutová skladba (intro, sloka, refrén, gradace) místo krátké smyčky; nová původní „Kvízová znělka“.
+- Obrazovka projektoru a telefonu během hry nezhasíná.
+- Hudba v lobby a během odpovídání (5 stylů z Tone.js nebo vlastní skladba), zvuky: tikání posledních 5 s,
+  konec času, odhalení odpovědi, připojení hráče, fanfára; animované průběžné pořadí s načítáním skóre a posuny hráčů.
+- Volba „Náhodně zamíchat pořadí odpovědí“ při spuštění kvízu.
+- Učitel může žáka přejmenovat, nebo ho požádat o novou přezdívku (do té doby je mimo hru); seznam hráčů pod 👥.
+- Vyšší kontrast barev odpovědí a textů, opravy zobrazení editoru a projektoru na telefonu a tabletu.
+
 ## 1.0.0 – 2026-10-29
 
 První verze.

@@ -170,3 +170,20 @@ export function metaPicker(me, meta, onChange, extraSubjects = []) {
     el('div', { style: { flex: 2, minWidth: '12em' } }, el('label', {}, 'Předmět'), subject, el('datalist', { id: listId }, all.map((s) => el('option', { value: s })))),
     el('div', { style: { flex: 1, minWidth: '10em' } }, el('label', {}, 'Ročník'), grade));
 }
+
+/** Obrazovka nezhasne, dokud je stránka otevřená (projektor i telefon během hry). */
+export function keepAwake() {
+  if (!('wakeLock' in navigator)) return;
+  let lock = null;
+  const request = async () => {
+    if (document.visibilityState !== 'visible' || lock) return;
+    try {
+      lock = await navigator.wakeLock.request('screen');
+      lock.addEventListener('release', () => { lock = null; });
+    } catch {}
+  };
+  document.addEventListener('visibilitychange', request);
+  // Některé prohlížeče vyžadují nejdřív interakci uživatele.
+  document.addEventListener('pointerdown', request, { once: true });
+  request();
+}

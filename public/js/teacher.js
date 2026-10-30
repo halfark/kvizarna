@@ -1,4 +1,7 @@
 import { $, el, api, toast, fmtDate, TYPE_INFO, gradeLabel, metaPicker } from './common.js';
+import { installButton } from './install.js';
+
+installButton($('#btnInstall'));
 
 const content = $('#content');
 let me = null;
@@ -230,7 +233,7 @@ function openStart(q) {
 
 $('#btnStartGo').onclick = () => {
   const mode = document.querySelector('input[name=mode]:checked').value;
-  const p = new URLSearchParams({ quiz: startQuiz.id, mode, login: $('#optLogin').checked ? '1' : '0', devices: $('#optDevices').checked ? '1' : '0' });
+  const p = new URLSearchParams({ quiz: startQuiz.id, mode, login: $('#optLogin').checked ? '1' : '0', devices: $('#optDevices').checked ? '1' : '0', shuffle: $('#optShuffle').checked ? '1' : '0' });
   window.open(`/host.html?${p}`, '_blank');
   $('#dlgStart').close();
 };
@@ -328,7 +331,7 @@ $('#importFile').onchange = async (e) => {
   if (!f) return;
   try {
     const data = JSON.parse(await f.text());
-    const { id } = await api('/quizzes', { body: { title: data.title, description: data.description, subject: data.subject, grade: data.grade, questions: data.questions } });
+    const { id } = await api('/quizzes', { body: { title: data.title, description: data.description, subject: data.subject, grade: data.grade, lang: data.lang, questions: data.questions } });
     location.href = `/editor.html?id=${id}`;
   } catch (err) { toast(`Import selhal: ${err.message}`, true); }
 };

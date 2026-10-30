@@ -35,6 +35,10 @@ async function init() {
   // Předmět, ročník a popis – podle nich se kvíz řadí do složek a AI volí obtížnost.
   $('#quizMeta').append(el('div', { class: 'row', style: { alignItems: 'flex-end' } },
     el('div', { style: { flex: 2, minWidth: '18em' } }, metaPicker(me, quiz, changed)),
+    el('div', { style: { flex: 1, minWidth: '11em' } }, el('label', {}, 'Jazyk ovládání pro žáky'),
+      el('select', { onchange: (e) => { quiz.lang = e.target.value; changed(); } },
+        [['auto', 'Automaticky (AJ u angličtiny)'], ['cs', 'Čeština'], ['en', 'English']]
+          .map(([v, l]) => el('option', { value: v, selected: (quiz.lang || 'auto') === v }, l)))),
     el('div', { style: { flex: 3, minWidth: '14em' } }, el('label', {}, 'Popis (nepovinné)'),
       el('input', { value: quiz.description || '', maxlength: 1000, placeholder: 'např. opakování před písemkou, kapitola 4',
         oninput: (e) => { quiz.description = e.target.value; changed(); } }))));
@@ -56,7 +60,7 @@ async function save() {
   if (!quiz) return;
   try {
     $('#saveState').textContent = 'Ukládám…';
-    await api(`/quizzes/${id}`, { method: 'PUT', body: { title: $('#title').value, description: quiz.description, subject: quiz.subject, grade: quiz.grade, shared: $('#shared').checked, questions: quiz.questions } });
+    await api(`/quizzes/${id}`, { method: 'PUT', body: { title: $('#title').value, description: quiz.description, subject: quiz.subject, grade: quiz.grade, lang: quiz.lang, shared: $('#shared').checked, questions: quiz.questions } });
     dirty = false;
     $('#saveState').textContent = 'Uloženo ✓';
   } catch (e) {

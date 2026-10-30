@@ -6,6 +6,8 @@ const list = (v) => (v || '').split(',').map((s) => s.trim().toLowerCase()).filt
 
 export const config = {
   appName: env.APP_NAME || 'Kvízy ZŠ Moravský Beroun',
+  // Krátký název pod ikonou na ploše telefonu (max. ~12 znaků).
+  appShortName: env.APP_SHORT_NAME || 'Kvízy',
   port: Number(env.PORT || 3000),
   // Veřejná adresa serveru – z ní se generuje QR kód a návratová URL pro Microsoft přihlášení.
   publicUrl: (env.PUBLIC_URL || `http://localhost:${env.PORT || 3000}`).replace(/\/$/, ''),

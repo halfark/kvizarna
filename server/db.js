@@ -82,6 +82,8 @@ export class SqliteStore extends session.Store {
 const quizCols = db.prepare('PRAGMA table_info(quizzes)').all().map((c) => c.name);
 if (!quizCols.includes('subject')) db.exec("ALTER TABLE quizzes ADD COLUMN subject TEXT NOT NULL DEFAULT ''");
 if (!quizCols.includes('grade')) db.exec('ALTER TABLE quizzes ADD COLUMN grade INTEGER');
+// Jazyk ovládání pro žáky: 'auto' (podle předmětu), 'cs', 'en'.
+if (!quizCols.includes('lang')) db.exec("ALTER TABLE quizzes ADD COLUMN lang TEXT NOT NULL DEFAULT 'auto'");
 
 export const now = () => Date.now();
 
@@ -96,11 +98,19 @@ export function cleanMeta({ subject, grade } = {}) {
 
 /** questions = již normalizovaný seznam otázek nebo jeho JSON. */
 // Nové kvízy jsou ve výchozím stavu sdílené s ostatními učiteli (učitel to může v editoru vypnout).
-export function insertQuiz({ ownerId, title, description = '', questions, shared = true, subject, grade }) {
+export const cleanLang = (l) => (['cs', 'en'].includes(l) ? l : 'auto');
+
+/** Skutečný jazyk ovládání: 'auto' = angličtina pro předmět Anglický jazyk, jinak čeština. */
+export function effectiveLang(row) {
+  if (row.lang === 'cs' || row.lang === 'en') return row.lang;
+  return /anglick|english/i.test(row.subject || '') ? 'en' : 'cs';
+}
+
+export function insertQuiz({ ownerId, title, description = '', questions, shared = true, subject, grade, lang }) {
   const m = cleanMeta({ subject, grade });
   const qs = typeof questions === 'string' ? questions : JSON.stringify(questions);
-  const r = db.prepare(`INSERT INTO quizzes (owner_id, title, description, questions, shared, subject, grade, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(ownerId, String(title || 'Nový kvíz').slice(0, 200), String(description || '').slice(0, 1000), qs, shared ? 1 : 0, m.subject, m.grade, now(), now());
+  const r = db.prepare(`INSERT INTO quizzes (owner_id, title, description, questions, shared, subject, grade, lang, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(ownerId, String(title || 'Nový kvíz').slice(0, 200), String(description || '').slice(0, 1000), qs, shared ? 1 : 0, m.subject, m.grade, cleanLang(lang), now(), now());
   return Number(r.lastInsertRowid);
 }

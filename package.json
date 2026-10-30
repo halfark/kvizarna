@@ -1,6 +1,6 @@
 {
   "name": "kvizarna",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Školní kvízová a prezentační aplikace – živé kvízy, QR připojení, Microsoft přihlášení, AI otázky",
   "type": "module",
   "main": "server/index.js",
@@ -19,6 +19,7 @@
     "multer": "^1.4.5-lts.1",
     "qrcode": "^1.5.4",
     "socket.io": "^4.8.1",
+    "tone": "^15.1.22",
     "zod": "^4.6.7"
   },
   "license": "MIT",

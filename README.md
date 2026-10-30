@@ -14,6 +14,13 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
   Žáci i učitel dávají 👍 odpovědím ostatních, žák může poslat víc odpovědí (limit nastaví učitel), jména autorů lze skrýt.
 - **Média místo textu**: obrázek, video (MP4/WebM), zvuk (MP3/M4A/OGG/WAV) nebo YouTube. U videa/zvuku lze
   odpovídání spustit ručně až po přehrání.
+- **Hudba a zvuky na projektoru** (Tone.js – hudba se skládá přímo v prohlížeči, bez cizích nahrávek): původní kvízová znělka a 5 dalších stylů,
+  každý jako zhruba minutová skladba,
+  nebo vlastní nahraná skladba; v lobby a v kvízu jen během odpovídání. Tikání posledních 5 sekund, zvuk konce času,
+  odhalení odpovědi, připojení hráče, animované načítání skóre a posuny v pořadí, fanfára. Vše jde vypnout (🔊, klávesa M).
+- **Avatary zvířátek**, které si žák naklikne při připojení; zobrazují se v lobby, v pořadí a na stupních vítězů.
+- **Ovládání v angličtině** u anglických kvízů (automaticky u předmětu Anglický jazyk, nebo ručně v editoru).
+- **Instalace na plochu** telefonu, tabletu i počítače (Android, iOS). Ikony se generují příkazem `node scripts/make-icons.mjs`.
 - **Režim prezentace**: bez bodů a časomíry, krokování šipkami ←/→, živé výsledky anket a word cloudu.
 - **AI generování** přes vlastní AI každého učitele (ChatGPT, Claude, Gemini…) – kopírováním nebo přímým propojením (MCP).
 - Body podle rychlosti, průběžné pořadí, stupně vítězů; **export výsledků do CSV** (otevře se v Excelu).
@@ -130,5 +137,5 @@ Požadavky mimo Docker: Node.js 22.13+ (používá vestavěné `node:sqlite`, ž
 
 ## Verze a licence
 
-Aktuální verze je **1.0.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
+Aktuální verze je **1.1.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
 Projekt je pod licencí [MIT](LICENSE).

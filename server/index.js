@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import multer from 'multer';
 import { Server } from 'socket.io';
 import { config, msConfigured } from './config.js';
-import { db, SqliteStore, now, insertQuiz, cleanMeta } from './db.js';
+import { db, SqliteStore, now, insertQuiz, cleanMeta, cleanLang } from './db.js';
 import { authRouter, getUser, requireUser, requireTeacher, requireAdmin } from './auth.js';
 import { normalizeQuestions } from './questions.js';
 import { availableProviders, generateQuestions, extractJson } from './ai.js';
@@ -65,7 +65,7 @@ api.get('/me', (req, res) => {
 
 const quizRow = (r) => ({
   id: r.id, title: r.title, description: r.description, shared: Boolean(r.shared),
-  subject: r.subject || '', grade: r.grade ?? null,
+  subject: r.subject || '', grade: r.grade ?? null, lang: r.lang || 'auto',
   ownerId: r.owner_id, ownerName: r.owner_name, updatedAt: r.updated_at,
   questionCount: JSON.parse(r.questions).length,
 });
@@ -97,7 +97,7 @@ api.get('/quizzes/:id', requireTeacher, (req, res) => {
 api.post('/quizzes', requireTeacher, (req, res) => {
   const b = req.body || {};
   const id = insertQuiz({ ownerId: req.user.id, title: b.title, description: b.description, questions: normalizeQuestions(b.questions),
-    shared: b.shared, subject: b.subject, grade: b.grade });
+    shared: b.shared, subject: b.subject, grade: b.grade, lang: b.lang });
   res.json({ id });
 });
 
@@ -106,9 +106,9 @@ api.put('/quizzes/:id', requireTeacher, (req, res) => {
   if (!row) return;
   const b = req.body || {};
   const m = cleanMeta(b);
-  db.prepare('UPDATE quizzes SET title = ?, description = ?, questions = ?, shared = ?, subject = ?, grade = ?, updated_at = ? WHERE id = ?')
+  db.prepare('UPDATE quizzes SET title = ?, description = ?, questions = ?, shared = ?, subject = ?, grade = ?, lang = ?, updated_at = ? WHERE id = ?')
     .run(String(b.title || 'Bez názvu').slice(0, 200), String(b.description || '').slice(0, 1000),
-      JSON.stringify(normalizeQuestions(b.questions)), b.shared ? 1 : 0, m.subject, m.grade, now(), row.id);
+      JSON.stringify(normalizeQuestions(b.questions)), b.shared ? 1 : 0, m.subject, m.grade, cleanLang(b.lang), now(), row.id);
   res.json({ ok: true });
 });
 
@@ -127,7 +127,7 @@ api.post('/quizzes/:id/copy', requireTeacher, (req, res) => {
   if (!row) return;
   // Kopie zůstává soukromá, aby se ve sdílených kvízech neobjevovaly duplikáty.
   const id = insertQuiz({ ownerId: req.user.id, title: `${row.title} (kopie)`, description: row.description, questions: row.questions,
-    shared: false, subject: row.subject, grade: row.grade });
+    shared: false, subject: row.subject, grade: row.grade, lang: row.lang });
   res.json({ id });
 });
 
@@ -143,7 +143,7 @@ api.get('/quizzes/:id/export', requireTeacher, (req, res) => {
   const row = loadQuiz(req, res);
   if (!row) return;
   res.setHeader('Content-Disposition', `attachment; filename="kviz-${row.id}.json"`);
-  res.json({ title: row.title, description: row.description, subject: row.subject, grade: row.grade, questions: JSON.parse(row.questions) });
+  res.json({ title: row.title, description: row.description, subject: row.subject, grade: row.grade, lang: row.lang, questions: JSON.parse(row.questions) });
 });
 
 api.post('/ai/generate', requireTeacher, async (req, res) => {
@@ -175,7 +175,7 @@ api.post('/ai/import', requireTeacher, (req, res) => {
   // Předmět a ročník zvolené v dialogu mají přednost před tím, co napsala AI.
   const chosen = cleanMeta(req.body);
   const id = insertQuiz({ ownerId: req.user.id, title: data.title || 'Kvíz z AI', description: data.description, questions,
-    subject: chosen.subject || data.subject, grade: chosen.grade ?? data.grade });
+    subject: chosen.subject || data.subject, grade: chosen.grade ?? data.grade, lang: data.lang });
   res.json({ id, count: questions.length });
 });
 
@@ -256,6 +256,29 @@ app.get(['/teacher.html', '/editor.html', '/host.html'], (req, res, next) => {
   next();
 });
 app.get('/dev-login.html', (req, res, next) => (config.devLogin ? next() : res.status(404).end()));
+// Manifest pro instalaci na plochu (Android, iOS) – název bere z APP_NAME.
+app.get('/manifest.webmanifest', (req, res) => {
+  res.type('application/manifest+json').send(JSON.stringify({
+    name: config.appName,
+    short_name: config.appShortName,
+    start_url: '/',
+    scope: '/',
+    display: 'standalone',
+    background_color: '#3a1fd1',
+    theme_color: '#3a1fd1',
+    lang: 'cs',
+    icons: [
+      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+      { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    ],
+  }));
+});
+app.get('/sw.js', (req, res, next) => { res.set('Cache-Control', 'no-cache'); next(); });
+
+// Tone.js (hudba a zvuky na projektoru) servírujeme z node_modules – bez závislosti na CDN.
+app.get('/vendor/tone.js', (req, res) => res.sendFile(path.join(root, '..', 'node_modules', 'tone', 'build', 'Tone.js'), { maxAge: '7d' }));
+
 const publicDir = path.join(root, '..', 'public');
 const escHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const htmlCache = new Map();

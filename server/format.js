@@ -2,6 +2,7 @@
 
 export const FORMAT_GUIDE = `Kvíz je JSON objekt {"title": "...", "description": "...", "subject": "Matematika", "grade": 7, "questions": [...]}.
 "subject" je předmět, "grade" ročník (1–9 ZŠ; 10–13 = 1.–4. ročník SŠ) – obtížnost a slovní zásobu otázek přizpůsob ročníku.
+"lang": "en" pro kvízy v angličtině (žáci pak mají ovládání v angličtině), jinak "cs".
 Každá otázka má "type", "text" (max ~120 znaků) a volitelně "time" (sekundy na odpověď, 10–120, výchozí 20),
 "points" ("standard" | "double" | "none") a "media" ({"kind": "image"|"video"|"audio"|"youtube", "url": "https://..."}).
 
