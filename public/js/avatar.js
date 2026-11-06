@@ -57,23 +57,36 @@ export function avatarSvg(av, { anim = false, delay = 0 } = {}) {
   if (a.animal === 'kralik') ears = ear(`<ellipse cx="46" cy="18" rx="8" ry="22" fill="${d}"/><ellipse cx="46" cy="20" rx="4" ry="15" fill="#f8bbd0"/>`) + `<ellipse cx="74" cy="18" rx="8" ry="22" fill="${d}"/><ellipse cx="74" cy="20" rx="4" ry="15" fill="#f8bbd0"/>`;
   if (a.animal === 'sova') ears = `<path d="M32 38 L30 18 L48 32Z" fill="${d}"/><path d="M88 38 L90 18 L72 32Z" fill="${d}"/>`;
 
-  const ey = a.animal === 'zaba' ? 54 : 62;
-  const top = a.animal === 'zaba' ? `<circle cx="44" cy="40" r="13" fill="${c}"/><circle cx="76" cy="40" r="13" fill="${c}"/>` : '';
-  const pair = (f) => f(46) + f(74);
+  const ey = a.animal === 'zaba' ? 50 : 58;
+  const top = a.animal === 'zaba' ? `<circle cx="44" cy="40" r="15" fill="${c}"/><circle cx="76" cy="40" r="15" fill="${c}"/>` : '';
+  const pair = (f) => f(44, -1) + f(76, 1);
+  // Velké kreslené oči: bílé bělmo, tmavá duhovka posunutá k nosu a dva odlesky.
+  const bigEye = (x, side) => `<g${cls('av-blink')}><ellipse cx="${x}" cy="${ey}" rx="10.5" ry="12" fill="#fff"/>`
+    + `<ellipse cx="${x - side * 1.5}" cy="${ey + 1.5}" rx="7.5" ry="9" fill="${DARK}"/>`
+    + `<circle cx="${x - side * 1.5 + 2.6}" cy="${ey - 2.4}" r="3.2" fill="#fff"/><circle cx="${x - side * 1.5 - 2.4}" cy="${ey + 4.6}" r="1.5" fill="#fff" opacity=".85"/></g>`;
+  const happy = (x) => `<path d="M${x - 9} ${ey + 3} Q${x} ${ey - 9} ${x + 9} ${ey + 3}" stroke="${a.animal === 'panda' ? '#fff' : DARK}" stroke-width="4.5" fill="none" stroke-linecap="round"/>`;
   let eyes = '';
-  if (a.eyes === 'normal') eyes = pair((x) => `<g${cls('av-blink')}><ellipse cx="${x}" cy="${ey}" rx="6" ry="7" fill="${DARK}"/><circle cx="${x + 2}" cy="${ey - 2}" r="2" fill="#fff"/></g>`);
-  if (a.eyes === 'stastne') eyes = pair((x) => `<path d="M${x - 6} ${ey + 2} Q${x} ${ey - 7} ${x + 6} ${ey + 2}" stroke="${DARK}" stroke-width="3.5" fill="none" stroke-linecap="round"/>`);
-  if (a.eyes === 'bryle') eyes = pair((x) => `<circle cx="${x}" cy="${ey}" r="10" fill="#fff" stroke="${DARK}" stroke-width="3"/><circle cx="${x}" cy="${ey}" r="4" fill="${DARK}"/>`) + `<path d="M56 ${ey} L64 ${ey}" stroke="${DARK}" stroke-width="3"/>`;
-  if (a.eyes === 'srdicka') eyes = pair((x) => `<path d="M${x} ${ey + 6} L${x - 7} ${ey - 1} A3.6 3.6 0 0 1 ${x} ${ey - 4} A3.6 3.6 0 0 1 ${x + 7} ${ey - 1}Z" fill="#e5484d"/>`);
-  if (a.eyes === 'slunecni') eyes = pair((x) => `<rect x="${x - 10}" y="${ey - 6}" width="20" height="12" rx="5" fill="${DARK}"/><path d="M${x - 6} ${ey - 3} l5 0" stroke="#fff" stroke-width="2" opacity=".6"/>`) + `<path d="M56 ${ey - 2} L64 ${ey - 2}" stroke="${DARK}" stroke-width="3"/>`;
-  if (a.eyes === 'mrk') eyes = `<g${cls('av-blink')}><ellipse cx="46" cy="${ey}" rx="6" ry="7" fill="${DARK}"/></g><path d="M68 ${ey} L80 ${ey}" stroke="${DARK}" stroke-width="3.5" stroke-linecap="round"/>`;
+  if (a.eyes === 'normal') eyes = pair(bigEye);
+  if (a.eyes === 'stastne') eyes = pair(happy);
+  if (a.eyes === 'bryle') eyes = pair((x, side) => `<circle cx="${x}" cy="${ey}" r="13.5" fill="#fff" stroke="${DARK}" stroke-width="3.5"/>`
+    + `<circle cx="${x - side * 1.5}" cy="${ey + 1}" r="6.5" fill="${DARK}"/><circle cx="${x - side * 1.5 + 2.2}" cy="${ey - 1.6}" r="2.4" fill="#fff"/>`)
+    + `<path d="M57.5 ${ey - 1} Q60 ${ey - 4} 62.5 ${ey - 1}" stroke="${DARK}" stroke-width="3.5" fill="none"/>`;
+  if (a.eyes === 'srdicka') eyes = pair((x) => `<path d="M${x} ${ey + 9} L${x - 10.5} ${ey - 1} A5.4 5.4 0 0 1 ${x} ${ey - 6} A5.4 5.4 0 0 1 ${x + 10.5} ${ey - 1}Z" fill="#e5484d"/>`
+    + `<circle cx="${x - 5}" cy="${ey - 2.5}" r="2" fill="#fff" opacity=".8"/>`);
+  if (a.eyes === 'slunecni') eyes = pair((x) => `<path d="M${x - 13} ${ey - 7} H${x + 13} V${ey} Q${x + 13} ${ey + 9} ${x} ${ey + 9} Q${x - 13} ${ey + 9} ${x - 13} ${ey}Z" fill="${DARK}"/>`
+    + `<path d="M${x - 8} ${ey - 3} l6 0" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity=".6"/>`) + `<path d="M57 ${ey - 5} L63 ${ey - 5}" stroke="${DARK}" stroke-width="3.5"/>`;
+  if (a.eyes === 'mrk') eyes = bigEye(44, -1) + happy(76);
 
-  const patch = a.animal === 'panda' ? `<ellipse cx="46" cy="${ey}" rx="11" ry="13" fill="${DARK}" transform="rotate(-20 46 ${ey})"/><ellipse cx="74" cy="${ey}" rx="11" ry="13" fill="${DARK}" transform="rotate(20 74 ${ey})"/>` : '';
-  const muzzle = a.animal === 'sova' ? '<path d="M56 72 L64 72 L60 82Z" fill="#f5a623"/>'
-    : a.animal === 'liska' ? `<path d="M36 70 Q60 100 84 70 Q60 84 36 70Z" fill="#fff"/><circle cx="60" cy="76" r="4" fill="${DARK}"/>`
-      : a.animal === 'zaba' ? `<path d="M44 78 Q60 90 76 78" stroke="${DARK}" stroke-width="3" fill="none" stroke-linecap="round"/>`
-        : `<ellipse cx="60" cy="78" rx="12" ry="9" fill="#fff" opacity=".85"/><ellipse cx="60" cy="74" rx="4.5" ry="3.5" fill="${DARK}"/><path d="M60 78 Q56 84 52 82 M60 78 Q64 84 68 82" stroke="${DARK}" stroke-width="2" fill="none" stroke-linecap="round"/>`;
-  const cheeks = '<ellipse cx="34" cy="76" rx="6" ry="4" fill="#ff6b8b" opacity=".45"/><ellipse cx="86" cy="76" rx="6" ry="4" fill="#ff6b8b" opacity=".45"/>';
+  const patch = a.animal === 'panda' ? `<ellipse cx="44" cy="${ey + 1}" rx="14" ry="16" fill="${DARK}" transform="rotate(-20 44 ${ey})"/><ellipse cx="76" cy="${ey + 1}" rx="14" ry="16" fill="${DARK}" transform="rotate(20 76 ${ey})"/>` : '';
+  // Úsměv: otevřená pusa s jazýčkem (u lišky a žáby širší, u sovy pod zobáčkem).
+  const smile = (cx, cy, w, h) => `<path d="M${cx - w} ${cy} Q${cx} ${cy + h * 2} ${cx + w} ${cy} Q${cx} ${cy + h * 0.45} ${cx - w} ${cy}Z" fill="${DARK}"/>`
+    + `<path d="M${cx - w * 0.5} ${cy + h * 0.8} Q${cx} ${cy + h * 1.65} ${cx + w * 0.5} ${cy + h * 0.8} Q${cx} ${cy + h * 0.55} ${cx - w * 0.5} ${cy + h * 0.8}Z" fill="#ff7a93"/>`;
+  const nose = (cy) => `<path d="M54.5 ${cy - 2.5} Q60 ${cy - 5} 65.5 ${cy - 2.5} Q65 ${cy + 2.5} 60 ${cy + 4} Q55 ${cy + 2.5} 54.5 ${cy - 2.5}Z" fill="${DARK}"/><ellipse cx="58" cy="${cy - 2}" rx="2" ry="1.1" fill="#fff" opacity=".6"/>`;
+  const muzzle = a.animal === 'sova' ? `<path d="M55 72 Q60 70 65 72 L60 81Z" fill="#f5a623"/>${smile(60, 84, 7, 4)}`
+    : a.animal === 'liska' ? `<path d="M34 70 Q60 102 86 70 Q60 84 34 70Z" fill="#fff"/>${nose(76)}${smile(60, 82, 8, 4.5)}`
+      : a.animal === 'zaba' ? smile(60, 74, 17, 7)
+        : `<ellipse cx="60" cy="80" rx="15" ry="11" fill="#fff" opacity=".85"/>${nose(75)}${smile(60, 81, 8.5, 4.5)}`;
+  const cheeks = '<ellipse cx="30" cy="74" rx="7.5" ry="4.5" fill="#ff6b8b" opacity=".45"/><ellipse cx="90" cy="74" rx="7.5" ry="4.5" fill="#ff6b8b" opacity=".45"/>';
 
   let acc = '';
   if (a.acc === 'cepice') acc = '<path d="M30 40 Q60 6 90 40Z" fill="#e5484d"/><path d="M84 38 Q104 36 108 44 L86 44Z" fill="#b8282c"/><circle cx="60" cy="18" r="4" fill="#fff"/>';

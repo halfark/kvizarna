@@ -1,4 +1,5 @@
 // Sdílené pomocné funkce pro všechny stránky.
+import { quizLook, PATTERNS } from './pastel.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -83,6 +84,7 @@ export function darkToggle() {
 
 /* ---------- Motivy hry (projektor i telefony) ---------- */
 export const THEMES = {
+  pastel: { label: 'Pastelový (barvy kvízu)', ico: '🎨' },
   klasik: { label: 'Klasický (fialový)', ico: '💜' },
   zima: { label: 'Zima (sníh)', ico: '❄️' },
   les: { label: 'Les', ico: '🌲' },
@@ -90,19 +92,29 @@ export const THEMES = {
   more: { label: 'Moře', ico: '🌊' },
   podzim: { label: 'Podzim', ico: '🍂' },
 };
-/** Nastaví motiv stránky a přidá dekoraci pozadí (sníh, hvězdy, bubliny, listí). */
-export function applyTheme(name) {
+/**
+ * Nastaví motiv stránky a přidá dekoraci pozadí (sníh, hvězdy, bubliny, listí).
+ * Pastelový motiv bere odstín a vzor z vlastního vzhledu kvízu (look = { hue, pattern }).
+ */
+export function applyTheme(name, look = null) {
   const theme = THEMES[name] ? name : 'klasik';
-  if (document.body.dataset.theme === theme) return;
+  const l = theme === 'pastel' ? quizLook({ look }) : null;
+  const key = l ? `${theme}:${l.hue}:${l.pattern}` : theme;
+  if (document.body.dataset.themeKey === key) return;
   document.body.dataset.theme = theme;
+  document.body.dataset.themeKey = key;
+  if (l) document.body.style.setProperty('--ph', l.hue);
+  else document.body.style.removeProperty('--ph');
   document.querySelector('.theme-deco')?.remove();
-  const glyph = { zima: '❄', vesmir: '✦', more: '○', podzim: '🍂', les: '🍃' }[theme];
-  if (!glyph) return;
-  const deco = el('div', { class: 'theme-deco', 'aria-hidden': 'true' }, [...Array(theme === 'vesmir' ? 40 : 22)].map(() => el('i', { style: {
+  const glyphs = l ? PATTERNS[l.pattern].glyphs : [{ zima: '❄', vesmir: '✦', more: '○', podzim: '🍂', les: '🍃' }[theme]].filter(Boolean);
+  if (!glyphs.length) return;
+  const deco = el('div', { class: 'theme-deco', 'aria-hidden': 'true' }, [...Array(theme === 'vesmir' ? 40 : l ? 26 : 22)].map((_, i) => el('i', { style: {
     left: `${Math.random() * 100}%`, top: theme === 'vesmir' ? `${Math.random() * 100}%` : null,
-    fontSize: `${0.6 + Math.random() * 1.1}em`, animationDuration: `${8 + Math.random() * 12}s`, animationDelay: `${-Math.random() * 20}s`,
-    opacity: (0.25 + Math.random() * 0.5).toFixed(2),
-  } }, glyph)));
+    fontSize: `${(l ? 0.9 : 0.6) + Math.random() * (l ? 1.8 : 1.1)}em`, animationDuration: `${(l ? 18 : 8) + Math.random() * 12}s`, animationDelay: `${-Math.random() * 25}s`,
+    opacity: (l ? 0.35 + Math.random() * 0.4 : 0.25 + Math.random() * 0.5).toFixed(2),
+    // Pastelové vzory hrají několika sousedními odstíny palety kvízu.
+    color: l ? `oklch(${78 + Math.random() * 10}% 0.1 ${l.hue + [-50, 0, 50, 140][i % 4]})` : null,
+  } }, glyphs[i % glyphs.length])));
   document.body.prepend(deco);
 }
 

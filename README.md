@@ -36,7 +36,9 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
 - **Týmy** (2–4) v kvízu, prezentaci i koulované – automaticky, nebo si žáci vyberou v lobby. V kvízu rozhoduje průměr bodů na hráče.
 - **Dotazy žáků (Q&A)**: dotazy z telefonu s hlasováním 👍, schvalování, zvýraznění na projektoru (klávesa D).
 - **Lobby**: emoji reakce, sněhové koule po spolužácích na projektoru a šatna avatara.
-- **Motivy** projektoru a telefonů (Klasický, Zima, Les, Vesmír, Moře, Podzim) a **tmavý režim** stránek učitele.
+- **Pastelový vzhled kvízu**: každý kvíz má vlastní pastelovou barvu a vzor pozadí (kytičky, hvězdičky, srdíčka…) –
+  na kartě v knihovně, na projektoru i telefonech. Vzhled se přidělí sám a v editoru jde změnit (🎲 Náhodně).
+- **Motivy** projektoru a telefonů (🎨 Pastelový – výchozí, Klasický, Zima, Les, Vesmír, Moře, Podzim) a **tmavý režim** stránek učitele.
 - **Statistiky používání** (záložka Statistiky): hry, účasti, úspěšnost, hodnocení, trendy po týdnech; správce za celou školu.
 - **AI generování** přes vlastní AI každého učitele (ChatGPT, Claude, Gemini…) – kopírováním nebo přímým propojením (MCP).
 - Body podle rychlosti, průběžné pořadí, stupně vítězů; **export výsledků do CSV** (otevře se v Excelu).
@@ -215,5 +217,5 @@ Pro věrný import PowerPointu nainstalujte LibreOffice (najde se sám, jinak `S
 
 ## Verze a licence
 
-Aktuální verze je **1.3.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
+Aktuální verze je **1.4.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
 Projekt je pod licencí [MIT](LICENSE).

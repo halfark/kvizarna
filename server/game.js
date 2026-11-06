@@ -5,6 +5,7 @@ import { getUser } from './auth.js';
 import { publicQuestion, normText, SCORED } from './questions.js';
 import { evaluate, sanitizeAnswer } from './grading.js';
 import { createSnow } from './snow.js';
+import { quizLook } from '../public/js/pastel.js';
 
 /** Běžící hry jsou v paměti; výsledky se po skončení zapíší do databáze. */
 const games = new Map(); // pin -> game
@@ -187,7 +188,7 @@ function ranking(game) {
 /* ---------- Týmy ---------- */
 // Názvy a barvy týmů má i klient (public/js/common.js TEAMS) – server posílá jen číslo týmu.
 export const TEAM_MAX = 4;
-const THEMES = ['klasik', 'zima', 'les', 'vesmir', 'more', 'podzim'];
+const THEMES = ['pastel', 'klasik', 'zima', 'les', 'vesmir', 'more', 'podzim'];
 
 /** Tým s nejmenším počtem hráčů (při shodě náhodně) – noví hráči se tak rozdělují rovnoměrně. */
 function smallestTeam(game) {
@@ -279,6 +280,7 @@ export function createGameServer(io) {
       pin: game.pin,
       lang: game.lang,
       theme: game.theme,
+      look: game.look,
       teams: game.teams,
       teamPick: game.teamPick,
       teamRanking: teamRanking(game),
@@ -309,7 +311,7 @@ export function createGameServer(io) {
   function playerSnapshot(game, p) {
     const q = current(game);
     const s = {
-      pin: game.pin, lang: game.lang, theme: game.theme, avatar: p.avatar, title: game.quiz.title, mode: game.mode, phase: game.phase,
+      pin: game.pin, lang: game.lang, theme: game.theme, look: game.look, avatar: p.avatar, title: game.quiz.title, mode: game.mode, phase: game.phase,
       index: game.index, total: game.quiz.questions.length,
       nick: p.nick, score: p.score, showOnDevices: game.showOnDevices, needsNick: Boolean(p.needsNick),
       startedAt: game.qStartedAt, endsAt: game.qEndsAt, serverNow: now(),
@@ -569,7 +571,8 @@ export function createGameServer(io) {
           showOnDevices: opts.showOnDevices !== false,
           locked: false,
           lang: effectiveLang(row),
-          theme: THEMES.includes(opts.theme) ? opts.theme : mode === 'snow' ? 'zima' : 'klasik',
+          theme: THEMES.includes(opts.theme) ? opts.theme : mode === 'snow' ? 'zima' : 'pastel',
+          look: quizLook(row),
           teams: teams >= 2 ? teams : 0,
           teamPick: opts.teamPick === 'self' ? 'self' : 'auto',
           qa: opts.qa && mode !== 'snow' ? { mode: opts.qaMode === 'approve' ? 'approve' : 'visible', items: [], spotlight: null } : null,

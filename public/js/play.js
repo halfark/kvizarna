@@ -144,10 +144,10 @@ socket.on('game:state', (s) => {
   clock.sync(s.serverNow);
   if (s.lang && s.lang !== lang()) { setLang(s.lang); lastKey = ''; }
   state = s;
-  applyTheme(s.theme);
+  applyTheme(s.theme, s.look);
   preloadImage(s.nextImage);
   if (s.avatar) myAvatar = s.avatar;
-  $('#hNick').replaceChildren(avatarEl(s.avatar, 28), el('span', {}, s.nick), s.team != null ? el('span', { class: 'team-tag', style: `--tc:${TEAMS[s.team].color}` }, TEAMS[s.team].emoji) : null);
+  $('#hNick').replaceChildren(avatarEl(s.avatar, 28), el('span', {}, s.nick), s.team != null ? el('span', { class: 'team-tag', style: `--tc:${TEAMS[s.team].color}` }, TEAMS[s.team].emoji) : '');
   $('#hScore').textContent = s.scored ? t('pts', { n: s.score }) : '';
   qaButton(s);
   // Koulovaná: 3D scéna zůstává, mění se jen údaje v HUD.

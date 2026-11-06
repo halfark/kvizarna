@@ -1,6 +1,7 @@
 import { $, el, api, toast, fmtDate, TYPE_INFO, gradeLabel, metaPicker, quizHasGrade, quizGrades, plural, ratingText, FEEDBACK_FACES, THEMES, darkToggle } from './common.js';
 import { importPresentation, PRESENTATION_ACCEPT } from './slides-import.js';
 import { installButton } from './install.js';
+import { quizLook, PATTERNS } from './pastel.js';
 
 installButton($('#btnInstall'));
 $('#darkSlot').replaceWith(darkToggle());
@@ -143,7 +144,8 @@ function quizCard(q) {
       el('a', { class: 'btn small ghost', href: `/api/quizzes/${q.id}/export` }, '⬇ Export (JSON)'),
       quizMine && q.ratingCount ? el('button', { class: 'btn small ghost', onclick: () => openFeedback(`/quizzes/${q.id}/feedback`, q.title) }, '💬 Zpětná vazba žáků') : null,
       quizMine ? el('button', { class: 'btn small ghost danger-text', onclick: () => remove(q) }, '🗑 Smazat') : null));
-  const card = el('div', { class: 'card quiz-card', draggable: quizMine ? 'true' : null },
+  const look = quizLook(q);
+  const card = el('div', { class: 'card quiz-card pastel-tint', style: `--ph:${look.hue}`, 'data-pattern': PATTERNS[look.pattern].glyphs.join(' '), draggable: quizMine ? 'true' : null },
     el('div', { class: 'row', style: { gap: '.3em', marginBottom: '.4em' } },
       el('span', { class: 'badge' }, q.subject || 'Bez předmětu'), el('span', { class: 'badge grade' }, gradeLabel(q.grade, q.gradeTo)),
       q.ratingCount ? el('span', { class: 'badge rating', title: 'Průměrné hodnocení žáků (počet hodnocení)' }, ratingText(q.rating, q.ratingCount)) : null),
@@ -322,7 +324,8 @@ function openStart(q) {
   // Převážně snímky (např. z PowerPointu) = nejspíš prezentace.
   const mode = q.slideCount * 2 > q.questionCount ? 'present' : 'quiz';
   document.querySelector(`input[name=mode][value=${mode}]`).checked = true;
-  $('#optTheme').value = prefs.theme && THEMES[prefs.theme] ? prefs.theme : 'klasik';
+  // Pastelový motiv (barvy kvízu) je výchozí; dřívější výchozí „Klasický“ ho jednou vystřídá.
+  $('#optTheme').value = prefs.theme && THEMES[prefs.theme] && !(prefs.theme === 'klasik' && !prefs.pastel) ? prefs.theme : 'pastel';
   $('#optTeams').value = prefs.teams ?? '0';
   $('#optTeamPick').value = prefs.teamPick || 'auto';
   $('#optMinutes').value = prefs.minutes || '5';
@@ -337,7 +340,7 @@ $('#btnStartGo').onclick = () => {
   const mode = document.querySelector('input[name=mode]:checked').value;
   const prefs = {
     theme: $('#optTheme').value, teams: $('#optTeams').value, teamPick: $('#optTeamPick').value,
-    minutes: $('#optMinutes').value, snowTeams: $('#optSnowTeams').value, qaApprove: $('#optQaApprove').checked,
+    minutes: $('#optMinutes').value, snowTeams: $('#optSnowTeams').value, qaApprove: $('#optQaApprove').checked, pastel: true,
   };
   try { localStorage.setItem(START_KEY, JSON.stringify(prefs)); } catch {}
   const p = new URLSearchParams({ quiz: startQuiz.id, mode, login: $('#optLogin').checked ? '1' : '0', devices: $('#optDevices').checked ? '1' : '0',

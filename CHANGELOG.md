@@ -1,5 +1,18 @@
 # Změny
 
+## 1.4.0 – 2026-11-06
+
+- **Pastelový vzhled kvízů**: každý kvíz má vlastní pastelovou paletu a vzor pozadí (bubliny, kytičky, hvězdičky,
+  srdíčka, obrazce, vlnky). Barva se přidělí sama podle kvízu, v editoru ji lze vybrat nebo zamíchat 🎲.
+  Karty v knihovně jsou v barvách kvízu; nový výchozí motiv 🎨 Pastelový přenáší vzhled na projektor i telefony
+  (světlé pozadí, tmavý text, pastelové odpovědi s kontrastem přes 7:1). Kopie a export kvízu vzhled zachovají.
+- **Avatary**: větší kreslené oči s odlesky a otevřený úsměv s jazýčkem (i v koulované).
+- **Koulovaná – hezčí náměstí**: zaoblené smrčky pokryté sněhem, sněhuláci se šálou, knoflíky a rukama z větviček,
+  hradby ze sněhových kvádrů, sáně se dřevem, kašna se dvěma mísami, rampouchy a zamrzlou hladinou.
+- Oprava: po aktualizaci serveru se koulovaná na některých zařízeních nespustila (prohlížeč míchal starou
+  a novou verzi three.js z cache) – knihovny se teď vždy ověří u serveru.
+- Oprava: v záhlaví telefonu se u přezdívky mohlo zobrazit „null“.
+
 ## 1.3.0 – 2026-11-06
 
 - **Aktualizované serverové knihovny**: Express 5, multer 2 (nahrávání souborů), Microsoft přihlášení msal-node 7,

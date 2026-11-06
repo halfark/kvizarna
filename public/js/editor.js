@@ -1,5 +1,6 @@
 import { $, el, api, toast, SHAPES, TYPE_INFO, renderMedia, guessMediaKind, revealImage, metaPicker, gradeLabel, shrinkImage } from './common.js';
 import { importPresentation, PRESENTATION_ACCEPT } from './slides-import.js';
+import { PASTEL_HUES, PATTERNS, quizLook, randomLook } from './pastel.js';
 
 const id = new URLSearchParams(location.search).get('id');
 let quiz = null;
@@ -42,7 +43,8 @@ async function init() {
           .map(([v, l]) => el('option', { value: v, selected: (quiz.lang || 'auto') === v }, l)))),
     el('div', { class: 'meta-wide' }, el('label', {}, 'Popis (nepovinné)'),
       el('input', { value: quiz.description || '', maxlength: 1000, placeholder: 'např. opakování před písemkou, kapitola 4',
-        oninput: (e) => { quiz.description = e.target.value; changed(); } }))));
+        oninput: (e) => { quiz.description = e.target.value; changed(); } }))),
+    lookPicker());
   $('#typePicker').append(...Object.entries(TYPE_INFO).map(([t, info]) => el('button', { onclick: () => addQuestion(t) },
     el('span', { class: 'ico' }, info.ico), el('b', {}, info.label), el('div', { class: 'muted', style: { fontSize: '.8em' } }, info.desc))));
   renderList();
@@ -51,6 +53,32 @@ async function init() {
     sessionStorage.removeItem('kvz:importNote');
     toast('Na serveru chybí LibreOffice, snímky jsou převedené jen jako text a obrázky. Pro přesný vzhled nahrajte prezentaci jako PDF.', true);
   }
+}
+
+/** Vlastní pastelový vzhled kvízu: odstín, vzor a náhled (projektor v pastelovém motivu, karta v knihovně). */
+function lookPicker() {
+  const box = el('div', { class: 'look-picker' });
+  const set = (patch) => { quiz.look = { ...quizLook(quiz), ...patch }; changed(); draw(); };
+  const draw = () => {
+    const look = quizLook(quiz);
+    box.replaceChildren(
+      el('label', {}, 'Pastelový vzhled kvízu'),
+      el('div', { class: 'look-row' },
+        el('div', { class: 'look-preview pastel-tint', style: `--ph:${look.hue}`, 'aria-hidden': 'true' },
+          el('b', {}, quiz.title || $('#title').value || 'Kvíz'),
+          el('span', {}, PATTERNS[look.pattern].glyphs.join(' '))),
+        el('div', {},
+          el('div', { class: 'look-hues', role: 'radiogroup', 'aria-label': 'Barva' }, PASTEL_HUES.map((h) => el('button', {
+            type: 'button', class: `look-hue${Math.abs(look.hue - h) < 1 ? ' on' : ''}`, role: 'radio', 'aria-checked': String(Math.abs(look.hue - h) < 1),
+            title: 'Barva', style: `--ph:${h}`, onclick: () => set({ hue: h }) }))),
+          el('div', { class: 'look-patterns' },
+            Object.entries(PATTERNS).map(([k, v]) => el('button', { type: 'button', class: `chip${look.pattern === k ? ' active' : ''}`, onclick: () => set({ pattern: k }) },
+              `${v.glyphs[0]} ${v.label}`)),
+            el('button', { type: 'button', class: 'chip', title: 'Náhodný vzhled', onclick: () => set(randomLook()) }, '🎲 Náhodně')))),
+      el('div', { class: 'muted', style: { fontSize: '.85em', marginTop: '.3em' } }, 'Projeví se na projektoru i telefonech žáků v motivu 🎨 Pastelový a na kartě kvízu v knihovně.'));
+  };
+  draw();
+  return box;
 }
 
 function changed() {
@@ -65,7 +93,7 @@ async function save() {
   if (!quiz) return;
   try {
     $('#saveState').textContent = 'Ukládám…';
-    await api(`/quizzes/${id}`, { method: 'PUT', body: { title: $('#title').value, description: quiz.description, subject: quiz.subject, grade: quiz.grade, gradeTo: quiz.gradeTo, lang: quiz.lang, shared: $('#shared').checked, questions: quiz.questions } });
+    await api(`/quizzes/${id}`, { method: 'PUT', body: { title: $('#title').value, description: quiz.description, subject: quiz.subject, grade: quiz.grade, gradeTo: quiz.gradeTo, lang: quiz.lang, look: quiz.look, shared: $('#shared').checked, questions: quiz.questions } });
     dirty = false;
     $('#saveState').textContent = 'Uloženo ✓';
   } catch (e) {

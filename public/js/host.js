@@ -51,7 +51,7 @@ socket.on('host:state', (state) => {
   clock.sync(state.serverNow);
   if (state.lang && state.lang !== lang()) { setLang(state.lang); lastStructure = ''; $('#tSound').textContent = t('h.soundHint'); }
   s = state;
-  applyTheme(s.theme);
+  applyTheme(s.theme, s.look);
   render();
   preloadImage(s.nextImage);
 });

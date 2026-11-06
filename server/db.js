@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import session from 'express-session';
 import { config } from './config.js';
+import { cleanLook } from '../public/js/pastel.js';
 
 fs.mkdirSync(config.dataDir, { recursive: true });
 export const db = new DatabaseSync(path.join(config.dataDir, 'kvizarna.db'));
@@ -102,8 +103,11 @@ if (!quizCols.includes('grade_to')) {
   db.exec('UPDATE quizzes SET grade_to = grade');
 }
 if (!quizCols.includes('lang')) db.exec("ALTER TABLE quizzes ADD COLUMN lang TEXT NOT NULL DEFAULT 'auto'");
+// Pastelový vzhled kvízu jako JSON { hue, pattern }; NULL = odvodí se z čísla kvízu.
+if (!quizCols.includes('look')) db.exec('ALTER TABLE quizzes ADD COLUMN look TEXT');
 
 export const now = () => Date.now();
+export const lookJson = (v) => { const l = cleanLook(v); return l ? JSON.stringify(l) : null; };
 
 /** Předmět: oříznutý text; ročníky: celá čísla 1–13 (od–do), jinak null (neurčeno). */
 export function cleanMeta({ subject, grade, gradeTo } = {}) {
@@ -126,11 +130,11 @@ export function effectiveLang(row) {
   return /anglick|english/i.test(row.subject || '') ? 'en' : 'cs';
 }
 
-export function insertQuiz({ ownerId, title, description = '', questions, shared = true, subject, grade, gradeTo, lang }) {
+export function insertQuiz({ ownerId, title, description = '', questions, shared = true, subject, grade, gradeTo, lang, look }) {
   const m = cleanMeta({ subject, grade, gradeTo });
   const qs = typeof questions === 'string' ? questions : JSON.stringify(questions);
-  const r = db.prepare(`INSERT INTO quizzes (owner_id, title, description, questions, shared, subject, grade, grade_to, lang, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(ownerId, String(title || 'Nový kvíz').slice(0, 200), String(description || '').slice(0, 1000), qs, shared ? 1 : 0, m.subject, m.grade, m.gradeTo, cleanLang(lang), now(), now());
+  const r = db.prepare(`INSERT INTO quizzes (owner_id, title, description, questions, shared, subject, grade, grade_to, lang, look, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(ownerId, String(title || 'Nový kvíz').slice(0, 200), String(description || '').slice(0, 1000), qs, shared ? 1 : 0, m.subject, m.grade, m.gradeTo, cleanLang(lang), lookJson(look), now(), now());
   return Number(r.lastInsertRowid);
 }

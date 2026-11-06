@@ -404,6 +404,34 @@ body.player { background: linear-gradient(170deg, #3a1fd1, #7b3fd0); background-
 .quiz-card[draggable=true] { cursor: grab; }
 .quiz-card { display: flex; flex-direction: column; }
 .quiz-card h3 { margin: .1em 0 .3em; }
+/* Karta kvízu v jeho pastelových barvách; vzor kvízu jemně v rohu. */
+.pastel-tint {
+  background: linear-gradient(150deg, oklch(97% 0.03 var(--ph)) 0%, oklch(93% 0.055 calc(var(--ph) + 25)) 100%);
+  border: 1px solid oklch(86% 0.06 var(--ph)); position: relative; overflow: hidden;
+}
+.quiz-card.pastel-tint::before {
+  content: attr(data-pattern); position: absolute; right: .5em; top: .2em; font-size: 1.9em; letter-spacing: .1em; pointer-events: none;
+  color: oklch(72% 0.13 var(--ph)); opacity: .55; transform: rotate(-12deg);
+}
+.quiz-card.pastel-tint > * { position: relative; }
+.quiz-card.pastel-tint .badge { background: oklch(99% 0.01 var(--ph) / .8); color: oklch(35% 0.08 var(--ph)); }
+html[data-dark="1"] .pastel-tint {
+  background: linear-gradient(150deg, oklch(29% 0.04 var(--ph)) 0%, oklch(25% 0.05 calc(var(--ph) + 25)) 100%); border-color: oklch(38% 0.06 var(--ph));
+}
+html[data-dark="1"] .quiz-card.pastel-tint::before { color: oklch(70% 0.1 var(--ph)); opacity: .35; }
+html[data-dark="1"] .quiz-card.pastel-tint .badge { background: oklch(20% 0.03 var(--ph) / .7); color: oklch(88% 0.05 var(--ph)); }
+.look-row { display: flex; gap: 1em; align-items: center; flex-wrap: wrap; }
+.look-preview { width: 11em; min-height: 5.2em; border-radius: 12px; padding: .6em .8em; display: flex; flex-direction: column; justify-content: space-between; }
+.look-preview b { color: oklch(29% 0.07 var(--ph)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.look-preview span { color: oklch(68% 0.13 var(--ph)); font-size: 1.4em; letter-spacing: .15em; text-align: right; }
+.look-hues { display: flex; flex-wrap: wrap; gap: .35em; margin-bottom: .5em; }
+.look-hue { width: 30px; height: 30px; border-radius: 50%; cursor: pointer; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--border);
+  background: linear-gradient(135deg, oklch(91% 0.07 var(--ph)), oklch(80% 0.11 calc(var(--ph) + 25))); }
+.look-hue.on { box-shadow: 0 0 0 3px oklch(47% 0.14 var(--ph)); }
+.look-patterns { display: flex; flex-wrap: wrap; gap: .35em; }
+.look-patterns .chip { font: inherit; font-size: .88em; color: var(--text); }
+.look-patterns .chip.active { color: #fff; }
+
 .card-actions { margin-top: auto; padding-top: .8em; flex-wrap: nowrap; }
 .badge.rating { background: #fff4d6; color: #7a4b00; }
 /* Rozbalovací nabídka „⋯“ */
@@ -423,6 +451,7 @@ body.player { background: linear-gradient(170deg, #3a1fd1, #7b3fd0); background-
 .meta-grid .meta-picker { display: contents; }
 .meta-grid .meta-picker > div, .meta-grid > div { min-width: 0 !important; }
 .meta-grid .meta-wide { grid-column: span 2; }
+.meta-grid .look-picker { grid-column: 1 / -1; margin-top: .4em; }
 @media (max-width: 560px) { .meta-grid .meta-wide { grid-column: auto; } }
 
 @media (max-width: 800px) {
@@ -454,6 +483,38 @@ body[data-theme] .host-screen, body[data-theme] .player-screen { position: relat
 @keyframes deco-fall { to { transform: translate(3vw, 110vh) rotate(240deg); } }
 @keyframes deco-rise { to { transform: translate(-2vw, -110vh); } }
 @keyframes deco-twinkle { 50% { opacity: .05; } }
+
+/* Pastelový motiv: odstín --ph přichází z vlastního vzhledu kvízu (public/js/pastel.js).
+   Světlé pozadí = tmavý text; barvy jsou v OKLCH, takže mají stejnou světlost (a kontrast) v každém odstínu. */
+body[data-theme=pastel] {
+  --ph: 275;
+  --ink: oklch(29% 0.07 var(--ph));
+  --stage:
+    radial-gradient(ellipse at 12% 8%, oklch(95% 0.05 calc(var(--ph) - 50)) 0, transparent 50%),
+    radial-gradient(ellipse at 92% 90%, oklch(91% 0.07 calc(var(--ph) + 55)) 0, transparent 55%),
+    linear-gradient(155deg, oklch(94% 0.05 var(--ph)) 0%, oklch(90% 0.07 calc(var(--ph) + 20)) 100%);
+  --brand: oklch(47% 0.14 var(--ph)); --brand-dark: oklch(38% 0.12 var(--ph));
+  --glass: rgba(255, 255, 255, .55); --glass-hover: rgba(255, 255, 255, .85);
+  --glass-border: oklch(29% 0.07 var(--ph) / .16);
+  /* Pastelové barvy odpovědí s tmavým textem (kontrast přes 7:1) – stále červená, modrá, žlutá, zelená, fialová, oranžová. */
+  --o0: oklch(79% 0.12 20); --o1: oklch(79% 0.1 245); --o2: oklch(87% 0.12 92); --o3: oklch(82% 0.12 150); --o4: oklch(79% 0.11 305); --o5: oklch(82% 0.11 58);
+  color: var(--ink);
+}
+body.host[data-theme=pastel], body.player[data-theme=pastel] { color: var(--ink); }
+[data-theme=pastel] .theme-deco i { top: auto; bottom: -2em; animation-name: deco-float; }
+@keyframes deco-float { 50% { translate: 2.5vw -55vh; } to { translate: -1vw -112vh; rotate: 40deg; } }
+[data-theme=pastel] .answer, [data-theme=pastel] .post { color: var(--ink); box-shadow: 0 4px 0 oklch(29% 0.07 var(--ph) / .14); }
+[data-theme=pastel] .answer.dim { background: color-mix(in srgb, var(--c) 30%, #fff); color: oklch(29% 0.07 var(--ph) / .6); }
+[data-theme=pastel] .answer.correct { outline-color: var(--ink); }
+[data-theme=pastel] .bar.wrong .fill { background: color-mix(in srgb, var(--c) 35%, #fff); }
+[data-theme=pastel] .vote, [data-theme=pastel] .post-btn { background: rgba(255, 255, 255, .6); color: var(--ink); }
+[data-theme=pastel] .host-progress { background: oklch(29% 0.07 var(--ph) / .1); }
+[data-theme=pastel] :is(.host .btn.secondary, .host .qr-zoom, .host .chip, .lobby-tabs button, .target-grid button, .player .btn:disabled, .lobby-player) { color: var(--ink); }
+[data-theme=pastel] .host .chip.active, [data-theme=pastel] .host-controls .btn.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+[data-theme=pastel] .lobby-player:hover { background: rgba(255, 255, 255, .45); }
+[data-theme=pastel] .result-ok { background: oklch(85% 0.11 150); }
+[data-theme=pastel] .result-bad { background: oklch(84% 0.09 22); }
+[data-theme=pastel] :is(.host-q, .leaderboard .lrow, .podium-step, .slide-body, .wordcloud, .order-item, .team-row) { box-shadow: 0 6px 24px oklch(40% 0.1 var(--ph) / .14); }
 
 /* ---------- Tmavý režim (stránky učitele) ---------- */
 html[data-dark="1"] {

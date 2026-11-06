@@ -10,7 +10,8 @@ import compression from 'compression';
 import QRCode from 'qrcode';
 import { Server } from 'socket.io';
 import { config, msConfigured } from './config.js';
-import { db, SqliteStore, now, insertQuiz, cleanMeta, cleanLang } from './db.js';
+import { db, SqliteStore, now, insertQuiz, cleanMeta, cleanLang, lookJson } from './db.js';
+import { quizLook, cleanLook } from '../public/js/pastel.js';
 import { authRouter, getUser, requireUser, requireTeacher, requireAdmin, devLoginAllowed } from './auth.js';
 import { normalizeQuestions } from './questions.js';
 import { availableProviders, generateQuestions, extractJson } from './ai.js';
@@ -70,7 +71,7 @@ api.get('/me', (req, res) => {
 
 const quizRow = (r) => ({
   id: r.id, title: r.title, description: r.description, shared: Boolean(r.shared),
-  subject: r.subject || '', grade: r.grade ?? null, gradeTo: r.grade_to ?? r.grade ?? null, lang: r.lang || 'auto',
+  subject: r.subject || '', grade: r.grade ?? null, gradeTo: r.grade_to ?? r.grade ?? null, lang: r.lang || 'auto', look: quizLook(r),
   ownerId: r.owner_id, ownerName: r.owner_name, updatedAt: r.updated_at,
   questionCount: r.question_count ?? JSON.parse(r.questions).length,
   slideCount: r.slide_count ?? JSON.parse(r.questions).filter((q) => q.type === 'slide').length,
@@ -78,7 +79,7 @@ const quizRow = (r) => ({
 });
 
 // Seznam kvízů bez samotných otázek – počty spočítá SQLite, ať se nemusí parsovat JSON každého kvízu.
-const LIST_COLS = `q.id, q.title, q.description, q.shared, q.subject, q.grade, q.grade_to, q.lang, q.owner_id, q.updated_at, u.name owner_name,
+const LIST_COLS = `q.id, q.title, q.description, q.shared, q.subject, q.grade, q.grade_to, q.lang, q.look, q.owner_id, q.updated_at, u.name owner_name,
   json_array_length(q.questions) question_count,
   (SELECT count(*) FROM json_each(q.questions) WHERE json_extract(value, '$.type') = 'slide') slide_count,
   (SELECT avg(rating) FROM feedback f WHERE f.quiz_id = q.id) rating, (SELECT count(*) FROM feedback f WHERE f.quiz_id = q.id) rating_count`;
@@ -109,7 +110,7 @@ api.get('/quizzes/:id', requireTeacher, (req, res) => {
 api.post('/quizzes', requireTeacher, (req, res) => {
   const b = req.body || {};
   const id = insertQuiz({ ownerId: req.user.id, title: b.title, description: b.description, questions: normalizeQuestions(b.questions),
-    shared: b.shared, subject: b.subject, grade: b.grade, gradeTo: b.gradeTo, lang: b.lang });
+    shared: b.shared, subject: b.subject, grade: b.grade, gradeTo: b.gradeTo, lang: b.lang, look: b.look });
   res.json({ id });
 });
 
@@ -118,9 +119,9 @@ api.put('/quizzes/:id', requireTeacher, (req, res) => {
   if (!row) return;
   const b = req.body || {};
   const m = cleanMeta(b);
-  db.prepare('UPDATE quizzes SET title = ?, description = ?, questions = ?, shared = ?, subject = ?, grade = ?, grade_to = ?, lang = ?, updated_at = ? WHERE id = ?')
+  db.prepare('UPDATE quizzes SET title = ?, description = ?, questions = ?, shared = ?, subject = ?, grade = ?, grade_to = ?, lang = ?, look = ?, updated_at = ? WHERE id = ?')
     .run(String(b.title || 'Bez názvu').slice(0, 200), String(b.description || '').slice(0, 1000),
-      JSON.stringify(normalizeQuestions(b.questions)), b.shared ? 1 : 0, m.subject, m.grade, m.gradeTo, cleanLang(b.lang), now(), row.id);
+      JSON.stringify(normalizeQuestions(b.questions)), b.shared ? 1 : 0, m.subject, m.grade, m.gradeTo, cleanLang(b.lang), b.look === undefined ? row.look : lookJson(b.look), now(), row.id);
   res.json({ ok: true });
 });
 
@@ -143,7 +144,7 @@ api.post('/quizzes/:id/copy', requireTeacher, (req, res) => {
   if (!row) return;
   // Kopie zůstává soukromá, aby se ve sdílených kvízech neobjevovaly duplikáty.
   const id = insertQuiz({ ownerId: req.user.id, title: `${row.title} (kopie)`, description: row.description, questions: row.questions,
-    shared: false, subject: row.subject, grade: row.grade, gradeTo: row.grade_to, lang: row.lang });
+    shared: false, subject: row.subject, grade: row.grade, gradeTo: row.grade_to, lang: row.lang, look: quizLook(row) });
   res.json({ id });
 });
 
@@ -159,7 +160,7 @@ api.get('/quizzes/:id/export', requireTeacher, (req, res) => {
   const row = loadQuiz(req, res);
   if (!row) return;
   res.setHeader('Content-Disposition', `attachment; filename="kviz-${row.id}.json"`);
-  res.json({ title: row.title, description: row.description, subject: row.subject, grade: row.grade, gradeTo: row.grade_to, lang: row.lang, questions: JSON.parse(row.questions) });
+  res.json({ title: row.title, description: row.description, subject: row.subject, grade: row.grade, gradeTo: row.grade_to, lang: row.lang, look: cleanLook(row.look), questions: JSON.parse(row.questions) });
 });
 
 api.post('/ai/generate', requireTeacher, async (req, res) => {
@@ -193,7 +194,7 @@ api.post('/ai/import', requireTeacher, (req, res) => {
   const id = insertQuiz({ ownerId: req.user.id, title: data.title || 'Kvíz z AI', description: data.description, questions,
     subject: chosen.subject || data.subject,
     ...(chosen.grade != null ? { grade: chosen.grade, gradeTo: chosen.gradeTo } : { grade: data.grade, gradeTo: data.gradeTo }),
-    lang: data.lang });
+    lang: data.lang, look: data.look });
   res.json({ id, count: questions.length });
 });
 
@@ -446,11 +447,13 @@ app.get('/sw.js', (req, res, next) => { res.set('Cache-Control', 'no-cache'); ne
 // pdf.js vykresluje snímky importovaných prezentací v prohlížeči učitele.
 const pdfjsDir = path.join(root, '..', 'node_modules', 'pdfjs-dist');
 for (const [url, dir] of [['/vendor/pdfjs', 'legacy/build'], ...['standard_fonts', 'cmaps', 'wasm', 'iccs'].map((d) => [`/vendor/pdfjs/${d}`, d])]) {
-  app.use(url, express.static(path.join(pdfjsDir, dir), { maxAge: '7d', index: false }));
+  app.use(url, express.static(path.join(pdfjsDir, dir), { maxAge: 0, index: false }));
 }
+// Knihovny se nesmí držet v cache naslepo: po aktualizaci by prohlížeč mísil staré a nové soubory modulů
+// (chyba „does not provide an export“). S maxAge 0 se jen ověří ETag – nezměněný soubor se nestahuje znovu.
 
 // three.js pro 3D Berounskou koulovanou (stahuje se jen při této hře).
-app.use('/vendor/three', express.static(path.join(root, '..', 'node_modules', 'three', 'build'), { maxAge: '30d', index: false }));
+app.use('/vendor/three', express.static(path.join(root, '..', 'node_modules', 'three', 'build'), { maxAge: 0, index: false }));
 
 const publicDir = path.join(root, '..', 'public');
 const escHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
