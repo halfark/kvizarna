@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="cs" translate="no" class="notranslate">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="theme-color" content="#3a1fd1">
+<title>Přihlášení učitele – {{APP_NAME}}</title>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<main class="container" style="max-width:420px;margin-top:10vh">
+  <form class="card" method="post" action="/auth/password">
+    <h2>Přihlášení učitele</h2>
+    <p class="muted" style="margin-top:0">{{APP_NAME}}</p>
+    <div id="err" class="hidden" style="color:#b91c1c;font-weight:600"></div>
+    <label for="email">E-mail</label>
+    <input id="email" name="email" type="email" autocomplete="username" required autofocus>
+    <label for="password">Heslo</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <input type="hidden" name="return" id="ret">
+    <button class="btn big" style="width:100%;margin-top:1em">Přihlásit</button>
+  </form>
+</main>
+<script type="module" src="/js/common.js"></script>
+<script>
+  const q =new URLSearchParams(location.search);
+  document.getElementById('ret').value = q.get('return') || '/teacher.html';
+  const err = { 1: 'Špatný e-mail nebo heslo.', blocked: 'Příliš mnoho pokusů. Zkuste to za 15 minut.' }[q.get('error')];
+  if (err) { const e = document.getElementById('err'); e.textContent = err; e.classList.remove('hidden'); }
+</script>
+</body>
+</html>

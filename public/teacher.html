@@ -20,6 +20,7 @@
   <a class="logo" href="/teacher.html" id="logo">{{APP_NAME}}</a>
   <span class="spacer"></span>
   <button class="btn ghost small hidden" id="btnInstall" type="button">📲 Přidat na plochu</button>
+  <span id="darkSlot"></span>
   <span class="who" id="who"></span>
   <a class="btn ghost small" href="/auth/logout">Odhlásit</a>
 </header>
@@ -29,10 +30,13 @@
       <button data-tab="mine" class="active">Moje kvízy</button>
       <button data-tab="shared">Sdílené ve škole</button>
       <button data-tab="games">Výsledky her</button>
+      <button data-tab="stats">Statistiky</button>
       <button data-tab="users" class="hidden" id="tabUsers">Uživatelé</button>
     </div>
     <div class="row">
-      <button class="btn secondary" id="btnImport">Importovat</button>
+      <button class="btn secondary" id="btnImport" title="Kvíz uložený jako JSON (export z jiné školy, záloha)">Importovat</button>
+      <button class="btn secondary" id="btnPptx" title="Snímky z PowerPointu, LibreOffice nebo PDF – mezi ně pak můžete vložit otázky">📊 Z PowerPointu</button>
+      <input type="file" id="pptxFile" class="hidden">
       <button class="btn secondary" id="btnAi">✨ Vytvořit s AI</button>
       <button class="btn" id="btnNew">+ Nový kvíz</button>
     </div>
@@ -44,11 +48,35 @@
   <h2>Spustit „<span id="startTitle"></span>“</h2>
   <label>Režim</label>
   <label class="inline"><input type="radio" name="mode" value="quiz" checked> Kvíz (body, časomíra, pořadí)</label><br>
-  <label class="inline"><input type="radio" name="mode" value="present"> Prezentace (bez bodů a časomíry, krokování šipkami)</label>
+  <label class="inline"><input type="radio" name="mode" value="present"> Prezentace (krokování šipkami, bez časomíry; body a stupně vítězů jen u bodovaných otázek)</label><br>
+  <label class="inline"><input type="radio" name="mode" value="snow"> ❄️ Berounská koulovaná – 3D týmová hra na telefonech, koule za správné odpovědi</label>
+  <div id="snowOpts" class="row hidden" style="align-items:flex-end">
+    <div style="flex:1;min-width:9em"><label>Délka hry</label>
+      <select id="optMinutes"><option value="3">3 minuty</option><option value="5" selected>5 minut</option><option value="7">7 minut</option><option value="10">10 minut</option><option value="15">15 minut</option></select></div>
+    <div style="flex:1;min-width:9em"><label>Počet týmů</label>
+      <select id="optSnowTeams"><option value="2" selected>2 týmy</option><option value="3">3 týmy</option><option value="4">4 týmy</option></select></div>
+  </div>
+  <div id="teamOpts" class="row" style="align-items:flex-end">
+    <div style="flex:1;min-width:9em"><label>Týmy</label>
+      <select id="optTeams"><option value="0" selected>Bez týmů (každý sám za sebe)</option><option value="2">2 týmy</option><option value="3">3 týmy</option><option value="4">4 týmy</option></select></div>
+    <div style="flex:1;min-width:9em"><label>Rozdělení do týmů</label>
+      <select id="optTeamPick"><option value="auto">Automaticky (rovnoměrně)</option><option value="self">Žáci si vyberou v lobby</option></select></div>
+  </div>
+  <div class="row" style="align-items:flex-end">
+    <div style="flex:1;min-width:12em"><label>Motiv projektoru a telefonů</label><select id="optTheme"></select></div>
+  </div>
+  <details id="extraBox" style="margin-top:.8em">
+    <summary><b id="extraSummary">➕ Přidat další sady kvízů</b> <span class="muted" style="font-size:.85em">(otázky se připojí za tento kvíz; v koulované tvoří jeden balík)</span></summary>
+    <input type="search" id="extraSearch" placeholder="🔍 Hledat kvíz…" style="margin:.5em 0">
+    <div class="extra-quiz-list" id="extraList"></div>
+  </details>
   <label>Připojení studentů</label>
   <label class="inline"><input type="checkbox" id="optLogin"> Vyžadovat přihlášení školním účtem Microsoft</label><br>
   <label class="inline"><input type="checkbox" id="optDevices" checked> Zobrazit otázky a obrázky i na zařízeních studentů</label><br>
-  <label class="inline"><input type="checkbox" id="optShuffle"> Náhodně zamíchat pořadí odpovědí</label>
+  <label class="inline"><input type="checkbox" id="optShuffle"> Náhodně zamíchat pořadí odpovědí</label><br>
+  <label class="inline"><input type="checkbox" id="optFeedback" checked> Na konci požádat žáky o zpětnou vazbu (smajlík + vzkaz)</label><br>
+  <span id="qaOpts"><label class="inline"><input type="checkbox" id="optQa"> ❓ Dotazy žáků (Q&amp;A) – žáci se ptají z telefonu a hlasují 👍</label>
+  <label class="inline"><input type="checkbox" id="optQaApprove"> schvalovat před zobrazením ostatním</label></span>
   <div class="row" style="justify-content:flex-end;margin-top:1.2em">
     <button class="btn ghost" value="cancel" formmethod="dialog" onclick="this.closest('dialog').close()">Zrušit</button>
     <button class="btn" id="btnStartGo">▶ Spustit na projektoru</button>

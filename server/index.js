@@ -6,15 +6,18 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import multer from 'multer';
+import compression from 'compression';
+import QRCode from 'qrcode';
 import { Server } from 'socket.io';
 import { config, msConfigured } from './config.js';
 import { db, SqliteStore, now, insertQuiz, cleanMeta, cleanLang } from './db.js';
-import { authRouter, getUser, requireUser, requireTeacher, requireAdmin } from './auth.js';
+import { authRouter, getUser, requireUser, requireTeacher, requireAdmin, devLoginAllowed } from './auth.js';
 import { normalizeQuestions } from './questions.js';
 import { availableProviders, generateQuestions, extractJson } from './ai.js';
 import { mcpRouter, issueToken, revokeToken, hasToken, mcpUrl } from './mcp.js';
 import { manualPrompt } from './format.js';
 import { createGameServer } from './game.js';
+import { PRESENTATION_EXT, findSoffice, convertToPdf, parsePptx, keepPdf, takePdf, dropPdf, looksLikePresentation } from './slides.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const uploadDir = path.join(config.dataDir, 'uploads');
@@ -33,10 +36,12 @@ const sessionMiddleware = session({
   cookie: {
     httpOnly: true,
     sameSite: 'lax',
-    secure: config.publicUrl.startsWith('https://'),
+    secure: 'auto', // přes HTTPS (proxy, Funnel) zabezpečená, na http://localhost obyčejná
     maxAge: 30 * 86400_000,
   },
 });
+// gzip pro HTML, JS, CSS a JSON – na školní Wi-Fi s třiceti telefony je to znát.
+app.use(compression());
 app.use(sessionMiddleware);
 app.use(express.json({ limit: '2mb' }));
 
@@ -56,7 +61,7 @@ api.get('/me', (req, res) => {
     user: getUser(req.session),
     appName: config.appName,
     msLogin: msConfigured(),
-    devLogin: config.devLogin,
+    devLogin: devLoginAllowed(req),
     ai: availableProviders(),
     subjects: config.subjects,
     gradeMax: config.gradeMax,
@@ -67,13 +72,20 @@ const quizRow = (r) => ({
   id: r.id, title: r.title, description: r.description, shared: Boolean(r.shared),
   subject: r.subject || '', grade: r.grade ?? null, gradeTo: r.grade_to ?? r.grade ?? null, lang: r.lang || 'auto',
   ownerId: r.owner_id, ownerName: r.owner_name, updatedAt: r.updated_at,
-  questionCount: JSON.parse(r.questions).length,
+  questionCount: r.question_count ?? JSON.parse(r.questions).length,
+  slideCount: r.slide_count ?? JSON.parse(r.questions).filter((q) => q.type === 'slide').length,
+  rating: r.rating ?? null, ratingCount: r.rating_count ?? 0,
 });
 
+// Seznam kvízů bez samotných otázek – počty spočítá SQLite, ať se nemusí parsovat JSON každého kvízu.
+const LIST_COLS = `q.id, q.title, q.description, q.shared, q.subject, q.grade, q.grade_to, q.lang, q.owner_id, q.updated_at, u.name owner_name,
+  json_array_length(q.questions) question_count,
+  (SELECT count(*) FROM json_each(q.questions) WHERE json_extract(value, '$.type') = 'slide') slide_count,
+  (SELECT avg(rating) FROM feedback f WHERE f.quiz_id = q.id) rating, (SELECT count(*) FROM feedback f WHERE f.quiz_id = q.id) rating_count`;
 api.get('/quizzes', requireTeacher, (req, res) => {
-  const mine = db.prepare(`SELECT q.*, u.name owner_name FROM quizzes q JOIN users u ON u.id = q.owner_id
+  const mine = db.prepare(`SELECT ${LIST_COLS} FROM quizzes q JOIN users u ON u.id = q.owner_id
     WHERE q.owner_id = ? ORDER BY q.updated_at DESC`).all(req.user.id).map(quizRow);
-  const shared = db.prepare(`SELECT q.*, u.name owner_name FROM quizzes q JOIN users u ON u.id = q.owner_id
+  const shared = db.prepare(`SELECT ${LIST_COLS} FROM quizzes q JOIN users u ON u.id = q.owner_id
     WHERE q.shared = 1 AND q.owner_id != ? ORDER BY q.updated_at DESC`).all(req.user.id).map(quizRow);
   res.json({ mine, shared });
 });
@@ -207,13 +219,89 @@ api.post('/upload', requireTeacher, upload.single('file'), (req, res) => {
 });
 
 // ---------- Historie her ----------
+// QR kód pro připojení jako SVG – ostrý v jakékoli velikosti a stáhne se jen jednou (dřív putoval v každé zprávě projektoru).
+api.get('/qr/:pin.svg', async (req, res) => {
+  const pin = String(req.params.pin);
+  if (!/^\d{6}$/.test(pin)) return res.status(404).end();
+  res.set('Cache-Control', 'public, max-age=86400');
+  res.type('image/svg+xml').send(await QRCode.toString(`${config.publicUrl}/play.html?pin=${pin}`, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }));
+});
+
+// ---------- Import prezentací (PowerPoint, Impress) ----------
+const importUpload = multer({
+  dest: path.join(config.dataDir, 'tmp'),
+  limits: { fileSize: config.maxImportMb * 1024 * 1024 },
+  fileFilter: (req, file, cb) => cb(null, PRESENTATION_EXT.includes(path.extname(file.originalname).toLowerCase())),
+}).single('file');
+
+api.get('/presentations', requireTeacher, (req, res) => res.json({ converter: Boolean(findSoffice()), maxMb: config.maxImportMb }));
+
+api.post('/presentations', requireTeacher, (req, res) => importUpload(req, res, async (err) => {
+  if (err) return res.status(400).json({ error: err.code === 'LIMIT_FILE_SIZE' ? `Prezentace je příliš velká (max. ${config.maxImportMb} MB).` : err.message });
+  if (!req.file) return res.status(400).json({ error: 'Podporované jsou prezentace PowerPoint (.pptx, .ppt), LibreOffice (.odp) a PDF.' });
+  const ext = path.extname(req.file.originalname).toLowerCase();
+  const input = req.file.path + ext;
+  fs.renameSync(req.file.path, input);
+  try {
+    if (!looksLikePresentation(input, ext)) throw new Error('Soubor není platná prezentace (možná je poškozený).');
+    let parsed = null;
+    if (ext === '.pptx' || ext === '.ppsx') {
+      try { parsed = parsePptx(fs.readFileSync(input)); } catch (e) { if (!findSoffice()) throw e; }
+    }
+    const meta = (list) => list.map((x) => ({ title: x.title, notes: x.notes, hidden: x.hidden }));
+    if (findSoffice()) {
+      // Věrný vzhled: PDF z LibreOffice vykreslí po snímcích prohlížeč učitele.
+      const { file, dir } = await convertToPdf(input);
+      return res.json({ pdf: `/api/presentations/pdf/${keepPdf(file, dir, req.user.id)}`, slides: meta(parsed?.slides || []) });
+    }
+    if (!parsed) return res.status(400).json({ error: 'Na serveru není LibreOffice, takže umím načíst jen soubory .pptx. Uložte prezentaci jako .pptx nebo jako PDF.' });
+    // Bez LibreOffice: z každého snímku nadpis, text, poznámky a největší obrázek.
+    const slides = parsed.slides.filter((x) => !x.hidden).map((x) => {
+      let image = null;
+      if (x.image) {
+        const name = crypto.randomUUID() + x.image.ext;
+        fs.writeFileSync(path.join(uploadDir, name), parsed.zip.get(x.image.path)());
+        image = `/uploads/${name}`;
+      }
+      return { title: x.title, body: x.body, notes: x.notes, image };
+    });
+    res.json({ pdf: null, slides });
+  } catch (e) {
+    console.error('Import prezentace:', e.message);
+    res.status(400).json({ error: e.message });
+  } finally {
+    fs.rm(input, { force: true }, () => {});
+  }
+}));
+
+api.get('/presentations/pdf/:id', requireTeacher, (req, res) => {
+  const file = takePdf(req.params.id, req.user.id);
+  if (!file) return res.status(404).json({ error: 'Převedená prezentace už není k dispozici, nahrajte ji znovu.' });
+  res.sendFile(file, () => dropPdf(req.params.id));
+});
+
 api.get('/games', requireTeacher, (req, res) => {
-  const rows = db.prepare(`SELECT id, quiz_title, mode, started_at, ended_at, results FROM games
-    WHERE host_id = ? AND ended_at IS NOT NULL ORDER BY started_at DESC LIMIT 100`).all(req.user.id);
+  const rows = db.prepare(`SELECT id, quiz_title, mode, started_at, ended_at, json_array_length(results, '$.players') players,
+    coalesce(json_array_length(results, '$.qa'), 0) qa,
+    (SELECT avg(rating) FROM feedback f WHERE f.game_id = g.id) rating, (SELECT count(*) FROM feedback f WHERE f.game_id = g.id) rating_count
+    FROM games g WHERE host_id = ? AND ended_at IS NOT NULL ORDER BY started_at DESC LIMIT 100`).all(req.user.id);
   res.json(rows.map((r) => ({
     id: r.id, title: r.quiz_title, mode: r.mode, startedAt: r.started_at, endedAt: r.ended_at,
-    players: r.results ? JSON.parse(r.results).players.length : 0,
+    players: r.players ?? 0, rating: r.rating, ratingCount: r.rating_count, qa: r.qa,
   })));
+});
+
+// Zpětná vazba žáků – k jedné hře (kdo ji vedl) nebo ke kvízu ze všech her (autor kvízu).
+const FEEDBACK_COLS = 'f.nick, f.rating, f.text, f.created_at createdAt, g.started_at gameAt, g.quiz_title title';
+api.get('/games/:id/feedback', requireTeacher, (req, res) => {
+  const g = db.prepare('SELECT host_id FROM games WHERE id = ?').get(Number(req.params.id));
+  if (!g || (g.host_id !== req.user.id && req.user.role !== 'admin')) return res.status(404).json({ error: 'Hra nenalezena' });
+  res.json(db.prepare(`SELECT ${FEEDBACK_COLS} FROM feedback f JOIN games g ON g.id = f.game_id WHERE f.game_id = ? ORDER BY f.created_at`).all(Number(req.params.id)));
+});
+api.get('/quizzes/:id/feedback', requireTeacher, (req, res) => {
+  const row = loadQuiz(req, res, { write: true });
+  if (!row) return;
+  res.json(db.prepare(`SELECT ${FEEDBACK_COLS} FROM feedback f JOIN games g ON g.id = f.game_id WHERE f.quiz_id = ? ORDER BY f.created_at DESC LIMIT 500`).all(row.id));
 });
 
 api.get('/games/:id/csv', requireTeacher, (req, res) => {
@@ -230,13 +318,86 @@ api.get('/games/:id/csv', requireTeacher, (req, res) => {
     if (q.options?.length && typeof v !== 'string') return [].concat(v).map((i) => q.options[i]).join(', ');
     return Array.isArray(v) ? v.join(', ') : v;
   };
-  const head = ['Pořadí', 'Přezdívka', 'Jméno', 'E-mail', 'Body', ...questions.flatMap((q, i) => [`${i + 1}. ${q.text}`, `${i + 1}. správně`])];
-  const lines = players.map((p) => [p.rank, p.nick, p.name, p.email, p.score,
-    ...questions.flatMap((q) => [fmt(q, p.answers[q.id]), p.answers[q.id]?.correct == null ? '' : p.answers[q.id].correct ? 'ano' : 'ne'])]);
+  const fb = new Map(db.prepare('SELECT nick, rating, text FROM feedback WHERE game_id = ?').all(r.id).map((x) => [x.nick, x]));
+  const TEAM_NAMES = ['Sněhuláci', 'Lišky', 'Sovy', 'Žáby'];
+  const hasTeams = players.some((p) => p.team != null);
+  const snow = r.mode === 'snow';
+  const head = ['Pořadí', 'Přezdívka', 'Jméno', 'E-mail', 'Body', ...(hasTeams ? ['Tým'] : []),
+    ...(snow ? ['Zásahy', 'Zmražení', 'Správné odpovědi', 'Špatné odpovědi'] : []),
+    ...questions.flatMap((q, i) => [`${i + 1}. ${q.text}`, `${i + 1}. správně`]),
+    'Hodnocení (1–5)', 'Zpětná vazba'];
+  const lines = players.map((p) => [p.rank, p.nick, p.name, p.email, p.score, ...(hasTeams ? [TEAM_NAMES[p.team] ?? ''] : []),
+    ...(snow ? [p.snow?.hits ?? 0, p.snow?.freezes ?? 0, p.snow?.correct ?? 0, p.snow?.wrong ?? 0] : []),
+    ...questions.flatMap((q) => [fmt(q, p.answers[q.id]), p.answers[q.id]?.correct == null ? '' : p.answers[q.id].correct ? 'ano' : 'ne']),
+    fb.get(p.nick)?.rating, fb.get(p.nick)?.text]);
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="vysledky-${r.id}.csv"`);
   // BOM + středník, aby se CSV správně otevřelo v českém Excelu.
   res.send('﻿' + [head, ...lines].map((l) => l.map(esc).join(';')).join('\r\n'));
+});
+
+// ---------- Statistiky používání ----------
+// scope=me: hry a kvízy přihlášeného učitele; scope=school (jen správce): celá škola včetně přehledu učitelů.
+api.get('/stats', requireTeacher, (req, res) => {
+  const school = req.query.scope === 'school' && req.user.role === 'admin';
+  const where = school ? '1 = 1' : 'g.host_id = ?';
+  const args = school ? [] : [req.user.id];
+  const games = db.prepare(`SELECT g.id, g.quiz_id, g.quiz_title, g.mode, g.started_at, g.ended_at, g.host_id, u.name host, g.results
+    FROM games g JOIN users u ON u.id = g.host_id WHERE ${where} AND g.ended_at IS NOT NULL ORDER BY g.started_at DESC LIMIT 2000`).all(...args);
+
+  const weekMs = 7 * 86400_000;
+  const startOfWeek = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
+  const thisWeek = startOfWeek(now());
+  const weeks = Array.from({ length: 12 }, (_, i) => ({ from: thisWeek - (11 - i) * weekMs, games: 0, players: 0 }));
+  const modes = { quiz: 0, present: 0, snow: 0 };
+  const byQuiz = new Map();
+  const byTeacher = new Map();
+  let players = 0, answers = 0, correct = 0, qa = 0, minutes = 0;
+  for (const g of games) {
+    let r = null;
+    try { r = g.results ? JSON.parse(g.results) : null; } catch {}
+    const n = r?.players?.length || 0;
+    players += n;
+    modes[g.mode] = (modes[g.mode] || 0) + 1;
+    minutes += Math.max(0, (g.ended_at - g.started_at) / 60000);
+    qa += r?.qa?.length || 0;
+    for (const p of r?.players || []) for (const a of Object.values(p.answers || {})) {
+      if (a.correct == null) continue;
+      answers++;
+      if (a.correct) correct++;
+    }
+    const w = weeks.find((x) => g.started_at >= x.from && g.started_at < x.from + weekMs);
+    if (w) { w.games++; w.players += n; }
+    const key = g.quiz_id ?? g.quiz_title;
+    const q = byQuiz.get(key) || { title: g.quiz_title.replace(/^❄️ /, ''), games: 0, players: 0 };
+    q.games++; q.players += n;
+    byQuiz.set(key, q);
+    const t = byTeacher.get(g.host_id) || { name: g.host, games: 0, players: 0, last: 0 };
+    t.games++; t.players += n; t.last = Math.max(t.last, g.started_at);
+    byTeacher.set(g.host_id, t);
+  }
+  const quizWhere = school ? '1 = 1' : 'owner_id = ?';
+  const quizCount = db.prepare(`SELECT count(*) n FROM quizzes WHERE ${quizWhere}`).get(...args).n;
+  const types = db.prepare(`SELECT json_extract(value, '$.type') type, count(*) n FROM quizzes, json_each(quizzes.questions) WHERE ${quizWhere} GROUP BY 1 ORDER BY 2 DESC`).all(...args);
+  const fb = db.prepare(`SELECT avg(f.rating) avg, count(*) n FROM feedback f JOIN games g ON g.id = f.game_id WHERE ${where}`).get(...args);
+  res.json({
+    scope: school ? 'school' : 'me',
+    totals: {
+      games: games.length, players, avgPlayers: games.length ? players / games.length : 0, quizzes: quizCount,
+      answers, correctRate: answers ? correct / answers : null, rating: fb.avg, ratings: fb.n, qa, hours: minutes / 60,
+      teachers: school ? db.prepare("SELECT count(*) n FROM users WHERE role IN ('teacher', 'admin')").get().n : null,
+    },
+    weeks, modes, types,
+    topQuizzes: [...byQuiz.values()].sort((a, b) => b.games - a.games || b.players - a.players).slice(0, 10),
+    teachers: school ? [...byTeacher.values()].sort((a, b) => b.games - a.games) : null,
+  });
+});
+
+// Dotazy žáků (Q&A) z odehrané hry.
+api.get('/games/:id/qa', requireTeacher, (req, res) => {
+  const g = db.prepare('SELECT host_id, results FROM games WHERE id = ?').get(Number(req.params.id));
+  if (!g || (g.host_id !== req.user.id && req.user.role !== 'admin')) return res.status(404).json({ error: 'Hra nenalezena' });
+  res.json(JSON.parse(g.results || '{}').qa || []);
 });
 
 // ---------- Správa uživatelů ----------
@@ -261,7 +422,7 @@ app.get(['/teacher.html', '/editor.html', '/host.html'], (req, res, next) => {
   if (u.role === 'student') return res.status(403).send('Tato stránka je jen pro učitele. <a href="/auth/logout">Odhlásit</a>');
   next();
 });
-app.get('/dev-login.html', (req, res, next) => (config.devLogin ? next() : res.status(404).end()));
+app.get('/dev-login.html', (req, res, next) => (devLoginAllowed(req) ? next() : res.status(404).end()));
 // Manifest pro instalaci na plochu (Android, iOS) – název bere z APP_NAME.
 app.get('/manifest.webmanifest', (req, res) => {
   res.type('application/manifest+json').send(JSON.stringify({
@@ -282,8 +443,14 @@ app.get('/manifest.webmanifest', (req, res) => {
 });
 app.get('/sw.js', (req, res, next) => { res.set('Cache-Control', 'no-cache'); next(); });
 
-// Tone.js (hudba a zvuky na projektoru) servírujeme z node_modules – bez závislosti na CDN.
-app.get('/vendor/tone.js', (req, res) => res.sendFile(path.join(root, '..', 'node_modules', 'tone', 'build', 'Tone.js'), { maxAge: '7d' }));
+// pdf.js vykresluje snímky importovaných prezentací v prohlížeči učitele.
+const pdfjsDir = path.join(root, '..', 'node_modules', 'pdfjs-dist');
+for (const [url, dir] of [['/vendor/pdfjs', 'legacy/build'], ...['standard_fonts', 'cmaps', 'wasm', 'iccs'].map((d) => [`/vendor/pdfjs/${d}`, d])]) {
+  app.use(url, express.static(path.join(pdfjsDir, dir), { maxAge: '7d', index: false }));
+}
+
+// three.js pro 3D Berounskou koulovanou (stahuje se jen při této hře).
+app.use('/vendor/three', express.static(path.join(root, '..', 'node_modules', 'three', 'build'), { maxAge: '30d', index: false }));
 
 const publicDir = path.join(root, '..', 'public');
 const escHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -304,8 +471,10 @@ app.use(express.static(publicDir, { extensions: ['html'] }));
 app.get('/healthz', (req, res) => res.send('ok'));
 
 app.use((err, req, res, next) => {
-  console.error(err);
   if (err instanceof multer.MulterError) return res.status(400).json({ error: `Soubor je příliš velký (max. ${config.maxUploadMb} MB).` });
+  // Chyby požadavku (poškozený JSON, příliš velké tělo) nejsou chybou serveru.
+  if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: err.type === 'entity.too.large' ? 'Požadavek je příliš velký.' : 'Neplatný požadavek.' });
+  console.error(err);
   res.status(500).json({ error: 'Chyba serveru' });
 });
 

@@ -1,6 +1,7 @@
-import { $, el, api, toast, SHAPES, clock, revealImage, renderWordcloud, keepAwake } from './common.js';
+import { $, el, api, toast, SHAPES, clock, revealImage, renderWordcloud, keepAwake, preloadImage, applyTheme, TEAMS, teamName } from './common.js';
 import { t, tn, setLang, lang, optionText } from './i18n.js';
-import { ANIMALS, COLORS, EYES, ACCS, avatarEl, avatarSvg, randomAvatar, normalizeAvatar } from './avatar.js';
+import { ANIMALS, COLORS, EYES, ACCS, NECKS, avatarEl, avatarSvg, randomAvatar, normalizeAvatar } from './avatar.js';
+import { collide, aimPitch, SPEED } from './snow-map.js';
 import './install.js';
 
 const pin = new URLSearchParams(location.search).get('pin')?.trim();
@@ -45,33 +46,53 @@ function join(nick) {
   });
 }
 
-/** Výběr avatara: náhled + řady voleb. onChange dostane nový avatar. */
+/** Výběr avatara: velký náhled a záložky (zvíře, barva, oči, hlava, krk) s náhledy každé volby. onChange dostane nový avatar. */
+let avatarTab = 'animal';
 function avatarBuilder(initial, onChange) {
   let av = { ...initial };
   const preview = el('div', { class: 'av-preview' });
-  const rows = el('div');
+  const tabs = el('div', { class: 'av-tabs', role: 'tablist' });
+  const opts = el('div', { class: 'av-grid' });
   const label = (o) => o[lang()] || o.cs;
+  const TABS = [
+    ['animal', '🐾', t('av.animal')], ['color', '🎨', t('av.color')], ['eyes', '👀', t('av.eyes')],
+    ['acc', '🎩', t('av.acc')], ['neck', '🧣', t('av.neck')],
+  ];
+  // Každá volba = malý avatar přesně s tou změnou, aby bylo hned vidět, jak bude vypadat.
+  const option = (patch, title) => el('button', {
+    type: 'button', class: `av-opt${Object.entries(patch).every(([k, v]) => av[k] === v) ? ' on' : ''}`, title, 'aria-label': title,
+    onclick: () => set(patch),
+  }, avatarEl({ ...av, ...patch }, 52), el('span', {}, title));
   const draw = () => {
     preview.innerHTML = avatarSvg(av, { anim: true });
-    const row = (title, items) => el('div', {}, el('div', { class: 'av-label' }, title), el('div', { class: 'av-opts' }, items));
-    rows.replaceChildren(
-      row(t('av.animal'), Object.entries(ANIMALS).map(([k, o]) => el('button', {
-        type: 'button', class: `av-opt${av.animal === k ? ' on' : ''}`, title: label(o), 'aria-label': label(o),
-        onclick: () => set({ animal: k }),
-      }, avatarEl({ ...av, animal: k, acc: 'nic' }, 40)))),
-      row(t('av.color'), COLORS.map(([c], i) => el('button', {
-        type: 'button', class: `av-sw${av.color === i ? ' on' : ''}`, style: { background: c }, 'aria-label': `${t('av.color')} ${i + 1}`,
-        onclick: () => set({ color: i }),
-      }))),
-      row(t('av.eyes'), Object.entries(EYES).map(([k, o]) => el('button', { type: 'button', class: `av-chip${av.eyes === k ? ' on' : ''}`, onclick: () => set({ eyes: k }) }, label(o)))),
-      row(t('av.acc'), Object.entries(ACCS).map(([k, o]) => el('button', { type: 'button', class: `av-chip${av.acc === k ? ' on' : ''}`, onclick: () => set({ acc: k }) }, label(o)))));
+    tabs.replaceChildren(...TABS.map(([id, ico, name]) => el('button', {
+      type: 'button', role: 'tab', class: avatarTab === id ? 'on' : '', 'aria-selected': String(avatarTab === id),
+      onclick: () => { avatarTab = id; draw(); },
+    }, el('b', {}, ico), name)));
+    const items = {
+      animal: () => Object.entries(ANIMALS).map(([k, o]) => option({ animal: k }, label(o))),
+      color: () => COLORS.map(([c], i) => el('button', {
+        type: 'button', class: `av-opt${av.color === i ? ' on' : ''}`, 'aria-label': `${t('av.color')} ${i + 1}`, onclick: () => set({ color: i }),
+      }, avatarEl({ ...av, color: i }, 52), el('span', { class: 'av-dot', style: { background: c } }))),
+      eyes: () => Object.entries(EYES).map(([k, o]) => option({ eyes: k }, label(o))),
+      acc: () => Object.entries(ACCS).map(([k, o]) => option({ acc: k }, label(o))),
+      neck: () => Object.entries(NECKS).map(([k, o]) => option({ neck: k }, label(o))),
+    };
+    opts.replaceChildren(...items[avatarTab]());
   };
-  const set = (patch) => { av = { ...av, ...patch }; draw(); onChange(av); };
+  const set = (patch) => {
+    av = { ...av, ...patch };
+    draw();
+    preview.classList.remove('bump');
+    void preview.offsetWidth;
+    preview.classList.add('bump');
+    onChange(av);
+  };
   draw();
   return el('div', { class: 'av-builder' },
     el('div', { class: 'av-top' }, preview,
       el('button', { type: 'button', class: 'btn small secondary', onclick: () => set(randomAvatar()) }, `🎲 ${t('av.random')}`)),
-    rows);
+    tabs, opts);
 }
 
 async function showJoinForm() {
@@ -123,19 +144,27 @@ socket.on('game:state', (s) => {
   clock.sync(s.serverNow);
   if (s.lang && s.lang !== lang()) { setLang(s.lang); lastKey = ''; }
   state = s;
+  applyTheme(s.theme);
+  preloadImage(s.nextImage);
   if (s.avatar) myAvatar = s.avatar;
-  $('#hNick').replaceChildren(avatarEl(s.avatar, 28), el('span', {}, s.nick));
-  $('#hScore').textContent = s.mode === 'quiz' ? t('pts', { n: s.score }) : '';
+  $('#hNick').replaceChildren(avatarEl(s.avatar, 28), el('span', {}, s.nick), s.team != null ? el('span', { class: 'team-tag', style: `--tc:${TEAMS[s.team].color}` }, TEAMS[s.team].emoji) : null);
+  $('#hScore').textContent = s.scored ? t('pts', { n: s.score }) : '';
+  qaButton(s);
+  // Koulovaná: 3D scéna zůstává, mění se jen údaje v HUD.
+  if (s.mode === 'snow' && s.phase === 'play' && !s.needsNick) { lastKey = 'play'; return enterSnow(s); }
+  exitSnow();
+  if (s.phase === 'lobby') updateLobbyAvatar(s);
   const isOpen = !s.needsNick && s.question?.type === 'open' && (s.phase === 'question' || s.phase === 'results');
+  const lobbyKey = s.phase === 'lobby' ? JSON.stringify([s.team, s.teamCounts, (s.others || []).map((x) => [x.id, x.nick, x.team])]) : '';
   const key = isOpen ? `${s.phase}|${s.index}|open`
-    : `${s.phase}|${s.index}|${s.answered}|${s.needsNick}|${s.phase === 'lobby' ? JSON.stringify(s.avatar) : ''}|${s.phase === 'results' ? JSON.stringify(s.stats || '') : ''}`;
+    : `${s.phase}|${s.index}|${s.answered}|${s.needsNick}|${lobbyKey}|${s.phase === 'results' ? JSON.stringify(s.stats || '') : ''}|${s.phase === 'end' ? JSON.stringify([s.feedback, s.teamRanking]) : ''}`;
   if (key === lastKey) { if (isOpen) openUpdate?.(s); return; }
   openUpdate = null;
   lastKey = key;
   render(s);
 });
 
-function send(answer) {
+function sendAnswer(answer) {
   socket.emit('player:answer', answer, (res) => { if (!res?.ok) toast(t('sendFailed'), true); });
   if (navigator.vibrate) navigator.vibrate(30);
 }
@@ -164,19 +193,23 @@ function deviceImage(s, q) {
   return el('div', { class: 'media', style: { maxHeight: '28vh' } }, el('img', { src: q.media.url, alt: '', style: { maxHeight: '28vh' } }));
 }
 
+// Snímek (třeba z PowerPointu) i na telefonu – hodí se žákům v zadních lavicích.
+function deviceSlide(s, q) {
+  if (!s.showOnDevices || q.media?.kind !== 'image') return null;
+  return el('div', { class: 'device-slide' }, q.full || !q.text ? null : el('div', { class: 'qtext' }, q.text),
+    el('img', { src: q.media.url, alt: q.text || '' }), !q.full && q.body ? el('div', { class: 'card slide-text' }, q.body) : null);
+}
+
 function render(s) {
   const q = s.question;
   if (s.needsNick && s.phase !== 'end') return show(newNickForm(s));
   switch (s.phase) {
     case 'lobby':
-      return show(el('div', { class: 'lobby-me' },
-        el('div', { class: 'av-big' }, avatarEl(s.avatar, '100%', { anim: true })),
-        el('div', { class: 'big-msg' }, t('lobby.in'), el('div', { style: { fontSize: '.6em', fontWeight: 600, marginTop: '.5em' } }, t('lobby.wait'))),
-        el('button', { class: 'btn secondary', onclick: openAvatarDialog }, `🎨 ${t('lobby.changeAvatar')}`)));
+      return show(lobbyView(s));
     case 'preview':
       return show(questionHeader(s, q), deviceImage(s, q), msg('👀', t('getReady'), t('watchScreen')));
     case 'question':
-      if (q.type === 'slide') return show(msg('📺', t('watchScreen')));
+      if (q.type === 'slide') return show(deviceSlide(s, q) || msg('📺', t('watchScreen')));
       if (q.type === 'open') return show(timerBar(s), questionHeader(s, q), deviceImage(s, q), openUI(s, q, true));
       if (s.answered) return show(msg('⏳', t('sent'), s.mode === 'quiz' ? t('waitOthers') : null));
       return show(timerBar(s), questionHeader(s, q), ...answerUI(s, q));
@@ -191,7 +224,7 @@ function render(s) {
 function optionButtons(q, onPick, { multi = false } = {}) {
   const chosen = new Set();
   const grid = el('div', { class: 'answer-grid' });
-  const withText = state.showOnDevices || q.type === 'truefalse';
+  const withText = state.showOnDevices || q.type === 'truefalse' || state.mode === 'snow';
   const buttons = q.options.map((o, i) => {
     const b = el('button', { class: `answer opt-${i}${withText ? ' with-text' : ''}`, onclick: () => {
       if (!multi) return onPick(i);
@@ -219,7 +252,7 @@ function textInput(placeholder, onSend, count = 1) {
   return form;
 }
 
-function answerUI(s, q) {
+function answerUI(s, q, send = sendAnswer) {
   switch (q.type) {
     case 'choice':
       return [deviceImage(s, q), ...optionButtons(q, send, { multi: q.multi }),
@@ -249,9 +282,9 @@ function answerUI(s, q) {
     case 'wordcloud':
       return [deviceImage(s, q), textInput(t('wordPh'), (v) => send(v), q.maxWords || 1)];
     case 'order':
-      return orderUI(q);
+      return orderUI(q, send);
     case 'pin':
-      return pinUI(q);
+      return pinUI(q, send);
   }
   return [];
 }
@@ -316,7 +349,7 @@ function newNickForm(s) {
     } }, input, err, el('button', { class: 'btn big', style: { width: '100%', marginTop: '.4em' } }, t('nick.save'))));
 }
 
-function orderUI(q) {
+function orderUI(q, send) {
   const items = [...q.items];
   const list = el('div', { class: 'order-list' });
   const draw = () => {
@@ -330,7 +363,7 @@ function orderUI(q) {
   return [list, el('button', { class: 'btn big', onclick: () => send(items.map((i) => i.i)) }, t('order.confirm'))];
 }
 
-function pinUI(q) {
+function pinUI(q, send) {
   let pos = null;
   const img = el('img', { src: q.media?.url, alt: '' });
   const dot = el('div', { class: 'pin-dot mine hidden' });
@@ -345,11 +378,16 @@ function pinUI(q) {
   return [el('div', { class: 'center' }, t('pin.tap')), el('div', { class: 'center' }, wrap), btn];
 }
 
+function teamLine(s) {
+  const mine = s.teamRanking?.find((x) => x.id === s.team);
+  return mine ? el('div', { style: { marginTop: '.4em', fontSize: '.65em' } }, t('res.team', { team: teamName(s.team, lang()), rank: mine.rank, n: s.teamRanking.length })) : null;
+}
+
 function resultView(s) {
   const q = s.question;
   const r = s.result || {};
-  const rank = s.rank ? el('div', { style: { marginTop: '1em', fontSize: '.7em' } }, t('res.rank', { rank: s.rank, n: s.playerCount })) : null;
-  const pts = (n) => el('div', {}, `+${t('pts', { n })}`);
+  const rank = s.rank ? el('div', { style: { marginTop: '1em', fontSize: '.7em' } }, t('res.rank', { rank: s.rank, n: s.playerCount }), teamLine(s)) : null;
+  const pts = (n) => (n ? el('div', {}, `+${t('pts', { n })}`) : null);
   if (q.type === 'wordcloud') {
     return el('div', {}, el('div', { class: 'qtext', style: { marginBottom: '.5em' } }, q.text),
       s.stats?.cloudHidden ? msg('🙈', t('res.thanks'), t('res.cloudHidden')) : renderWordcloud(s.stats?.words));
@@ -373,8 +411,482 @@ function correctText(s) {
 
 function endView(s) {
   const me = el('div', { class: 'av-big' }, avatarEl(s.avatar, '100%', { anim: true }));
-  if (s.mode !== 'quiz') return el('div', { class: 'lobby-me' }, me, msg('👋', t('end'), t('end.thanks')));
+  const fb = s.feedback ? (s.feedback.sent ? el('div', { class: 'card fb-card' }, el('b', {}, t('fb.thanks'))) : feedbackForm()) : null;
+  if (!s.scored) return el('div', { class: 'lobby-me' }, me, msg('👋', t('end'), t('end.thanks')), fb);
+  const mineTeam = s.teamRanking?.find((x) => x.id === s.team);
+  const teamBox = mineTeam ? el('div', { class: 'card center', style: { width: '100%', borderTop: `8px solid ${TEAMS[s.team].color}` } },
+    el('div', { style: { fontSize: '2em' } }, ['🥇', '🥈', '🥉'][mineTeam.rank - 1] || '🏁'),
+    el('b', {}, t('end.team', { team: teamName(s.team, lang()), rank: mineTeam.rank }))) : null;
+  const snowBox = s.snow ? el('div', { class: 'card center', style: { width: '100%' } },
+    el('b', {}, t('snow.stats', { h: s.snow.hits, f: s.snow.freezes, c: s.snow.correct }))) : null;
+  if (s.mode === 'snow') return el('div', { class: 'lobby-me' }, me, teamBox, msg('❄️', t('end.game'), t('end.total', { n: s.score })), snowBox, fb);
   const medal = ['🥇', '🥈', '🥉'][s.rank - 1] || '🏁';
   return el('div', { class: 'lobby-me' }, me,
-    msg(medal, s.rank ? t('end.place', { n: s.rank, rank: s.rank }) : t('end.game'), t('end.total', { n: s.score })));
+    msg(medal, s.rank ? t('end.place', { n: s.rank, rank: s.rank }) : t('end.game'), t('end.total', { n: s.score })), teamBox, fb);
+}
+
+// Zpětná vazba učiteli: smajlík 1–5 a nepovinný vzkaz.
+const FACES = ['😞', '🙁', '😐', '🙂', '😍'];
+function feedbackForm() {
+  let rating = 0;
+  const label = el('div', { class: 'fb-label' }, t('fb.pick'));
+  const text = el('textarea', { maxlength: 500, rows: 3, placeholder: t('fb.placeholder') });
+  const sendBtn = el('button', { class: 'btn big', style: { width: '100%', marginTop: '.6em' }, disabled: true, onclick: () => {
+    sendBtn.disabled = true;
+    socket.emit('player:feedback', { rating, text: text.value }, (r) => {
+      if (r?.ok) return;
+      sendBtn.disabled = false;
+      toast(r?.error || t('sendFailed'), true);
+    });
+  } }, t('fb.send'));
+  const faces = FACES.map((f, i) => el('button', { type: 'button', class: 'fb-face', 'aria-label': t(`fb.${i + 1}`), title: t(`fb.${i + 1}`), onclick: () => {
+    rating = i + 1;
+    faces.forEach((b, j) => b.classList.toggle('on', j === i));
+    label.textContent = t(`fb.${i + 1}`);
+    sendBtn.disabled = false;
+  } }, f));
+  return el('div', { class: 'card fb-card' }, el('h3', {}, t('fb.title')), el('div', { class: 'muted', style: { fontSize: '.85em' } }, t('fb.private')),
+    el('div', { class: 'fb-faces' }, faces), label, text, sendBtn);
+}
+
+/* ---------- Lobby: šatna, reakce, koulovačka, výběr týmu ---------- */
+const REACTIONS = ['👋', '😂', '🔥', '❤️', '👍', '😮', '🥶', '🎉'];
+let lobbyTab = 'fun';
+let avatarTimer = null;
+
+function lobbyView(s) {
+  const head = el('div', { class: 'lobby-me' },
+    el('div', { class: 'av-big', style: { width: 'min(140px, 36vw)' } }, avatarEl(s.avatar, '100%', { anim: true })),
+    el('div', { class: 'big-msg', style: { fontSize: '1.35em' } }, t('lobby.in'),
+      el('div', { style: { fontSize: '.6em', fontWeight: 600, marginTop: '.4em' } }, s.mode === 'snow' ? t('lobby.waitSnow') : t('lobby.wait'))));
+
+  let teamBox = null;
+  if (s.teams && s.teamPick === 'self') {
+    teamBox = el('div', {}, el('div', { class: 'center', style: { fontWeight: 800, marginBottom: '.4em' } }, s.team == null ? t('lobby.pickTeam') : t('lobby.yourTeam')),
+      el('div', { class: 'team-pick' }, [...Array(s.teams)].map((_, i) => el('button', {
+        class: s.team === i ? 'on' : '', style: `--tc:${TEAMS[i].color}`,
+        onclick: () => socket.emit('player:team', i),
+      }, teamName(i, lang()), el('small', {}, tn('lobby.members', s.teamCounts?.[i] ?? 0))))));
+  } else if (s.teams && s.team != null) {
+    teamBox = el('div', { class: 'center' }, el('span', { class: 'team-tag', style: `--tc:${TEAMS[s.team].color};font-size:1.2em;padding:.3em 1em` }, `${t('lobby.yourTeam')} ${teamName(s.team, lang())}`));
+  }
+
+  const tab = (id, label) => el('button', { class: lobbyTab === id ? 'on' : '', onclick: () => { lobbyTab = id; lastKey = ''; render(state); } }, label);
+  let body;
+  if (lobbyTab === 'wardrobe') {
+    body = el('div', { class: 'wardrobe' }, avatarBuilder(myAvatar, (av) => {
+      myAvatar = av;
+      store.set('kvz:avatar', av);
+      // Projektor se aktualizuje hned, ale bez zahlcení sítě při rychlém klikání.
+      clearTimeout(avatarTimer);
+      avatarTimer = setTimeout(() => socket.emit('player:avatar', myAvatar), 250);
+    }));
+  } else {
+    const others = s.others || [];
+    body = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '.8em' } },
+      el('div', { class: 'react-row' }, REACTIONS.map((e) => el('button', { type: 'button', 'aria-label': e, onclick: () => { socket.emit('player:react', e); navigator.vibrate?.(15); } }, e))),
+      el('div', { class: 'center', style: { fontWeight: 700 } }, others.length ? t('lobby.throw') : t('lobby.alone')),
+      others.length ? el('div', { class: 'target-grid' }, others.map((o) => el('button', { type: 'button', onclick: () => {
+        socket.emit('player:snowball', o.id);
+        navigator.vibrate?.(20);
+      } }, avatarEl(o.avatar, 48), el('span', {}, o.nick)))) : null);
+  }
+  return el('div', { style: { display: 'flex', flexDirection: 'column', gap: '1em' } }, head, teamBox,
+    el('div', { class: 'lobby-tabs' }, tab('fun', `❄️ ${t('lobby.tabFun')}`), tab('wardrobe', `🎨 ${t('lobby.tabWardrobe')}`)), body);
+}
+
+/** V lobby se při změně avatara překreslí jen náhled (šatna zůstane otevřená). */
+function updateLobbyAvatar(s) {
+  const box = screen.querySelector('.lobby-me .av-big');
+  if (box && box.dataset.av !== JSON.stringify(s.avatar)) {
+    box.dataset.av = JSON.stringify(s.avatar);
+    box.replaceChildren(avatarEl(s.avatar, '100%', { anim: true }));
+  }
+}
+
+socket.on('player:splat', ({ from } = {}) => {
+  navigator.vibrate?.([40, 30, 60]);
+  const fx = el('div', { class: 'splat-screen', style: `--x:${20 + Math.random() * 60}%;--y:${25 + Math.random() * 40}%` }, `❄️ ${t('lobby.hitBy', { nick: from })}`);
+  document.body.append(fx);
+  setTimeout(() => fx.remove(), 1500);
+});
+
+/* ---------- Dotazy žáků (Q&A) ---------- */
+let qaDraw = null;
+function qaButton(s) {
+  let b = $('#qaFab');
+  if (!s.qa || s.mode === 'snow' || s.phase === 'end' || s.needsNick) { b?.remove(); return; }
+  if (!b) { b = el('button', { id: 'qaFab', class: 'qa-fab', type: 'button', onclick: openQa }); document.body.append(b); }
+  b.textContent = `❓ ${t('qa.button')}`;
+  qaDraw?.(s);
+}
+
+function openQa() {
+  const input = el('textarea', { maxlength: 300, rows: 3, placeholder: t('qa.ph') });
+  const info = el('div', { class: 'muted', style: { fontSize: '.85em' } });
+  const list = el('div', { class: 'qa-list' });
+  const sendBtn = el('button', { class: 'btn', style: { width: '100%', marginTop: '.4em' } }, t('qa.send'));
+  const form = el('form', { onsubmit: (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    sendBtn.disabled = true;
+    socket.emit('player:ask', text, (r) => {
+      sendBtn.disabled = false;
+      if (r?.ok) { input.value = ''; toast(t('qa.sent')); return; }
+      toast(t(`qa.err.${r?.error}`) || t('sendFailed'), true);
+    });
+  } }, input, info, sendBtn);
+  const STATUS = { pending: t('qa.pending'), answered: t('qa.answered') };
+  qaDraw = (s) => {
+    const qa = s.qa;
+    if (!qa) return;
+    info.textContent = tn('qa.left', qa.left);
+    form.classList.toggle('hidden', qa.left <= 0);
+    const items = [...qa.items].sort((a, b) => (a.status === 'answered') - (b.status === 'answered') || b.votes - a.votes);
+    list.replaceChildren(...(items.length ? items.map((x) => el('div', { class: `qa-item ${x.status}` },
+      el('div', { class: 'qa-text' }, x.text),
+      el('div', { class: 'qa-foot' },
+        x.mine ? el('span', { class: 'badge' }, t('open.you')) : null,
+        STATUS[x.status] ? el('span', { class: 'muted' }, STATUS[x.status]) : null,
+        el('span', { style: { flex: 1 } }),
+        el('button', { class: `vote${x.voted ? ' voted' : ''}`, disabled: x.mine || x.status !== 'visible', onclick: () => socket.emit('player:qaVote', x.id) }, `👍 ${x.votes}`))))
+      : [el('p', { class: 'muted center' }, t('qa.none'))]));
+  };
+  const dlg = el('dialog', { class: 'qa-dlg' }, el('h2', {}, `❓ ${t('qa.title')}`), el('p', { class: 'muted', style: { marginTop: 0 } }, t('qa.hint')), form,
+    el('h3', { style: { marginTop: '1em' } }, t('qa.list')), list,
+    el('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '1em' } }, el('button', { class: 'btn ghost', onclick: () => dlg.close() }, t('av.done'))));
+  dlg.addEventListener('close', () => { qaDraw = null; dlg.remove(); });
+  document.body.append(dlg);
+  qaDraw(state);
+  dlg.showModal();
+}
+
+/* ---------- Berounská koulovaná ---------- */
+let snowUi = null;
+const fmtClock = (ms) => { const sec = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
+
+async function enterSnow(s) {
+  if (snowUi) return updateSnowHud(s);
+  stopTicker();
+  screen.replaceChildren();
+  const stage = el('div', { class: 'snow-stage' });
+  const hud = el('div', { class: 'snow-hud' });
+  stage.append(hud);
+  document.body.append(stage);
+  document.body.classList.add('snow-on');
+  const ui = snowUi = {
+    stage, hud, scene: null, pose: null, input: { x: 0, y: 0 }, keys: new Set(), frozen: false, quizOpen: false,
+    lastSend: 0, roster: new Map(), scores: [], feed: [], alive: true,
+  };
+  ui.top = el('div', { class: 'snow-top' });
+  ui.timer = el('span', { class: 'snow-timer' });
+  ui.hp = el('div', { class: 'snow-hp' });
+  ui.kill = el('div', { class: 'snow-kill' });
+  ui.msg = el('div', { class: 'snow-msg hidden' });
+  ui.knob = el('i');
+  ui.stick = el('div', { class: 'snow-stick' }, ui.knob);
+  ui.throwBtn = el('button', { class: 'snow-throw', type: 'button' });
+  ui.ammoBtn = el('button', { class: 'snow-ammo-btn', type: 'button', onclick: () => openSnowQuiz() });
+  ui.frost = el('div', { class: 'snow-frozen hidden' });
+  hud.append(ui.top, ui.hp, ui.kill, ui.msg, ui.frost, ui.stick, ui.ammoBtn, ui.throwBtn);
+  setupSnowControls(ui);
+  updateSnowHud(s);
+  showSnowMsg(t('snow.start'), 3500);
+
+  const { SnowScene } = await import('./snow3d.js');
+  if (snowUi !== ui) return;
+  ui.scene = new SnowScene(stage, { teams: s.teams });
+  ui.scene.setMe(s.snow.n);
+  socket.emit('snow:hello', null, (r) => r?.roster && setSnowRoster(r.roster));
+  let last = performance.now();
+  const loop = (nowT) => {
+    if (!ui.alive) return;
+    const dt = Math.min(0.05, (nowT - last) / 1000);
+    last = nowT;
+    snowStep(ui, dt);
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+}
+
+function exitSnow() {
+  if (!snowUi) return;
+  snowUi.alive = false;
+  snowUi.scene?.dispose();
+  snowUi.stage.remove();
+  document.body.classList.remove('snow-on');
+  snowUi = null;
+}
+
+function setSnowRoster(list) {
+  if (!snowUi) return;
+  snowUi.roster = new Map(list.map((x) => [x.n, x]));
+  snowUi.scene?.setRoster(list);
+}
+
+function showSnowMsg(text, ms = 1800) {
+  if (!snowUi) return;
+  snowUi.msg.textContent = text;
+  snowUi.msg.classList.remove('hidden');
+  clearTimeout(snowUi.msgTimer);
+  snowUi.msgTimer = setTimeout(() => snowUi?.msg.classList.add('hidden'), ms);
+}
+
+function updateSnowHud(s) {
+  const ui = snowUi;
+  const info = s.snow || {};
+  ui.info = info;
+  ui.team = s.team;
+  ui.endsAt = info.endsAt;
+  const scores = ui.scores.length ? ui.scores : Array.from({ length: s.teams }, () => 0);
+  ui.top.replaceChildren(...scores.map((v, i) => el('span', { class: `snow-score${i === s.team ? ' mine' : ''}`, style: `--tc:${TEAMS[i].color}` }, `${TEAMS[i].emoji} ${v}`)), ui.timer);
+  ui.hp.textContent = `${'❤️'.repeat(Math.max(0, info.hp ?? 3))}${'🤍'.repeat(Math.max(0, (info.maxHp ?? 3) - (info.hp ?? 3)))}`;
+  const ammo = info.ammo ?? 0;
+  ui.throwBtn.classList.toggle('empty', ammo <= 0);
+  ui.throwBtn.replaceChildren(el('b', {}, '❄️'), ammo > 0 ? `${ammo}×` : '0');
+  ui.ammoBtn.textContent = `📚 ${t('snow.getBalls', { n: info.perAnswer ?? 3 })}`;
+  ui.ammoBtn.classList.toggle('pulse', ammo <= 0);
+  ui.stick.style.borderColor = TEAMS[s.team]?.color || '';
+}
+
+function setupSnowControls(ui) {
+  // Joystick se objeví tam, kam hráč položí palec v levé polovině obrazovky (a zůstane, dokud ho drží).
+  let stickId = null, cx = 0, cy = 0;
+  const R = 54;
+  const placeStick = (x, y) => {
+    const r = ui.stage.getBoundingClientRect();
+    cx = x; cy = y;
+    Object.assign(ui.stick.style, { left: `${x - r.left - 66}px`, top: `${y - r.top - 66}px`, bottom: 'auto' });
+  };
+  const stickMove = (e) => {
+    let dx = (e.clientX - cx) / R, dy = (e.clientY - cy) / R;
+    const len = Math.hypot(dx, dy);
+    if (len > 1) { dx /= len; dy /= len; }
+    ui.input = { x: dx, y: dy }; // obrazovka: x doprava, y dolů
+    ui.knob.style.transform = `translate(${dx * 38}px, ${dy * 38}px)`;
+  };
+  const stickEnd = () => {
+    stickId = null;
+    ui.input = { x: 0, y: 0 };
+    ui.knob.style.transform = '';
+    Object.assign(ui.stick.style, { left: '', top: '', bottom: '' });
+  };
+
+  // Klepnutí do hřiště = hod koulí přesně tam (pravá polovina; na počítači kdekoli kliknutím myši).
+  let tap = null;
+  ui.stage.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button, .snow-quiz')) return;
+    const leftHalf = e.clientX < window.innerWidth * 0.45 && e.pointerType !== 'mouse';
+    if ((leftHalf || e.target.closest('.snow-stick')) && stickId == null) {
+      stickId = e.pointerId;
+      if (!e.target.closest('.snow-stick')) placeStick(e.clientX, e.clientY);
+      else { const r = ui.stick.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; }
+      ui.stage.setPointerCapture(e.pointerId);
+      stickMove(e);
+      e.preventDefault();
+      return;
+    }
+    tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
+  });
+  ui.stage.addEventListener('pointermove', (e) => { if (e.pointerId === stickId) stickMove(e); });
+  const up = (e) => {
+    if (e.pointerId === stickId) return stickEnd();
+    if (tap?.id === e.pointerId && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 20 && performance.now() - tap.t < 500) {
+      const pt = ui.scene?.groundPoint(e.clientX, e.clientY);
+      if (pt) snowThrow(pt);
+    }
+    tap = null;
+  };
+  ui.stage.addEventListener('pointerup', up);
+  ui.stage.addEventListener('pointercancel', (e) => { if (e.pointerId === stickId) stickEnd(); tap = null; });
+
+  // Tlačítko ❄️: hod na soupeře v zaměřovači; podržením se hází opakovaně.
+  let hold = null;
+  ui.throwBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    snowThrow();
+    clearInterval(hold);
+    hold = setInterval(() => snowThrow(), 430);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) ui.throwBtn.addEventListener(ev, () => clearInterval(hold));
+
+  // Počítač: WASD / šipky = pohyb, mezerník = hod, E = nabrat koule, kliknutí myší = hod na místo
+  ui.onKey = (e) => {
+    if (e.target.closest?.('input, textarea')) return;
+    const k = e.key.toLowerCase();
+    if (e.type === 'keydown') {
+      if (k === ' ') { e.preventDefault(); if (!e.repeat) snowThrow(); }
+      if (k === 'e' && !ui.quizOpen) openSnowQuiz();
+      ui.keys.add(k);
+    } else ui.keys.delete(k);
+  };
+  document.addEventListener('keydown', ui.onKey);
+  document.addEventListener('keyup', ui.onKey);
+  const check = setInterval(() => {
+    if (ui.alive) return;
+    document.removeEventListener('keydown', ui.onKey);
+    document.removeEventListener('keyup', ui.onKey);
+    clearInterval(hold);
+    clearInterval(check);
+  }, 1000);
+}
+
+function snowStep(ui, dt) {
+  if (!ui.pose) return;
+  let { x: ix, y: iy } = ui.input;
+  const k = ui.keys;
+  if (k.has('w') || k.has('arrowup')) iy = -1;
+  if (k.has('s') || k.has('arrowdown')) iy = 1;
+  if (k.has('a') || k.has('arrowleft')) ix = -1;
+  if (k.has('d') || k.has('arrowright')) ix = 1;
+  if (ui.frozen || ui.quizOpen) { ix = 0; iy = 0; }
+  const len = Math.hypot(ix, iy);
+  if (len > 1) { ix /= len; iy /= len; }
+  const p = ui.pose;
+  // Kamera se neotáčí: nahoru na obrazovce = sever (−z), doprava = +x. Postavička se natočí ve směru chůze.
+  if (len > 0.08) {
+    [p.x, p.z] = collide(p.x + ix * SPEED * dt, p.z + iy * SPEED * dt);
+    const want = Math.atan2(ix, iy);
+    const d = Math.atan2(Math.sin(want - p.r), Math.cos(want - p.r));
+    p.r += d * Math.min(1, dt * 14);
+  }
+  ui.scene.setLocalPose(p.x, p.z, p.r);
+  ui.target = (ui.info?.ammo ?? 0) > 0 && !ui.frozen ? ui.scene.findTarget(p.x, p.z, p.r, ui.team) : null;
+  ui.scene.setAimTarget(ui.target?.n ?? null);
+  const t0 = performance.now();
+  if (t0 - ui.lastSend > 100) {
+    ui.lastSend = t0;
+    socket.volatile.emit('snow:move', { x: +p.x.toFixed(2), z: +p.z.toFixed(2), r: +p.r.toFixed(3) });
+  }
+  if (ui.endsAt) ui.timer.textContent = `⏱ ${fmtClock(ui.endsAt - clock.now())}`;
+}
+
+/** Hod: na zadané místo (klepnutí), jinak na soupeře v zaměřovači, jinak dopředu. */
+function snowThrow(point = null) {
+  const ui = snowUi;
+  if (!ui?.pose || ui.frozen || ui.quizOpen) return;
+  if ((ui.info?.ammo ?? 0) <= 0) { showSnowMsg(t('snow.noAmmo')); return; }
+  const now = performance.now();
+  if (now - (ui.lastThrow || 0) < 400) return;
+  ui.lastThrow = now;
+  const p = ui.pose;
+  let r = p.r, dist = 9;
+  if (point) {
+    r = Math.atan2(point.x - p.x, point.z - p.z);
+    dist = Math.hypot(point.x - p.x, point.z - p.z);
+  } else if (ui.target) {
+    r = ui.target.yaw;
+    dist = ui.target.dist;
+  }
+  p.r = r; // postavička se otočí směrem hodu
+  socket.emit('snow:throw', { r, p: aimPitch(Math.min(24, dist)) }, (res) => {
+    if (res?.ammo != null && ui.info) { ui.info.ammo = res.ammo; updateSnowHud({ ...state, snow: ui.info }); }
+  });
+  navigator.vibrate?.(15);
+}
+
+socket.on('snow:roster', setSnowRoster);
+socket.on('snow:w', (w) => {
+  const ui = snowUi;
+  if (!ui) return;
+  ui.scene?.applyWorld(w.p);
+  const me = w.p.find((x) => x[0] === state?.snow?.n);
+  if (me) {
+    const [, x, z, r, , flags] = me;
+    // Poprvé (nebo když server hráče přemístil) převezmeme polohu ze serveru.
+    if (!ui.pose || Math.hypot(ui.pose.x - x, ui.pose.z - z) > 3) ui.pose = { x, z, r };
+    const frozen = Boolean(flags & 1);
+    if (frozen !== ui.frozen) {
+      ui.frozen = frozen;
+      ui.frost.classList.toggle('hidden', !frozen);
+      ui.frost.textContent = frozen ? `🥶 ${t('snow.frozen')}` : '';
+    }
+  }
+  if (JSON.stringify(w.s) !== JSON.stringify(ui.scores)) { ui.scores = w.s; updateSnowHud(state); }
+});
+socket.on('snow:b', (b) => snowUi?.scene?.spawnBall(b));
+socket.on('snow:x', (x) => {
+  const ui = snowUi;
+  if (!ui) return;
+  ui.scene?.endBall(x);
+  if (x.hit == null) return;
+  const target = ui.roster.get(x.hit);
+  const thrower = ui.roster.get(x.by);
+  if (x.by === state?.snow?.n) navigator.vibrate?.(25);
+  if (target && x.freeze) {
+    ui.feed.unshift(`🥶 ${thrower ? `${thrower.nick} → ` : ''}${target.nick}`);
+    ui.feed = ui.feed.slice(0, 3);
+    ui.kill.replaceChildren(...ui.feed.map((f) => el('div', {}, f)));
+  }
+});
+socket.on('snow:hurt', ({ by, hp, frozen } = {}) => {
+  const ui = snowUi;
+  if (!ui) return;
+  navigator.vibrate?.(frozen ? [80, 40, 120] : 60);
+  const flash = el('div', { class: 'snow-hit-flash' });
+  ui.hud.append(flash);
+  setTimeout(() => flash.remove(), 700);
+  if (ui.info) { ui.info.hp = hp; updateSnowHud({ ...state, snow: ui.info }); }
+  showSnowMsg(frozen ? t('snow.frozenBy', { nick: by }) : t('snow.hitBy', { nick: by }));
+  if (frozen) closeSnowQuiz();
+});
+socket.on('snow:respawn', ({ x, z, r } = {}) => {
+  const ui = snowUi;
+  if (!ui) return;
+  ui.pose = { x, z, r };
+  ui.frozen = false;
+  ui.frost.classList.add('hidden');
+  showSnowMsg(t('snow.respawn'));
+});
+
+/** Spodní panel s otázkami: každá správná odpověď = nové koule. Hráč mezitím stojí. */
+function openSnowQuiz() {
+  const ui = snowUi;
+  if (!ui || ui.quizOpen || ui.frozen) return;
+  ui.quizOpen = true;
+  const sheet = el('div', { class: 'snow-quiz' });
+  ui.sheet = sheet;
+  ui.hud.append(sheet);
+  loadSnowQuestion();
+}
+
+function closeSnowQuiz() {
+  const ui = snowUi;
+  if (!ui?.quizOpen) return;
+  ui.quizOpen = false;
+  ui.sheet?.remove();
+  ui.sheet = null;
+}
+
+function loadSnowQuestion() {
+  const ui = snowUi;
+  if (!ui?.sheet) return;
+  const head = el('div', { class: 'snow-quiz-head' }, el('span', {}, `❄️ ${ui.info?.ammo ?? 0}/${ui.info?.maxAmmo ?? 12}`),
+    el('button', { class: 'btn small secondary', onclick: closeSnowQuiz }, `⚔️ ${t('snow.back')}`));
+  socket.emit('snow:question', null, (r) => {
+    if (!snowUi?.sheet) return;
+    if (r?.wait) {
+      ui.sheet.replaceChildren(head, msg('⏳', t('snow.wait')));
+      setTimeout(loadSnowQuestion, r.wait + 50);
+      return;
+    }
+    if (!r?.question) { ui.sheet.replaceChildren(head, msg('😕', r?.error || t('sendFailed'))); return; }
+    const q = r.question;
+    const fake = { showOnDevices: true, startedAt: clock.now(), endsAt: clock.now() + 15000 };
+    const onSend = (answer) => {
+      socket.emit('snow:answer', { id: q.id, answer }, (res) => {
+        if (!snowUi?.sheet) return;
+        if (res?.error) { toast(res.error, true); return loadSnowQuestion(); }
+        if (ui.info) { ui.info.ammo = res.ammo; updateSnowHud({ ...state, snow: ui.info }); }
+        navigator.vibrate?.(res.correct ? 30 : [60, 40, 60]);
+        ui.sheet.replaceChildren(head, el('div', { class: `snow-feedback ${res.correct ? 'ok' : 'bad'}` },
+          res.correct ? `🎉 ${t('snow.correct', { n: ui.info?.perAnswer ?? 3 })}` : `😬 ${t('res.wrong')}`,
+          !res.correct && res.solution ? el('small', {}, t('res.solution', { t: res.solution })) : null));
+        setTimeout(loadSnowQuestion, res.correct ? 900 : res.wait + 50);
+      });
+    };
+    stopTicker();
+    ui.sheet.replaceChildren(head, el('div', { class: 'qtext' }, q.text), ...answerUI(fake, q, onSend).filter(Boolean));
+  });
 }

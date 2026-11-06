@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
-import QRCode from 'qrcode';
 import { db, now, effectiveLang } from './db.js';
 import { config } from './config.js';
 import { getUser } from './auth.js';
 import { publicQuestion, normText, SCORED } from './questions.js';
+import { evaluate, sanitizeAnswer } from './grading.js';
+import { createSnow } from './snow.js';
 
 /** Běžící hry jsou v paměti; výsledky se po skončení zapíší do databáze. */
 const games = new Map(); // pin -> game
@@ -14,102 +15,6 @@ function newPin() {
   for (;;) {
     const pin = String(crypto.randomInt(100000, 1000000));
     if (!games.has(pin)) return pin;
-  }
-}
-
-function levenshtein(a, b) {
-  if (Math.abs(a.length - b.length) > 2) return 99;
-  const d = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    let prev = d[0];
-    d[0] = i;
-    for (let j = 1; j <= b.length; j++) {
-      const tmp = d[j];
-      d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
-      prev = tmp;
-    }
-  }
-  return d[b.length];
-}
-
-/** Volná textová odpověď: shoda po normalizaci, u delších slov tolerujeme 1 překlep. */
-function textMatches(answer, accepted) {
-  const a = normText(answer);
-  if (!a) return false;
-  return accepted.some((acc) => {
-    const b = normText(acc);
-    return a === b || (b.length >= 5 && levenshtein(a, b) <= 1);
-  });
-}
-
-/** Vyhodnotí odpověď. Vrací { correct, fraction } nebo null u nehodnocených typů. */
-function evaluate(q, ans) {
-  switch (q.type) {
-    case 'choice': {
-      const correct = q.options.map((o, i) => (o.correct ? i : -1)).filter((i) => i >= 0);
-      if (q.multi) {
-        const set = new Set(Array.isArray(ans) ? ans.map(Number) : []);
-        const ok = set.size === correct.length && correct.every((i) => set.has(i));
-        return { correct: ok, fraction: ok ? 1 : 0 };
-      }
-      const ok = correct.includes(Number(ans));
-      return { correct: ok, fraction: ok ? 1 : 0 };
-    }
-    case 'truefalse': {
-      const ok = Boolean(q.options[Number(ans)]?.correct);
-      return { correct: ok, fraction: ok ? 1 : 0 };
-    }
-    case 'reveal': {
-      const ok = q.options.length ? Boolean(q.options[Number(ans)]?.correct) : textMatches(ans, q.accepted);
-      return { correct: ok, fraction: ok ? 1 : 0 };
-    }
-    case 'text': {
-      const ok = textMatches(ans, q.accepted);
-      return { correct: ok, fraction: ok ? 1 : 0 };
-    }
-    case 'order': {
-      const arr = Array.isArray(ans) ? ans.map(Number) : [];
-      if (arr.length !== q.items.length) return { correct: false, fraction: 0 };
-      const hits = arr.filter((v, i) => v === i).length;
-      return { correct: hits === arr.length, fraction: hits / arr.length };
-    }
-    case 'pin': {
-      const x = Number(ans?.x), y = Number(ans?.y);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) return { correct: false, fraction: 0 };
-      const aspect = q.pin.aspect || 1;
-      const dist = Math.hypot(x - q.pin.x, (y - q.pin.y) / aspect);
-      const ok = dist <= q.pin.r;
-      return { correct: ok, fraction: ok ? 1 : 0, dist };
-    }
-    default:
-      return null;
-  }
-}
-
-function sanitizeAnswer(q, ans) {
-  switch (q.type) {
-    case 'choice':
-      if (q.multi) return [...new Set((Array.isArray(ans) ? ans : []).map(Number))].filter((i) => i >= 0 && i < q.options.length);
-      return Number.isInteger(Number(ans)) && ans >= 0 && ans < q.options.length ? Number(ans) : null;
-    case 'truefalse':
-    case 'poll':
-      return Number.isInteger(Number(ans)) && ans >= 0 && ans < q.options.length ? Number(ans) : null;
-    case 'reveal':
-      if (q.options.length) return Number.isInteger(Number(ans)) && ans >= 0 && ans < q.options.length ? Number(ans) : null;
-      return String(ans ?? '').slice(0, 100).trim() || null;
-    case 'text':
-      return String(ans ?? '').slice(0, 100).trim() || null;
-    case 'order':
-      return Array.isArray(ans) ? ans.slice(0, q.items.length).map(Number) : null;
-    case 'pin':
-      return ans && Number.isFinite(Number(ans.x)) && Number.isFinite(Number(ans.y))
-        ? { x: Math.min(100, Math.max(0, Number(ans.x))), y: Math.min(100, Math.max(0, Number(ans.y))) } : null;
-    case 'wordcloud': {
-      const words = (Array.isArray(ans) ? ans : [ans]).map((w) => String(w ?? '').trim().slice(0, 30)).filter(Boolean);
-      return words.length ? words.slice(0, q.maxWords || 1) : null;
-    }
-    default:
-      return null;
   }
 }
 
@@ -253,12 +158,13 @@ function shuffle(arr) {
 /* ---------- Avatary (stejné klíče jako public/js/avatar.js) ---------- */
 const AV = {
   animal: ['kocka', 'pes', 'liska', 'medved', 'panda', 'zaba', 'sova', 'kralik'],
-  eyes: ['normal', 'stastne', 'bryle', 'mrk'],
-  acc: ['nic', 'cepice', 'koruna', 'masle', 'sluchatka', 'klobouk'],
+  eyes: ['normal', 'stastne', 'bryle', 'mrk', 'srdicka', 'slunecni'],
+  acc: ['nic', 'cepice', 'koruna', 'masle', 'sluchatka', 'klobouk', 'kulich', 'parohy', 'kvetina', 'pirat', 'svatozar'],
+  neck: ['nic', 'sala', 'motylek', 'medaile', 'kravata'],
   colors: 8,
 };
 const pickOf = (arr) => arr[Math.floor(Math.random() * arr.length)];
-function cleanAvatar(a) {
+export function cleanAvatar(a) {
   a = a && typeof a === 'object' ? a : {};
   const color = Number(a.color);
   return {
@@ -266,14 +172,78 @@ function cleanAvatar(a) {
     color: Number.isInteger(color) && color >= 0 && color < AV.colors ? color : Math.floor(Math.random() * AV.colors),
     eyes: AV.eyes.includes(a.eyes) ? a.eyes : 'normal',
     acc: AV.acc.includes(a.acc) ? a.acc : 'nic',
+    neck: AV.neck.includes(a.neck) ? a.neck : 'nic',
   };
 }
 
+const activePlayers = (game) => [...game.players.values()].filter((p) => !p.kicked && !p.needsNick);
+
 function ranking(game) {
-  return [...game.players.values()].filter((p) => !p.kicked && !p.needsNick)
+  return activePlayers(game)
     .sort((a, b) => b.score - a.score)
-    .map((p, i) => ({ id: p.id, nick: p.nick, score: p.score, rank: i + 1, avatar: p.avatar }));
+    .map((p, i) => ({ id: p.id, nick: p.nick, score: p.score, rank: i + 1, avatar: p.avatar, team: p.team ?? null }));
 }
+
+/* ---------- Týmy ---------- */
+// Názvy a barvy týmů má i klient (public/js/common.js TEAMS) – server posílá jen číslo týmu.
+export const TEAM_MAX = 4;
+const THEMES = ['klasik', 'zima', 'les', 'vesmir', 'more', 'podzim'];
+
+/** Tým s nejmenším počtem hráčů (při shodě náhodně) – noví hráči se tak rozdělují rovnoměrně. */
+function smallestTeam(game) {
+  const counts = Array.from({ length: game.teams }, () => 0);
+  for (const p of game.players.values()) if (!p.kicked && p.team != null) counts[p.team]++;
+  const min = Math.min(...counts);
+  return pickOf(counts.map((c, i) => (c === min ? i : -1)).filter((i) => i >= 0));
+}
+
+/**
+ * Pořadí týmů. V kvízu rozhoduje průměr bodů na hráče (menší tým není znevýhodněný),
+ * v koulované součet zásahů celého týmu.
+ */
+function teamRanking(game) {
+  if (!game.teams) return null;
+  const teams = Array.from({ length: game.teams }, (_, id) => ({ id, members: 0, total: 0 }));
+  for (const p of activePlayers(game)) {
+    if (p.team == null) continue;
+    teams[p.team].members++;
+    teams[p.team].total += p.score;
+  }
+  for (const t of teams) {
+    t.score = game.mode === 'snow' ? (game.snow?.teamScore[t.id] ?? 0) : t.members ? Math.round(t.total / t.members) : 0;
+  }
+  // Při shodě skóre sdílejí týmy stejné místo.
+  return [...teams].sort((a, b) => b.score - a.score || b.total - a.total)
+    .map((t, i, arr) => ({ ...t, rank: 1 + arr.filter((x) => x.score > t.score).length }));
+}
+
+/* ---------- Dotazy žáků (Q&A) ---------- */
+const QA_MAX_LEN = 300;
+const QA_PER_PLAYER = 5;
+
+function qaForHost(game) {
+  const qa = game.qa;
+  return {
+    mode: qa.mode, spotlight: qa.spotlight,
+    items: qa.items.map((x) => ({ id: x.id, text: x.text, nick: x.nick, status: x.status, votes: x.votes.size, at: x.at })),
+  };
+}
+
+/** Žák vidí schválené a zodpovězené dotazy ostatních (bez jmen) a všechny své. */
+function qaForPlayer(game, p) {
+  const qa = game.qa;
+  const voter = `p:${p.id}`;
+  const mine = qa.items.filter((x) => x.playerId === p.id && x.status !== 'answered').length;
+  return {
+    left: Math.max(0, QA_PER_PLAYER - mine),
+    items: qa.items.filter((x) => x.playerId === p.id || x.status === 'visible' || x.status === 'answered').map((x) => ({
+      id: x.id, text: x.text, votes: x.votes.size, voted: x.votes.has(voter), mine: x.playerId === p.id, status: x.status,
+    })),
+  };
+}
+
+/** Lobby: emoji reakce a sněhové koule (jen na projektor, nic se neukládá). */
+const REACTIONS = ['👋', '😂', '🔥', '❤️', '👍', '😮', '🥶', '🎉'];
 
 /** Volitelné zamíchání možností odpovědí (pravda/nepravda a seřazení se nemíchají – seřazení se míchá vždy). */
 function prepareQuestions(questions, opts) {
@@ -286,18 +256,36 @@ function prepareQuestions(questions, opts) {
 
 export function createGameServer(io) {
   const roomHost = (pin) => `host:${pin}`;
+  const roomPlayers = (pin) => `players:${pin}`;
+  const { snowSetup, snowStart, snowStop, snowSpawn, snowHostInfo, snowPlayerInfo, snowHandlers } = createSnow(io, {
+    roomHost, roomPlayers, broadcast: (g) => broadcast(g), broadcastSoon: (g) => broadcastSoon(g), end: (g) => end(g),
+  });
 
   function current(game) { return game.quiz.questions[game.index] || null; }
+  // Obrázek následující otázky/snímku – klient si ho stáhne dopředu, přechod je pak okamžitý.
+  // Žákům jen u snímků – obrázek k odkrývání nebo ke špendlíku nemají dostat dřív.
+  function nextImage(game, { slidesOnly = false } = {}) {
+    const q = game.quiz.questions[game.index + 1];
+    if (slidesOnly && q?.type !== 'slide') return null;
+    return q?.media?.kind === 'image' ? q.media.url : null;
+  }
 
   function hostSnapshot(game) {
     const q = current(game);
     const players = [...game.players.values()].filter((p) => !p.kicked)
-      .map((p) => ({ id: p.id, nick: p.nick, avatar: p.avatar, score: p.score, online: p.sockets.size > 0, needsNick: Boolean(p.needsNick), answered: q ? Boolean(p.answers[q.id]) : false }));
+      .map((p) => ({ id: p.id, nick: p.nick, avatar: p.avatar, score: p.score, online: p.sockets.size > 0, needsNick: Boolean(p.needsNick),
+        answered: q ? Boolean(p.answers[q.id]) : false, team: p.team ?? null }));
     return {
       pin: game.pin,
       lang: game.lang,
+      theme: game.theme,
+      teams: game.teams,
+      teamPick: game.teamPick,
+      teamRanking: teamRanking(game),
+      qa: game.qa ? qaForHost(game) : null,
+      snow: game.snow ? snowHostInfo(game) : null,
       joinUrl: game.joinUrl,
-      qr: game.qr,
+      qr: `/api/qr/${game.pin}.svg`,
       title: game.quiz.title,
       mode: game.mode,
       requireLogin: game.requireLogin,
@@ -312,17 +300,35 @@ export function createGameServer(io) {
       stats: q && game.phase !== 'lobby' ? stats(game, q) : null,
       players,
       ranking: ['leaderboard', 'end'].includes(game.phase) ? ranking(game).slice(0, 10) : null,
+      nextImage: nextImage(game),
+      scored: game.scored,
+      feedback: game.feedback ? feedbackSummary(game) : null,
     };
   }
 
   function playerSnapshot(game, p) {
     const q = current(game);
     const s = {
-      pin: game.pin, lang: game.lang, avatar: p.avatar, title: game.quiz.title, mode: game.mode, phase: game.phase,
+      pin: game.pin, lang: game.lang, theme: game.theme, avatar: p.avatar, title: game.quiz.title, mode: game.mode, phase: game.phase,
       index: game.index, total: game.quiz.questions.length,
       nick: p.nick, score: p.score, showOnDevices: game.showOnDevices, needsNick: Boolean(p.needsNick),
       startedAt: game.qStartedAt, endsAt: game.qEndsAt, serverNow: now(),
+      nextImage: game.showOnDevices ? nextImage(game, { slidesOnly: true }) : null,
+      scored: game.scored,
+      feedback: game.feedback && game.phase === 'end' ? { sent: Boolean(p.feedback) } : null,
+      teams: game.teams, teamPick: game.teamPick, team: p.team ?? null,
+      qa: game.qa ? qaForPlayer(game, p) : null,
     };
+    // V lobby žák vidí ostatní (cíle pro sněhové koule) a v týmovém módu obsazenost týmů.
+    if (game.phase === 'lobby') {
+      s.others = activePlayers(game).filter((x) => x !== p).slice(0, 60).map((x) => ({ id: x.id, nick: x.nick, avatar: x.avatar, team: x.team ?? null }));
+      if (game.teams) s.teamCounts = Array.from({ length: game.teams }, (_, i) => activePlayers(game).filter((x) => x.team === i).length);
+    }
+    if (game.snow) {
+      s.snow = snowPlayerInfo(game, p);
+      if (game.phase === 'end') s.teamRanking = teamRanking(game);
+      return s;
+    }
     if (q && game.phase !== 'lobby' && game.phase !== 'end') {
       s.question = game.qPublic;
       const a = p.answers[q.id];
@@ -334,19 +340,33 @@ export function createGameServer(io) {
       }
       if (q.type === 'open') s.board = boardForPlayer(game, q, p);
     }
-    if (game.mode === 'quiz' && ['results', 'leaderboard', 'end'].includes(game.phase)) {
+    if (game.scored && ['results', 'leaderboard', 'end'].includes(game.phase)) {
       const r = ranking(game);
       s.rank = r.find((x) => x.id === p.id)?.rank;
       s.playerCount = r.length;
       if (game.phase === 'end') s.podium = r.slice(0, 3);
+      if (game.teams) s.teamRanking = teamRanking(game);
     }
     return s;
+  }
+
+  /** Souhrn zpětné vazby pro projektor (komentáře vidí jen učitel). */
+  function feedbackSummary(game) {
+    const list = [...game.players.values()].filter((p) => p.feedback && !p.kicked).map((p) => ({ nick: p.nick, ...p.feedback }));
+    return {
+      count: list.length,
+      avg: list.length ? list.reduce((a, x) => a + x.rating, 0) / list.length : null,
+      dist: [1, 2, 3, 4, 5].map((r) => list.filter((x) => x.rating === r).length),
+      comments: list.filter((x) => x.text).sort((a, b) => a.at - b.at).map(({ nick, text, rating }) => ({ nick, text, rating })),
+    };
   }
 
   function renamePlayer(game, p, name) {
     p.nick = name;
     // Příspěvky v otevřených otázkách nesou jméno autora – přejmenujeme i je.
     for (const b of game.open.values()) for (const x of b.posts) if (x.playerId === p.id) x.nick = name;
+    for (const x of game.qa?.items || []) if (x.playerId === p.id) x.nick = name;
+    if (game.snow) game.snow.rosterDirty = true;
     broadcast(game);
   }
 
@@ -356,6 +376,10 @@ export function createGameServer(io) {
     for (const p of game.players.values()) {
       if (p.kicked) continue;
       const snap = playerSnapshot(game, p);
+      // Když se u hráče nic nezměnilo (jiný žák jen odpověděl), zprávu mu neposíláme – šetří to Wi-Fi.
+      const key = JSON.stringify({ ...snap, serverNow: 0 });
+      if (key === p.lastSnap) continue;
+      p.lastSnap = key;
       for (const sid of p.sockets) io.to(sid).emit('game:state', snap);
     }
   }
@@ -403,11 +427,21 @@ export function createGameServer(io) {
     broadcast(game);
   }
 
+  /** Při startu dostane tým každý, kdo si ho v lobby sám nevybral. */
+  function assignTeams(game) {
+    if (!game.teams) return;
+    for (const p of game.players.values()) if (!p.kicked && p.team == null) p.team = smallestTeam(game);
+  }
+
   function next(game) {
     clearTimer(game);
+    if (game.mode === 'snow') {
+      if (game.phase === 'lobby') { assignTeams(game); return snowStart(game); }
+      return end(game);
+    }
     const q = current(game);
     const last = game.index >= game.quiz.questions.length - 1;
-    if (game.phase === 'lobby') { game.index = 0; return game.quiz.questions.length ? showQuestion(game) : end(game); }
+    if (game.phase === 'lobby') { assignTeams(game); game.index = 0; return game.quiz.questions.length ? showQuestion(game) : end(game); }
     if (game.phase === 'preview') return openAnswers(game);
     if (game.phase === 'question' && q.type !== 'slide') return closeAnswers(game);
     // Žebříček jen v kvízovém režimu a jen pokud byla otázka bodovaná.
@@ -429,6 +463,7 @@ export function createGameServer(io) {
 
   function end(game) {
     clearTimer(game);
+    if (game.snow) snowStop(game);
     game.phase = 'end';
     broadcast(game);
     saveResults(game);
@@ -444,9 +479,18 @@ export function createGameServer(io) {
       open: Object.fromEntries([...game.open].map(([qid, b]) => [qid, b.posts.map((x) => ({ nick: x.nick, text: x.text, votes: x.votes.size, status: x.status }))])),
       players: ranking(game).map((r) => {
         const p = game.players.get(r.id);
-        return { nick: p.nick, name: p.userName || null, email: p.userEmail || null, score: p.score, rank: r.rank, answers: p.answers };
+        return { nick: p.nick, name: p.userName || null, email: p.userEmail || null, score: p.score, rank: r.rank, answers: p.answers,
+          team: p.team ?? null, snow: p.snow ? { hits: p.snow.hits, freezes: p.snow.freezes, correct: p.snow.correct, wrong: p.snow.wrong } : undefined };
       }),
+      teams: teamRanking(game),
+      qa: game.qa ? game.qa.items.map((x) => ({ nick: x.nick, text: x.text, votes: x.votes.size, status: x.status, at: x.at })) : [],
+      quizIds: game.quizIds,
     };
+    // Koulovaná: otázky se berou z balíku, do výsledků dáme jen ty, na které někdo odpovídal.
+    if (game.snow) {
+      const used = new Set(results.players.flatMap((p) => Object.keys(p.answers)));
+      results.questions = game.snow.pool.filter((q) => used.has(q.id)).map((q) => ({ id: q.id, type: q.type, text: q.text, options: q.options?.map((o) => o.text), items: q.items }));
+    }
     db.prepare('UPDATE games SET ended_at = ?, results = ? WHERE id = ?').run(now(), JSON.stringify(results), game.dbId);
   }
 
@@ -459,10 +503,11 @@ export function createGameServer(io) {
     if (answer == null || (Array.isArray(answer) && !answer.length)) return false;
     const ev = evaluate(q, answer);
     let points = 0;
-    if (ev && game.mode === 'quiz' && q.points !== 'none' && ev.fraction > 0) {
+    if (ev && q.points !== 'none' && ev.fraction > 0) {
       const base = q.points === 'double' ? 2000 : 1000;
       const elapsed = (now() - game.qStartedAt) / 1000;
-      const timeFactor = q.time ? Math.max(0.5, 1 - 0.5 * (elapsed / q.time)) : 1;
+      // Bonus za rychlost jen s časovým limitem (v prezentaci limit není – správná odpověď má plné body).
+      const timeFactor = q.time && game.qEndsAt ? Math.max(0.5, 1 - 0.5 * (elapsed / q.time)) : 1;
       points = Math.round(base * timeFactor * ev.fraction);
     }
     p.answers[q.id] = { answer, correct: ev ? ev.correct : null, points, at: now() - game.qStartedAt };
@@ -493,24 +538,53 @@ export function createGameServer(io) {
       try {
         const user = getUser(session);
         if (!user || user.role === 'student') return ack?.({ error: 'Pouze pro učitele' });
+        const canUse = (r) => r && (r.owner_id === user.id || r.shared || user.role === 'admin');
         const row = db.prepare('SELECT * FROM quizzes WHERE id = ?').get(Number(opts?.quizId));
-        if (!row || (row.owner_id !== user.id && !row.shared && user.role !== 'admin')) return ack?.({ error: 'Kvíz nenalezen' });
+        if (!canUse(row)) return ack?.({ error: 'Kvíz nenalezen' });
+        // Další sady kvízů: otázky se připojí za hlavní kvíz (v koulované tvoří společný balík).
+        const extra = [...new Set((Array.isArray(opts.extraQuizIds) ? opts.extraQuizIds : []).map(Number))]
+          .filter((id) => id && id !== row.id).slice(0, 20)
+          .map((id) => db.prepare('SELECT * FROM quizzes WHERE id = ?').get(id)).filter(canUse);
         const pin = newPin();
-        const mode = opts.mode === 'present' ? 'present' : 'quiz';
+        const mode = ['present', 'snow'].includes(opts.mode) ? opts.mode : 'quiz';
+        const title = extra.length ? `${row.title} + ${extra.length} ${extra.length === 1 ? 'další sada' : extra.length < 5 ? 'další sady' : 'dalších sad'}` : row.title;
         const res = db.prepare('INSERT INTO games (quiz_id, host_id, quiz_title, mode, started_at) VALUES (?, ?, ?, ?, ?)')
-          .run(row.id, user.id, row.title, mode, now());
+          .run(row.id, user.id, mode === 'snow' ? `❄️ ${title}` : title, mode, now());
         const joinUrl = `${config.publicUrl}/play.html?pin=${pin}`;
+        // Každá sada má vlastní id otázek; při kopiích kvízu by se ale mohla opakovat – pak id doplníme.
+        const seenIds = new Set();
+        const all = [row, ...extra].flatMap((r) => JSON.parse(r.questions)).map((q) => {
+          if (seenIds.has(q.id)) q = { ...q, id: `${q.id}-${rid(4)}` };
+          seenIds.add(q.id);
+          return q;
+        });
+        const questions = prepareQuestions(all, opts);
+        const teams = mode === 'snow' ? Math.min(TEAM_MAX, Math.max(2, Number(opts.teams) || 2)) : Math.min(TEAM_MAX, Math.max(0, Number(opts.teams) || 0));
         const game = {
-          pin, dbId: Number(res.lastInsertRowid), hostId: user.id, mode,
+          pin, dbId: Number(res.lastInsertRowid), quizId: row.id, quizIds: [row.id, ...extra.map((r) => r.id)], hostId: user.id, mode,
+          // Body a stupně vítězů: v kvízu vždy, v prezentaci jen když obsahuje bodované otázky.
+          scored: mode !== 'present' || questions.some((q) => SCORED.has(q.type) && q.points !== 'none'),
+          feedback: opts.feedback !== false,
           requireLogin: Boolean(opts.requireLogin),
           showOnDevices: opts.showOnDevices !== false,
           locked: false,
           lang: effectiveLang(row),
-          quiz: { title: row.title, questions: prepareQuestions(JSON.parse(row.questions), opts) },
+          theme: THEMES.includes(opts.theme) ? opts.theme : mode === 'snow' ? 'zima' : 'klasik',
+          teams: teams >= 2 ? teams : 0,
+          teamPick: opts.teamPick === 'self' ? 'self' : 'auto',
+          qa: opts.qa && mode !== 'snow' ? { mode: opts.qaMode === 'approve' ? 'approve' : 'visible', items: [], spotlight: null } : null,
+          quiz: { title, questions },
           players: new Map(), open: new Map(), cloud: new Map(), phase: 'lobby', index: -1,
-          joinUrl, qr: await QRCode.toDataURL(joinUrl, { margin: 1, width: 600 }),
+          joinUrl,
           created: now(), activity: now(),
         };
+        if (mode === 'snow') {
+          const err = snowSetup(game, { minutes: opts.minutes });
+          if (err) {
+            db.prepare('DELETE FROM games WHERE id = ?').run(game.dbId);
+            return ack?.({ error: err });
+          }
+        }
         games.set(pin, game);
         hostPin = pin;
         socket.join(roomHost(pin));
@@ -616,6 +690,7 @@ export function createGameServer(io) {
       const p = g?.players.get(playerId);
       if (!p) return;
       p.kicked = true;
+      if (g.snow) g.snow.bodies.delete(p.id);
       for (const sid of p.sockets) io.to(sid).emit('player:kicked');
       broadcast(g);
     });
@@ -640,12 +715,19 @@ export function createGameServer(io) {
         player = {
           id: rid(8), token: rid(18), nick: name, score: 0, answers: {}, sockets: new Set(),
           userId: user?.id || null, userName: user?.name || null, userEmail: user?.email || null,
-          avatar: cleanAvatar(avatar),
+          avatar: cleanAvatar(avatar), team: null,
         };
+        // Tým: automaticky hned, při vlastním výběru až v lobby (kdo nevybere, dostane tým při startu).
+        if (game.teams && (game.teamPick === 'auto' || game.phase !== 'lobby')) player.team = smallestTeam(game);
         game.players.set(player.id, player);
+        if (game.snow && game.phase === 'play') snowSpawn(game, player);
       }
-      if (playing) playing.player.sockets.delete(socket.id);
+      if (playing) {
+        playing.player.sockets.delete(socket.id);
+        socket.leave(roomPlayers(playing.game.pin));
+      }
       player.sockets.add(socket.id);
+      socket.join(roomPlayers(game.pin));
       playing = { game, player };
       ack?.({ ok: true, token: player.token, nick: player.nick, lang: game.lang });
       socket.emit('game:state', playerSnapshot(game, player));
@@ -678,6 +760,130 @@ export function createGameServer(io) {
         broadcastSoon(playing.game);
       }
     });
+
+    // Zpětná vazba na konci hry – jednou za hráče.
+    socket.on('player:feedback', (data, ack) => {
+      const { rating, text } = data || {};
+      if (!playing) return ack?.({ error: 'Nejste ve hře' });
+      const { game: g, player: p } = playing;
+      const r = Math.round(Number(rating));
+      if (!g.feedback || g.phase !== 'end' || p.kicked || p.feedback || !(r >= 1 && r <= 5)) return ack?.({ error: 'Zpětnou vazbu teď nelze poslat.' });
+      p.feedback = { rating: r, text: String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 500), at: now() };
+      db.prepare('INSERT INTO feedback (game_id, quiz_id, nick, rating, text, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(g.dbId, g.quizId, p.nick, r, p.feedback.text, now());
+      ack?.({ ok: true });
+      socket.emit('game:state', playerSnapshot(g, p));
+      broadcastSoon(g);
+    });
+
+    /* ---------- Týmy ---------- */
+    socket.on('player:team', (team) => {
+      if (!playing || playing.player.kicked) return;
+      const { game: g, player: p } = playing;
+      const t = Number(team);
+      if (!g.teams || g.teamPick !== 'self' || g.phase !== 'lobby' || !(Number.isInteger(t) && t >= 0 && t < g.teams)) return;
+      p.team = t;
+      broadcastSoon(g);
+    });
+    socket.on('host:team', ({ playerId, team } = {}) => {
+      const g = hostGame();
+      const p = g?.players.get(playerId);
+      const t = Number(team);
+      if (!p || !g.teams || !(Number.isInteger(t) && t >= 0 && t < g.teams)) return;
+      p.team = t;
+      broadcastSoon(g);
+    });
+    // Rozlosovat znovu: rovnoměrně a náhodně (třeba když si všichni vybrali stejný tým).
+    socket.on('host:shuffleTeams', () => {
+      const g = hostGame();
+      if (!g?.teams || g.phase !== 'lobby') return;
+      shuffle(activePlayers(g)).forEach((p, i) => { p.team = i % g.teams; });
+      broadcast(g);
+    });
+
+    /* ---------- Lobby: reakce a sněhové koule ---------- */
+    const fxAllowed = () => {
+      if (!playing || playing.player.kicked || !['lobby', 'end'].includes(playing.game.phase)) return false;
+      const p = playing.player;
+      if (now() - (p.lastFx || 0) < 700) return false;
+      p.lastFx = now();
+      return true;
+    };
+    socket.on('player:react', (emoji) => {
+      if (!REACTIONS.includes(emoji) || !fxAllowed()) return;
+      io.to(roomHost(playing.game.pin)).emit('lobby:fx', { type: 'react', from: playing.player.id, emoji });
+    });
+    socket.on('player:snowball', (targetId) => {
+      if (!playing || playing.game.phase !== 'lobby') return;
+      const { game: g, player: p } = playing;
+      const target = g.players.get(targetId);
+      if (!target || target === p || target.kicked || !fxAllowed()) return;
+      target.lobbyHits = (target.lobbyHits || 0) + 1;
+      io.to(roomHost(g.pin)).emit('lobby:fx', { type: 'snow', from: p.id, to: target.id });
+      for (const sid of target.sockets) io.to(sid).emit('player:splat', { from: p.nick });
+    });
+
+    /* ---------- Dotazy žáků (Q&A) ---------- */
+    const qaItem = (g, id) => g?.qa?.items.find((x) => x.id === id) || null;
+    socket.on('player:ask', (raw, ack) => {
+      if (!playing || playing.player.kicked || !playing.game.qa) return ack?.({ error: 'Dotazy nejsou zapnuté.' });
+      const { game: g, player: p } = playing;
+      const text = String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, QA_MAX_LEN);
+      const mine = g.qa.items.filter((x) => x.playerId === p.id);
+      if (!text || p.needsNick) return ack?.({ error: 'empty' });
+      if (mine.filter((x) => x.status !== 'answered').length >= QA_PER_PLAYER || mine.some((x) => x.text === text)) return ack?.({ error: 'limit' });
+      if (now() - (p.lastAsk || 0) < 5000) return ack?.({ error: 'slow' });
+      p.lastAsk = now();
+      g.qa.items.push({ id: rid(6), playerId: p.id, nick: p.nick, text, at: now(), votes: new Set(), status: g.qa.mode === 'approve' ? 'pending' : 'visible' });
+      ack?.({ ok: true });
+      broadcastSoon(g);
+    });
+    socket.on('player:qaVote', (id) => {
+      if (!playing || playing.player.kicked) return;
+      const { game: g, player: p } = playing;
+      const item = qaItem(g, id);
+      if (!item || item.playerId === p.id || item.status !== 'visible') return;
+      const v = `p:${p.id}`;
+      item.votes.has(v) ? item.votes.delete(v) : item.votes.add(v);
+      broadcastSoon(g);
+    });
+    socket.on('host:qa', ({ id, status } = {}) => {
+      const g = hostGame();
+      const item = qaItem(g, id);
+      if (!item || !['visible', 'hidden', 'answered'].includes(status)) return;
+      item.status = status;
+      if (status !== 'visible' && g.qa.spotlight === id) g.qa.spotlight = null;
+      broadcastSoon(g);
+    });
+    socket.on('host:qaMode', (mode) => {
+      const g = hostGame();
+      if (!g?.qa || !['visible', 'approve'].includes(mode)) return;
+      if (mode === 'visible') for (const x of g.qa.items) if (x.status === 'pending') x.status = 'visible';
+      g.qa.mode = mode;
+      broadcastSoon(g);
+    });
+    // Zvýraznění dotazu na projektoru (velký pruh nahoře), null = zrušit.
+    socket.on('host:qaSpotlight', (id) => {
+      const g = hostGame();
+      if (!g?.qa) return;
+      const item = id ? qaItem(g, id) : null;
+      if (item && item.status === 'pending') item.status = 'visible';
+      g.qa.spotlight = item ? item.id : null;
+      broadcastSoon(g);
+    });
+
+    /* ---------- Berounská koulovaná ---------- */
+    for (const [ev, fn] of Object.entries(snowHandlers)) {
+      socket.on(ev, (data, ack) => {
+        if (ev.startsWith('host:')) {
+          const g = hostGame();
+          if (g?.snow) fn(g, null, data, ack);
+          return;
+        }
+        if (!playing || playing.player.kicked || !playing.game.snow) return ack?.({ error: 'Nejste ve hře' });
+        fn(playing.game, playing.player, data, ack);
+      });
+    }
 
     socket.on('disconnect', () => {
       if (playing) {

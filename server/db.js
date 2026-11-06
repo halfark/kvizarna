@@ -43,6 +43,19 @@ CREATE TABLE IF NOT EXISTS games (
   results    TEXT
 );
 
+-- Zpětná vazba žáků na konci hry (hodnocení 1–5 a nepovinný vzkaz učiteli).
+CREATE TABLE IF NOT EXISTS feedback (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  game_id    INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+  quiz_id    INTEGER REFERENCES quizzes(id) ON DELETE SET NULL,
+  nick       TEXT NOT NULL,
+  rating     INTEGER NOT NULL,
+  text       TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS feedback_quiz ON feedback(quiz_id);
+CREATE INDEX IF NOT EXISTS feedback_game ON feedback(game_id);
+
 CREATE TABLE IF NOT EXISTS sessions (
   sid     TEXT PRIMARY KEY,
   data    TEXT NOT NULL,

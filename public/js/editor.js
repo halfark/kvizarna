@@ -1,4 +1,5 @@
-import { $, el, api, toast, SHAPES, TYPE_INFO, renderMedia, guessMediaKind, revealImage, metaPicker, gradeLabel } from './common.js';
+import { $, el, api, toast, SHAPES, TYPE_INFO, renderMedia, guessMediaKind, revealImage, metaPicker, gradeLabel, shrinkImage } from './common.js';
+import { importPresentation, PRESENTATION_ACCEPT } from './slides-import.js';
 
 const id = new URLSearchParams(location.search).get('id');
 let quiz = null;
@@ -33,19 +34,23 @@ async function init() {
   $('#title').value = quiz.title;
   $('#shared').checked = quiz.shared;
   // Předmět, ročník a popis – podle nich se kvíz řadí do složek a AI volí obtížnost.
-  $('#quizMeta').append(el('div', { class: 'row', style: { alignItems: 'flex-end' } },
-    el('div', { style: { flex: 2, minWidth: '18em' } }, metaPicker(me, quiz, changed)),
-    el('div', { style: { flex: 1, minWidth: '11em' } }, el('label', {}, 'Jazyk ovládání pro žáky'),
+  $('#quizMeta').append(el('div', { class: 'meta-grid' },
+    metaPicker(me, quiz, changed),
+    el('div', {}, el('label', {}, 'Jazyk ovládání pro žáky'),
       el('select', { onchange: (e) => { quiz.lang = e.target.value; changed(); } },
         [['auto', 'Automaticky (AJ u angličtiny)'], ['cs', 'Čeština'], ['en', 'English']]
           .map(([v, l]) => el('option', { value: v, selected: (quiz.lang || 'auto') === v }, l)))),
-    el('div', { style: { flex: 3, minWidth: '14em' } }, el('label', {}, 'Popis (nepovinné)'),
+    el('div', { class: 'meta-wide' }, el('label', {}, 'Popis (nepovinné)'),
       el('input', { value: quiz.description || '', maxlength: 1000, placeholder: 'např. opakování před písemkou, kapitola 4',
         oninput: (e) => { quiz.description = e.target.value; changed(); } }))));
   $('#typePicker').append(...Object.entries(TYPE_INFO).map(([t, info]) => el('button', { onclick: () => addQuestion(t) },
     el('span', { class: 'ico' }, info.ico), el('b', {}, info.label), el('div', { class: 'muted', style: { fontSize: '.8em' } }, info.desc))));
   renderList();
   renderEdit();
+  if (sessionStorage.getItem('kvz:importNote')) {
+    sessionStorage.removeItem('kvz:importNote');
+    toast('Na serveru chybí LibreOffice, snímky jsou převedené jen jako text a obrázky. Pro přesný vzhled nahrajte prezentaci jako PDF.', true);
+  }
 }
 
 function changed() {
@@ -90,7 +95,8 @@ function renderList() {
   $('#qList').replaceChildren(...qs.map((q, i) => el('div', {
     class: `q-item${i === sel ? ' active' : ''}`,
     onclick: () => { sel = i; renderList(); renderEdit(); },
-  }, el('b', {}, i + 1), el('span', {}, TYPE_INFO[q.type].ico),
+  }, el('b', {}, i + 1),
+  q.type === 'slide' && q.media?.kind === 'image' ? el('img', { class: 'q-thumb', src: q.media.url, alt: '', loading: 'lazy' }) : el('span', {}, TYPE_INFO[q.type].ico),
   el('span', { class: 't' }, q.text || el('i', { class: 'muted' }, TYPE_INFO[q.type].label)))));
 }
 
@@ -136,9 +142,9 @@ function mediaEditor(q, { required = false, imageOnly = false, onChange } = {}) 
   file.onchange = async () => {
     if (!file.files[0]) return;
     const fd = new FormData();
-    fd.append('file', file.files[0]);
     try {
       toast('Nahrávám…');
+      fd.append('file', await shrinkImage(file.files[0]));
       const r = await api('/upload', { body: fd });
       q.media = { kind: r.kind, url: r.url };
       urlIn.value = '';
@@ -250,7 +256,8 @@ function renderEdit() {
         el('button', { class: 'btn ghost small', onclick: () => move(1) }, '▼'),
         el('button', { class: 'btn ghost small', onclick: () => { const c = structuredClone(q); c.id = crypto.randomUUID(); quiz.questions.splice(sel + 1, 0, c); sel++; changed(); renderList(); renderEdit(); } }, 'Duplikovat'),
         el('button', { class: 'btn danger small', onclick: () => { if (!confirm('Smazat?')) return; quiz.questions.splice(sel, 1); sel = Math.max(0, sel - 1); changed(); renderList(); renderEdit(); } }, 'Smazat'))),
-    field(q.type === 'slide' ? 'Nadpis snímku' : 'Text otázky', textInput(q, 'text', { list: true, placeholder: q.type === 'slide' ? 'Nadpis' : 'Na co se ptáte?' })),
+    field(q.type !== 'slide' ? 'Text otázky' : q.full ? 'Název snímku (jen pro seznam v editoru)' : 'Nadpis snímku',
+      textInput(q, 'text', { list: true, placeholder: q.type === 'slide' ? 'Nadpis' : 'Na co se ptáte?' })),
   ];
 
   let pin = null, reveal = null;
@@ -300,7 +307,11 @@ function renderEdit() {
       parts.push(q.options.length ? optionsEditor(q) : listEditor(q.accepted, 'Přijímané odpovědi', 'Odpověď', { max: 20 }));
       break;
     case 'slide':
-      parts.push(field('Text snímku', textInput(q, 'body', { multiline: true, rows: 8, max: 3000, placeholder: 'Obsah snímku (odrážky, poznámky…)' })));
+      if (q.media?.kind === 'image') {
+        parts.push(el('label', { class: 'inline' }, el('input', { type: 'checkbox', checked: q.full, onchange: (e) => { q.full = e.target.checked; changed(); renderEdit(); } }),
+          'Obrázek přes celý snímek – bez nadpisu a textu (např. snímek z PowerPointu)'));
+      }
+      if (!q.full) parts.push(field('Text snímku', textInput(q, 'body', { multiline: true, rows: 8, max: 3000, placeholder: 'Obsah snímku (odrážky…)' })));
       break;
   }
 
@@ -314,8 +325,29 @@ function renderEdit() {
       el('label', { class: 'inline' }, el('input', { type: 'checkbox', checked: q.manualStart, onchange: (e) => { q.manualStart = e.target.checked; changed(); } }),
         'Odpovídání spustím ručně (např. po přehrání videa)')));
   }
+  parts.push(field('Poznámky pro učitele (žáci je neuvidí, na projektoru je ukáže klávesa N)',
+    textInput(q, 'notes', { multiline: true, rows: 2, max: 3000, placeholder: 'Co říct, na co se zeptat…' })));
   ed.replaceChildren(...parts);
 }
+
+/* ---------- Import prezentace (PowerPoint, Impress, PDF) ---------- */
+$('#pptxFile').accept = PRESENTATION_ACCEPT;
+$('#btnPptx').onclick = () => $('#pptxFile').click();
+$('#pptxFile').onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    const { slides, faithful } = await importPresentation(f);
+    if (!slides.length) return toast('V prezentaci nejsou žádné snímky', true);
+    const at = quiz.questions.length ? sel + 1 : 0;
+    quiz.questions.splice(at, 0, ...slides);
+    sel = at;
+    changed(); renderList(); renderEdit();
+    await save();
+    toast(faithful ? `Vloženo ${slides.length} snímků` : `Vloženo ${slides.length} snímků jen jako text a obrázky – na serveru chybí LibreOffice. Pro přesný vzhled nahrajte prezentaci jako PDF.`, !faithful);
+  } catch (err) { toast(err.message, true); }
+};
 
 /* ---------- AI doplnění ---------- */
 $('#btnAiAdd').onclick = () => $('#dlgAi').showModal();

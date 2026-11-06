@@ -11,6 +11,8 @@ import crypto from 'node:crypto';
    pin:      { x, y, r }                  – pin (procenta obrázku)
    accepted: [text]                       – text, reveal (bez možností)
    body:     text                         – slide
+   full:     bool                         – slide: obrázek přes celou plochu (snímek z PowerPointu)
+   notes:    text                         – poznámky pro učitele (žáci je nevidí)
    reveal:   { cols, rows }               – reveal (mřížka dlaždic)
  }
 */
@@ -45,6 +47,8 @@ export function normalizeQuestion(q) {
     media: media(q.media),
   };
   if (!SCORED.has(type)) out.points = 'none';
+  const notes = str(q.notes, 3000).trim();
+  if (notes) out.notes = notes;
 
   switch (type) {
     case 'choice':
@@ -92,6 +96,7 @@ export function normalizeQuestion(q) {
       break;
     case 'slide':
       out.body = str(q.body, 3000);
+      out.full = Boolean(q.full) && out.media?.kind === 'image';
       break;
   }
   return out;
@@ -108,7 +113,7 @@ export function publicQuestion(q) {
   if (q.type === 'choice') p.multi = q.multi;
   if (q.type === 'reveal') { p.reveal = q.reveal; p.freeText = !q.options?.length; }
   if (q.type === 'order') p.items = shuffledItems(q);
-  if (q.type === 'slide') p.body = q.body;
+  if (q.type === 'slide') Object.assign(p, { body: q.body, full: q.full });
   if (q.type === 'wordcloud') p.maxWords = q.maxWords;
   if (q.type === 'open') Object.assign(p, { maxAnswers: q.maxAnswers, allowVotes: q.allowVotes, showNames: q.showNames });
   return p;

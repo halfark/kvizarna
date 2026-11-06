@@ -1,0 +1,623 @@
+// 3D scéna Berounské koulované (three.js). Telefon žáka i projektor ukazují náměstí z nadhledu:
+// telefon sleduje vlastní postavičku (sever je vždy nahoře), projektor ukazuje celé náměstí.
+// Vše je z jednoduchých tvarů – žádné modely ke stažení. Statické objekty se slučují do pár velkých
+// sítí (málo vykreslovacích volání), na slabém telefonu se samo sníží rozlišení.
+import * as THREE from '/vendor/three/three.module.js';
+import { ARENA, BOXES, ROUNDS, BASES, GRAVITY } from './snow-map.js';
+import { avatarSvg } from './avatar.js';
+import { TEAMS } from './common.js';
+
+const INTERP_DELAY = 110; // ms – ostatní hráče kreslíme trochu „v minulosti“, aby se hýbali plynule
+
+const matCache = new Map();
+/** Sdílený materiál podle barvy (stejné barvy = jeden materiál = slučitelné sítě). */
+const lambert = (color, extra = null) => {
+  const key = extra ? `${color}|${JSON.stringify(extra)}` : color;
+  if (!matCache.has(key)) matCache.set(key, new THREE.MeshLambertMaterial({ color, ...(extra || {}) }));
+  return matCache.get(key);
+};
+
+/** Text na plátně jako sprite (jména nad hlavou, ukazatel zásahu). */
+function textSprite(text, color, { w = 256, h = 72, font = 30, scale = 1 } = {}) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.font = `bold ${font}px Segoe UI, system-ui, sans-serif`;
+  const tw = Math.min(w - 6, ctx.measureText(text).width + 26);
+  if (color) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.roundRect((w - tw) / 2, (h - font * 1.5) / 2, tw, font * 1.5, font * 0.75);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#fff';
+  ctx.strokeStyle = 'rgba(0,0,0,.35)';
+  ctx.lineWidth = color ? 0 : 6;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (!color) ctx.strokeText(text, w / 2, h / 2, w - 10);
+  ctx.fillText(text, w / 2, h / 2, w - 10);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  sprite.scale.set((w / h) * 0.56 * scale, 0.56 * scale, 1);
+  sprite.renderOrder = 10;
+  return sprite;
+}
+
+/** Avatar žáka (SVG) jako textura hlavy – je vidět z každé strany. */
+const avatarTextures = new Map();
+function avatarTexture(av) {
+  const key = JSON.stringify(av);
+  if (avatarTextures.has(key)) return avatarTextures.get(key);
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const img = new Image();
+  img.onload = () => { c.getContext('2d').drawImage(img, 0, 0, 128, 128); tex.needsUpdate = true; };
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(avatarSvg(av).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '))}`;
+  avatarTextures.set(key, tex);
+  return tex;
+}
+
+/** Zasněžená dlažba: jemný šum a třpytky na plátně (opakovaná textura). */
+function snowTexture(base, speck) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 900; i++) {
+    ctx.fillStyle = Math.random() < 0.5 ? speck : 'rgba(255,255,255,.9)';
+    ctx.globalAlpha = 0.15 + Math.random() * 0.35;
+    const s = Math.random() * 3 + 1;
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, s, s);
+  }
+  ctx.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+/** Sloučí statické sítě podle materiálu do jedné sítě na materiál (místo stovek vykreslení jen pár). */
+function mergeStatic(group) {
+  const byMat = new Map();
+  group.updateMatrixWorld(true);
+  group.traverse((o) => {
+    if (!o.isMesh) return;
+    let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    g.applyMatrix4(o.matrixWorld);
+    g = new THREE.BufferGeometry().setAttribute('position', g.getAttribute('position')).setAttribute('normal', g.getAttribute('normal'))
+      .setAttribute('uv', g.getAttribute('uv') || new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2));
+    if (!byMat.has(o.material)) byMat.set(o.material, []);
+    byMat.get(o.material).push(g);
+  });
+  const out = new THREE.Group();
+  for (const [mat, geos] of byMat) {
+    const total = geos.reduce((a, g) => a + g.getAttribute('position').count, 0);
+    const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), uv = new Float32Array(total * 2);
+    let k = 0;
+    for (const g of geos) {
+      pos.set(g.getAttribute('position').array, k * 3);
+      nor.set(g.getAttribute('normal').array, k * 3);
+      uv.set(g.getAttribute('uv').array, k * 2);
+      k += g.getAttribute('position').count;
+    }
+    const merged = new THREE.BufferGeometry();
+    merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    merged.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    merged.computeBoundingSphere();
+    out.add(new THREE.Mesh(merged, mat));
+  }
+  return out;
+}
+
+export class SnowScene {
+  /**
+   * @param {HTMLElement} container
+   * @param {{ overview?: boolean, teams?: number }} opts overview = projektor (celé náměstí)
+   */
+  constructor(container, { overview = false, teams = 2 } = {}) {
+    this.overview = overview;
+    this.teams = teams;
+    this.container = container;
+    this.players = new Map(); // n -> { group, info, buf: [[t, x, z, r]], hp, flags, … }
+    this.balls = new Map();
+    this.fx = [];
+    this.me = null;
+    this.local = null; // { x, z, r } – vlastní postavička se kreslí hned, bez čekání na server
+    this.aim = null;
+    const phone = !overview;
+    this.maxRatio = Math.min(window.devicePixelRatio || 1, phone ? 1.75 : 2);
+    this.ratio = this.maxRatio;
+    this.renderer = new THREE.WebGLRenderer({ antialias: overview, powerPreference: phone ? 'default' : 'high-performance' });
+    this.renderer.setPixelRatio(this.ratio);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.append(this.renderer.domElement);
+
+    const scene = this.scene = new THREE.Scene();
+    scene.fog = new THREE.Fog('#d7e6f4', overview ? 80 : 40, overview ? 170 : 95);
+    scene.add(new THREE.HemisphereLight('#f4f9ff', '#8ea6c2', 1.75));
+    const sun = new THREE.DirectionalLight('#fff1d6', 1.35);
+    sun.position.set(-20, 40, 18);
+    scene.add(sun);
+
+    this.camera = new THREE.PerspectiveCamera(overview ? 40 : 46, 1, 0.5, 260);
+    this.camPos = new THREE.Vector3(0, 30, 30);
+    this.raycaster = new THREE.Raycaster();
+    this.ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    this.buildWorld(phone);
+    this.resize = this.resize.bind(this);
+    window.addEventListener('resize', this.resize);
+    this.resize();
+    this.clock = performance.now();
+    this.fps = { frames: 0, since: performance.now() };
+    this.running = true;
+    const loop = () => {
+      if (!this.running) return;
+      this.frame();
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  resize() {
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Slabý telefon: když snímků za sekundu ubývá, sníží se rozlišení (a při rezervě zase zvýší). */
+  adaptQuality(nowT) {
+    this.fps.frames++;
+    const span = nowT - this.fps.since;
+    if (span < 2000) return;
+    const fps = (this.fps.frames * 1000) / span;
+    this.fps = { frames: 0, since: nowT };
+    let r = this.ratio;
+    if (fps < 38 && r > 0.75) r = Math.max(0.75, r - 0.25);
+    else if (fps > 56 && r < this.maxRatio) r = Math.min(this.maxRatio, r + 0.25);
+    if (r !== this.ratio) { this.ratio = r; this.renderer.setPixelRatio(r); this.resize(); }
+  }
+
+  /* ---------- Náměstí ---------- */
+  buildWorld(phone) {
+    const s = this.scene;
+    const world = new THREE.Group();
+    const add = (geo, mat, x, y, z, ry = 0, parent = world) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; parent.add(m); return m; };
+    const hw = ARENA.w / 2, hd = ARENA.d / 2;
+    const white = lambert('#ffffff');
+
+    // Obloha: kopule s přechodem od modré nahoře k mléčně bílé u obzoru
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(200, 24, 12), new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: { top: { value: new THREE.Color('#5e9be0') }, bottom: { value: new THREE.Color('#e9f2fb') } },
+      vertexShader: 'varying float h; void main() { h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying float h; void main() { gl_FragColor = vec4(mix(bottom, top, smoothstep(-0.05, 0.55, h)), 1.0); }',
+    }));
+    s.add(sky);
+
+    // Sníh kolem a dlažba náměstí (textura s třpytkami)
+    const outerTex = snowTexture('#f4f8fc', '#d5e3f1');
+    outerTex.repeat.set(14, 14);
+    const outer = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), new THREE.MeshLambertMaterial({ map: outerTex }));
+    outer.rotation.x = -Math.PI / 2;
+    s.add(outer);
+    const sqTex = snowTexture('#e4edf7', '#c3d3e6');
+    sqTex.repeat.set(8, 5);
+    const square = new THREE.Mesh(new THREE.PlaneGeometry(ARENA.w, ARENA.d), new THREE.MeshLambertMaterial({ map: sqTex }));
+    square.rotation.x = -Math.PI / 2;
+    square.position.y = 0.01;
+    s.add(square);
+    for (const [w, d] of [[ARENA.w, 2.6], [2.6, ARENA.d]]) {
+      const path = add(new THREE.PlaneGeometry(w, d), lambert('#d3dfec'), 0, 0.02, 0);
+      path.rotation.x = -Math.PI / 2;
+    }
+
+    // Hory Nízkého Jeseníku na obzoru
+    const hill = lambert('#9fb4c9'), hillSnow = lambert('#f6f9fc');
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + 0.2, r = 120 + (i % 3) * 14, h = 22 + ((i * 7) % 5) * 6;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      add(new THREE.ConeGeometry(h * 1.4, h, 6), hill, x, h / 2 - 1, z, i);
+      add(new THREE.ConeGeometry(h * 0.55, h * 0.4, 6), hillSnow, x, h * 0.8 - 1, z, i);
+    }
+
+    // Okraj arény: nízký sněhový val
+    for (const [x, z, w, d] of [[0, -hd - 0.5, ARENA.w + 2, 1], [0, hd + 0.5, ARENA.w + 2, 1], [-hw - 0.5, 0, 1, ARENA.d], [hw + 0.5, 0, 1, ARENA.d]]) {
+      add(new THREE.BoxGeometry(w, 0.6, d), white, x, 0.3, z);
+    }
+
+    // Měšťanské domy kolem náměstí (na severu vždy, na jihu jen na telefonu – na projektoru by zakrývaly hřiště)
+    const facades = ['#f2c14e', '#e88d67', '#8ecae6', '#f7f0d8', '#c7d59f', '#e5989b', '#a3c4bc', '#ffd6a5'];
+    const roofMat = lambert('#b5543c');
+    const winMat = lambert('#3d5a80');
+    let i = 0;
+    for (const z of this.overview ? [-hd - 6] : [-hd - 6, hd + 6]) {
+      for (let x = -hw - 4; x <= hw + 4; x += 6.2) {
+        if (z < 0 && Math.abs(x) < 4) { i++; continue; } // místo pro kostel
+        const h = 6 + ((i * 37) % 3);
+        add(new THREE.BoxGeometry(5.8, h, 7), lambert(facades[i % facades.length]), x, h / 2, z);
+        add(new THREE.ConeGeometry(4.6, 3.2, 4, 1), roofMat, x, h + 1.6, z, Math.PI / 4).scale.set(1, 1, 1.35);
+        add(new THREE.ConeGeometry(4.65, 1.1, 4, 1), white, x, h + 2.75, z, Math.PI / 4).scale.set(0.42, 1, 0.55);
+        const face = z < 0 ? 3.51 : -3.51;
+        for (const wx of [-1.5, 1.5]) for (const wy of [h * 0.35, h * 0.7]) add(new THREE.BoxGeometry(1, 1.3, 0.1), winMat, x + wx, wy, z + face);
+        i++;
+      }
+    }
+    // Kostel s věží na severní straně
+    const church = lambert('#f4efe4');
+    add(new THREE.BoxGeometry(7, 9, 9), church, 0, 4.5, -hd - 7.5);
+    add(new THREE.ConeGeometry(5.6, 4, 4), roofMat, 0, 11, -hd - 7.5, Math.PI / 4).scale.set(1, 1, 1.3);
+    add(new THREE.BoxGeometry(3.6, 17, 3.6), church, 0, 8.5, -hd - 3.5);
+    add(new THREE.ConeGeometry(2.8, 6, 4), lambert('#4f6d5a'), 0, 20, -hd - 3.5, Math.PI / 4);
+    add(new THREE.SphereGeometry(0.4, 8, 6), lambert('#ffd34d'), 0, 23.2, -hd - 3.5);
+    add(new THREE.CylinderGeometry(1, 1, 0.15, 20), white, 0, 13.5, -hd - 1.65).rotation.x = Math.PI / 2;
+    add(new THREE.CylinderGeometry(0.8, 0.8, 0.2, 20), lambert('#1d1b2e'), 0, 13.5, -hd - 1.6).rotation.x = Math.PI / 2;
+
+    // Překážky
+    for (const b of BOXES) {
+      if (b.kind === 'fountain') {
+        add(new THREE.CylinderGeometry(2.7, 2.9, b.h, 8), lambert('#a7b1bd'), b.x, b.h / 2, b.z, Math.PI / 8);
+        add(new THREE.CylinderGeometry(2.3, 2.3, 0.1, 8), lambert('#bfe0fb'), b.x, b.h - 0.02, b.z, Math.PI / 8);
+        add(new THREE.CylinderGeometry(0.45, 0.6, 3.2, 10), lambert('#98a3b0'), b.x, 1.6, b.z);
+        add(new THREE.SphereGeometry(0.75, 12, 10), lambert('#c9a227'), b.x, 3.6, b.z);
+        add(new THREE.SphereGeometry(0.55, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), white, b.x, 4.05, b.z);
+      } else if (b.kind === 'crate') {
+        add(new THREE.BoxGeometry(b.w, b.h, b.d), lambert('#9c6b3f'), b.x, b.h / 2, b.z);
+        add(new THREE.BoxGeometry(b.w + 0.05, 0.15, b.d + 0.05), white, b.x, b.h + 0.05, b.z);
+      } else {
+        add(new THREE.BoxGeometry(b.w, b.h, b.d), lambert('#f3f8fd'), b.x, b.h / 2, b.z);
+        const top = add(new THREE.CylinderGeometry(Math.min(b.w, b.d) / 2, Math.min(b.w, b.d) / 2, Math.max(b.w, b.d), 8), white, b.x, b.h, b.z);
+        top.rotation.z = b.w > b.d ? Math.PI / 2 : 0;
+        top.rotation.x = b.w > b.d ? 0 : Math.PI / 2;
+      }
+    }
+    const green = lambert('#2f6b46');
+    for (const [x, z, , kind] of ROUNDS) {
+      if (kind === 'tree') {
+        add(new THREE.CylinderGeometry(0.25, 0.35, 1.4, 6), lambert('#6d4c41'), x, 0.7, z);
+        for (const [y, rr, h] of [[2.1, 1.7, 2.2], [3.3, 1.3, 1.9], [4.4, 0.85, 1.6]]) {
+          add(new THREE.ConeGeometry(rr, h, 7), green, x, y, z);
+          add(new THREE.ConeGeometry(rr * 0.75, h * 0.35, 7), white, x, y + h * 0.33, z);
+        }
+      } else {
+        add(new THREE.SphereGeometry(0.75, 12, 8), white, x, 0.7, z);
+        add(new THREE.SphereGeometry(0.55, 12, 8), white, x, 1.6, z);
+        add(new THREE.SphereGeometry(0.38, 12, 8), white, x, 2.3, z);
+        add(new THREE.ConeGeometry(0.08, 0.4, 8), lambert('#ff8a3d'), x, 2.3, z + 0.48).rotation.x = Math.PI / 2;
+        for (const ex of [-0.13, 0.13]) add(new THREE.SphereGeometry(0.05, 6, 4), lambert('#1d1b2e'), x + ex, 2.42, z + 0.33);
+        add(new THREE.CylinderGeometry(0.26, 0.3, 0.4, 10), lambert('#1d1b2e'), x, 2.75, z);
+      }
+    }
+    // Stíny pod překážkami (tmavší sníh) – dodají hloubku bez drahých stínů
+    const shade = new THREE.MeshBasicMaterial({ color: '#9fb3c8', transparent: true, opacity: 0.35, depthWrite: false });
+    for (const b of BOXES) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(b.w + 0.8, b.d + 0.8), shade);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(b.x + 0.35, 0.03, b.z + 0.35);
+      s.add(m);
+    }
+    for (const [x, z, r] of ROUNDS) {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(r * 1.5, 16), shade);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x + 0.3, 0.03, z + 0.3);
+      s.add(m);
+    }
+
+    // Základny týmů: barevný kruh a vlajka
+    this.flags = [];
+    (BASES[this.teams] || BASES[2]).forEach(([x, z], t) => {
+      const color = TEAMS[t]?.color || '#888';
+      const ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.2, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75 }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(x, 0.04, z);
+      s.add(ring);
+      add(new THREE.CylinderGeometry(0.07, 0.07, 4, 6), lambert('#5d4037'), x, 2, z);
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1), new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }));
+      flag.position.set(x + 0.8, 3.45, z);
+      flag.userData.wave = t;
+      s.add(flag);
+      this.flags.push(flag);
+    });
+    s.add(mergeStatic(world));
+
+    // Padající sníh (na telefonu méně vloček)
+    const n = phone ? 220 : 650;
+    const pos = new Float32Array(n * 3);
+    for (let k = 0; k < n; k++) {
+      pos[k * 3] = (Math.random() - 0.5) * (ARENA.w + 30);
+      pos[k * 3 + 1] = Math.random() * 25;
+      pos[k * 3 + 2] = (Math.random() - 0.5) * (ARENA.d + 30);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.flakes = new THREE.Points(geo, new THREE.PointsMaterial({ color: '#ffffff', size: phone ? 0.2 : 0.26, transparent: true, opacity: 0.9, depthWrite: false }));
+    s.add(this.flakes);
+
+    this.ballGeo = new THREE.SphereGeometry(0.26, 10, 8);
+    this.ballMat = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#41536b', emissiveIntensity: 0.25 });
+    this.puffGeo = new THREE.SphereGeometry(0.1, 6, 4);
+    this.ballShadowGeo = new THREE.CircleGeometry(0.28, 12);
+    this.ballShadowMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.22, depthWrite: false });
+
+    // Zaměřovač: kroužek pod soupeřem, na kterého poletí koule z tlačítka ❄️
+    this.aimRing = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.95, 28), new THREE.MeshBasicMaterial({ color: '#ff3b3b', transparent: true, opacity: 0.9, depthWrite: false }));
+    this.aimRing.rotation.x = -Math.PI / 2;
+    this.aimRing.visible = false;
+    s.add(this.aimRing);
+    // Kroužek pod vlastní postavičkou (ať se hráč najde i v davu)
+    this.meRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.72, 28), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.95, depthWrite: false }));
+    this.meRing.rotation.x = -Math.PI / 2;
+    this.meRing.visible = false;
+    s.add(this.meRing);
+  }
+
+  /* ---------- Postavičky (malé, ale se zřetelnou hlavou-avatarem) ---------- */
+  setRoster(list) {
+    const seen = new Set();
+    for (const info of list) {
+      seen.add(info.n);
+      const old = this.players.get(info.n);
+      if (old && JSON.stringify(old.info) === JSON.stringify(info)) continue;
+      if (old) this.scene.remove(old.group);
+      this.players.set(info.n, this.makePlayer(info, old));
+    }
+    for (const [n, p] of this.players) if (!seen.has(n)) { this.scene.remove(p.group); this.players.delete(n); }
+  }
+
+  makePlayer(info, old) {
+    const color = TEAMS[info.team]?.color || '#888';
+    const g = new THREE.Group();
+    const jacket = new THREE.MeshLambertMaterial({ color });
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.38, 4, 10), jacket);
+    body.position.y = 0.55;
+    g.add(body);
+    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.07, 6, 14), lambert('#ffffff'));
+    scarf.rotation.x = Math.PI / 2;
+    scarf.position.y = 0.9;
+    g.add(scarf);
+    const hand = new THREE.Mesh(this.ballGeo, this.ballMat);
+    hand.scale.setScalar(0.8);
+    hand.position.set(0.28, 0.7, 0.3);
+    g.add(hand);
+    const head = new THREE.Sprite(new THREE.SpriteMaterial({ map: avatarTexture(info.avatar), transparent: true }));
+    head.scale.set(1.05, 1.05, 1);
+    head.position.y = 1.35;
+    g.add(head);
+    const label = textSprite(info.nick, color, { scale: this.overview ? 1.15 : 0.95 });
+    label.position.y = 2.15;
+    g.add(label);
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.45, 16), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.2, depthWrite: false }));
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.04;
+    g.add(shadow);
+    const ice = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.85, 0.95), new THREE.MeshLambertMaterial({ color: '#bfe6ff', transparent: true, opacity: 0.6 }));
+    ice.position.y = 0.92;
+    ice.visible = false;
+    g.add(ice);
+    // Na projektoru trochu větší, aby byly vidět i ze zadní lavice.
+    if (this.overview) g.scale.setScalar(1.8);
+    else g.scale.setScalar(1.25);
+    this.scene.add(g);
+    return { group: g, info, buf: old?.buf || [], hp: old?.hp ?? 3, flags: 0, label, ice, body, hand, bump: 0, seen: old?.seen };
+  }
+
+  setMe(n) { this.me = n; }
+
+  setLocalPose(x, z, r) { this.local = { x, z, r }; }
+
+  /** Polohy ze serveru: [[n, x, z, r, hp, flags], …]. */
+  applyWorld(list) {
+    const t = performance.now();
+    for (const [n, x, z, r, hp, flags] of list) {
+      const p = this.players.get(n);
+      if (!p) continue;
+      p.buf.push([t, x, z, r]);
+      if (p.buf.length > 12) p.buf.shift();
+      p.hp = hp;
+      p.flags = flags;
+      p.seen = t;
+    }
+  }
+
+  /** Poloha hráče teď: vlastní ze vstupu, ostatní z posledních dat. */
+  posOf(n) {
+    if (n === this.me && this.local) return this.local;
+    const p = this.players.get(n);
+    if (p?.group.visible && p.group.position) return { x: p.group.position.x, z: p.group.position.z, r: p.group.rotation.y };
+    const last = p?.buf[p.buf.length - 1];
+    return last ? { x: last[1], z: last[2], r: last[3] } : null;
+  }
+
+  /** Nejbližší soupeř ve výseči před hráčem (pro tlačítko ❄️ a zaměřovač). */
+  findTarget(x, z, yaw, myTeam, { cone = 1.1, range = 24 } = {}) {
+    let best = null;
+    for (const [n, p] of this.players) {
+      if (n === this.me || p.info.team === myTeam || (p.flags & 1) || performance.now() - (p.seen || 0) > 1500) continue;
+      const pos = this.posOf(n);
+      if (!pos) continue;
+      const dx = pos.x - x, dz = pos.z - z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > range || dist < 0.8) continue;
+      const a = Math.atan2(dx, dz);
+      const diff = Math.abs(Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw)));
+      if (diff > cone) continue;
+      const score = diff * 6 + dist * 0.25;
+      if (!best || score < best.score) best = { n, yaw: a, dist, score };
+    }
+    return best;
+  }
+
+  setAimTarget(n) { this.aim = n; }
+
+  /** Bod na zemi pod místem klepnutí (pro hod klepnutím). */
+  groundPoint(clientX, clientY) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const v = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    this.raycaster.setFromCamera(v, this.camera);
+    const hit = new THREE.Vector3();
+    return this.raycaster.ray.intersectPlane(this.ground, hit) ? { x: hit.x, z: hit.z } : null;
+  }
+
+  /* ---------- Koule ---------- */
+  spawnBall(b) {
+    const mesh = new THREE.Mesh(this.ballGeo, this.ballMat);
+    mesh.position.set(b.x, b.y, b.z);
+    const shadow = new THREE.Mesh(this.ballShadowGeo, this.ballShadowMat);
+    shadow.rotation.x = -Math.PI / 2;
+    this.scene.add(mesh, shadow);
+    this.balls.set(b.id, { mesh, shadow, b, t0: performance.now() });
+    const thrower = this.players.get(b.by);
+    if (thrower) thrower.bump = 1;
+  }
+
+  removeBall(id) {
+    const ball = this.balls.get(id);
+    if (!ball) return;
+    this.scene.remove(ball.mesh, ball.shadow);
+    this.balls.delete(id);
+  }
+
+  endBall(x) {
+    this.removeBall(x.id);
+    // Sněhový „prášek“ v místě dopadu
+    for (let k = 0; k < (this.overview ? 10 : 7); k++) {
+      const m = new THREE.Mesh(this.puffGeo, this.ballMat);
+      m.position.set(x.x, Math.max(0.15, x.y), x.z);
+      this.scene.add(m);
+      this.fx.push({ m, vx: (Math.random() - 0.5) * 5, vy: Math.random() * 4 + 1, vz: (Math.random() - 0.5) * 5, life: 0.6 });
+    }
+    if (x.hit == null) return;
+    const p = this.players.get(x.hit);
+    if (p) p.hitFlash = 1;
+    // Vlastní zásah: velké „🎯 +1“ nad soupeřem
+    if (x.by != null && x.by === this.me && p) {
+      const s = textSprite(x.freeze ? '🥶 +3' : '🎯 +1', null, { w: 200, h: 80, font: 44, scale: 1.4 });
+      s.position.set(p.group.position.x, 2.8, p.group.position.z);
+      this.scene.add(s);
+      this.fx.push({ m: s, vx: 0, vy: 2.2, vz: 0, life: 1, sprite: true });
+    }
+  }
+
+  /* ---------- Vykreslení ---------- */
+  frame() {
+    const nowT = performance.now();
+    const dt = Math.min(0.05, (nowT - this.clock) / 1000);
+    this.clock = nowT;
+    const renderT = nowT - INTERP_DELAY;
+    if (!this.overview) this.adaptQuality(nowT);
+
+    for (const [n, p] of this.players) {
+      let x, z, r;
+      if (n === this.me && this.local) ({ x, z, r } = this.local);
+      else {
+        const b = p.buf;
+        if (!b.length) { p.group.visible = false; continue; }
+        let i = b.length - 1;
+        while (i > 0 && b[i - 1][0] > renderT) i--;
+        const a = b[Math.max(0, i - 1)], c = b[i];
+        const k = c[0] === a[0] ? 1 : Math.min(1, Math.max(0, (renderT - a[0]) / (c[0] - a[0])));
+        x = a[1] + (c[1] - a[1]) * k;
+        z = a[2] + (c[2] - a[2]) * k;
+        const dr = Math.atan2(Math.sin(c[3] - a[3]), Math.cos(c[3] - a[3]));
+        r = a[3] + dr * k;
+      }
+      p.group.visible = n === this.me || nowT - (p.seen || 0) < 3000;
+      const moving = Math.hypot(x - p.group.position.x, z - p.group.position.z) > 0.002;
+      p.group.position.set(x, 0, z);
+      p.group.rotation.y = r;
+      p.walk = (p.walk || 0) + (moving ? dt * 14 : 0);
+      p.body.position.y = 0.55 + (moving ? Math.abs(Math.sin(p.walk)) * 0.07 : 0);
+      p.ice.visible = Boolean(p.flags & 1);
+      p.body.material.transparent = Boolean(p.flags & 2);
+      p.body.material.opacity = p.flags & 2 ? 0.5 + 0.35 * Math.abs(Math.sin(nowT / 120)) : 1;
+      p.hand.visible = !(p.flags & 1);
+      if (p.bump > 0) { p.bump = Math.max(0, p.bump - dt * 4); p.hand.position.z = 0.3 + p.bump * 0.35; }
+      if (p.hitFlash > 0) {
+        p.hitFlash = Math.max(0, p.hitFlash - dt * 3);
+        p.body.material.emissive.setRGB(p.hitFlash, p.hitFlash, p.hitFlash);
+      }
+    }
+    const me = this.me != null ? this.players.get(this.me) : null;
+    this.meRing.visible = Boolean(me && !this.overview);
+    if (this.meRing.visible) this.meRing.position.set(me.group.position.x, 0.05, me.group.position.z);
+    const target = this.aim != null ? this.players.get(this.aim) : null;
+    this.aimRing.visible = Boolean(target?.group.visible);
+    if (this.aimRing.visible) {
+      this.aimRing.position.set(target.group.position.x, 0.06, target.group.position.z);
+      this.aimRing.scale.setScalar(1 + 0.12 * Math.sin(nowT / 140));
+    }
+
+    for (const ball of this.balls.values()) {
+      const t = (nowT - ball.t0) / 1000;
+      const { b } = ball;
+      const x = b.x + b.vx * t, z = b.z + b.vz * t;
+      ball.mesh.position.set(x, b.y + b.vy * t - 0.5 * GRAVITY * t * t, z);
+      ball.shadow.position.set(x, 0.05, z);
+      if (t > 3.5) this.removeBall(b.id);
+    }
+    this.fx = this.fx.filter((f) => {
+      f.life -= dt;
+      f.m.position.y += f.vy * dt;
+      if (f.sprite) {
+        f.m.material.opacity = Math.min(1, f.life * 2);
+      } else {
+        f.vy -= 12 * dt;
+        f.m.position.x += f.vx * dt; f.m.position.z += f.vz * dt;
+        f.m.position.y = Math.max(0.05, f.m.position.y);
+        f.m.scale.setScalar(Math.max(0.1, f.life / 0.6));
+      }
+      if (f.life > 0) return true;
+      this.scene.remove(f.m);
+      return false;
+    });
+
+    // Sníh padá
+    const pos = this.flakes.geometry.attributes.position;
+    for (let k = 0; k < pos.count; k++) {
+      let y = pos.getY(k) - dt * 1.6;
+      if (y < 0) y = 25;
+      pos.setY(k, y);
+    }
+    pos.needsUpdate = true;
+    this.flakes.position.x = Math.sin(nowT / 2500) * 0.8;
+    for (const f of this.flags) f.rotation.y = Math.sin(nowT / 400 + f.userData.wave) * 0.25;
+
+    this.updateCamera(dt, nowT);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  updateCamera(dt, nowT) {
+    const cam = this.camera;
+    if (this.overview || this.me == null) {
+      // Projektor: celé náměstí, mírné pomalé kroužení
+      const fit = Math.max(1, 1.78 / cam.aspect);
+      const a = Math.sin(nowT / 9000) * 0.12;
+      cam.position.set(Math.sin(a) * 52 * fit, 50 * fit, Math.cos(a) * 46 * fit);
+      cam.lookAt(0, 0, 3);
+      return;
+    }
+    // Telefon: nadhled nad vlastní postavičkou, sever nahoře (kamera se neotáčí – ovládání je jednoduché).
+    const me = this.local || this.posOf(this.me) || { x: 0, z: 0 };
+    const portrait = cam.aspect < 1;
+    // Na výšku je vidět méně do stran, proto kamera výš (zhruba 22 × 30 m kolem hráče).
+    const height = portrait ? 31 : 19, back = portrait ? 13 : 11;
+    const want = new THREE.Vector3(me.x, height, me.z + back);
+    this.camPos.lerp(want, Math.min(1, dt * 8));
+    cam.position.copy(this.camPos);
+    cam.lookAt(this.camPos.x, 0, this.camPos.z - back - (portrait ? 1.5 : 0.5));
+  }
+
+  dispose() {
+    this.running = false;
+    window.removeEventListener('resize', this.resize);
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+}

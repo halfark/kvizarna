@@ -1,4 +1,4 @@
-import { $, el, toast, SHAPES, clock, renderMedia, revealImage, renderWordcloud, keepAwake } from './common.js';
+import { $, el, toast, SHAPES, clock, renderMedia, revealImage, renderWordcloud, keepAwake, preloadImage, motionSetting, setMotion, applyTheme, TEAMS, teamName } from './common.js';
 import * as audio from './audio.js';
 import { t, setLang, lang, optionText } from './i18n.js';
 import { avatarEl } from './avatar.js';
@@ -25,6 +25,14 @@ socket.on('connect', () => {
       requireLogin: params.get('login') === '1',
       showOnDevices: params.get('devices') !== '0',
       shuffleAnswers: params.get('shuffle') === '1',
+      feedback: params.get('feedback') !== '0',
+      theme: params.get('theme') || undefined,
+      teams: Number(params.get('teams') || 0),
+      teamPick: params.get('teamPick') || 'auto',
+      qa: params.get('qa') === '1',
+      qaMode: params.get('qaMode') || 'visible',
+      minutes: Number(params.get('minutes') || 5),
+      extraQuizIds: (params.get('extra') || '').split(',').filter(Boolean).map(Number),
     }, (r) => {
       if (r?.error) return fatal(r.error);
       pin = r.pin;
@@ -43,7 +51,9 @@ socket.on('host:state', (state) => {
   clock.sync(state.serverNow);
   if (state.lang && state.lang !== lang()) { setLang(state.lang); lastStructure = ''; $('#tSound').textContent = t('h.soundHint'); }
   s = state;
+  applyTheme(s.theme);
   render();
+  preloadImage(s.nextImage);
 });
 
 const emit = (ev, arg, ack) => (ack ? socket.emit(ev, arg, ack) : socket.emit(ev, arg));
@@ -52,6 +62,8 @@ const btn = (label, onclick, cls = '') => el('button', { class: `btn ${cls}`, on
 function media(q, index) {
   if (!q.media) return null;
   const key = `${index}:${q.media.url}`;
+  // Držíme jen média kolem aktuální otázky – u dlouhých prezentací by jinak rostla paměť.
+  for (const k of mediaCache.keys()) if (Math.abs(Number(k.split(':')[0]) - index) > 2) mediaCache.delete(k);
   if (!mediaCache.has(key)) {
     if (q.type === 'reveal') mediaCache.set(key, revealImage(q.media.url, q.reveal.cols, q.reveal.rows, q.id));
     else if (q.type === 'pin') mediaCache.set(key, { node: el('div', { class: 'pin-wrap' }, el('img', { src: q.media.url, alt: '' })) });
@@ -63,7 +75,7 @@ function media(q, index) {
 function render() {
   const q = s.question;
   $('#tTitle').textContent = s.title;
-  $('#tProgress').textContent = s.index >= 0 && s.phase !== 'end' ? `${s.index + 1} / ${s.total}` : s.mode === 'present' ? t('h.present') : t('h.quiz');
+  $('#tProgress').textContent = s.mode === 'snow' ? `❄️ ${t('h.snowTitle')}` : s.index >= 0 && s.phase !== 'end' ? `${s.index + 1} / ${s.total}` : s.mode === 'present' ? t('h.present') : t('h.quiz');
   $('#tPlayers').textContent = `👥 ${s.players.length}`;
   // Během hry se lze stále připojit – adresa, PIN a malý QR kód jsou v záhlaví.
   const tPin = $('#tPin');
@@ -72,20 +84,28 @@ function render() {
   tPin.title = t('h.zoomQr');
   tPin.classList.toggle('hidden', s.phase === 'lobby' || s.phase === 'end' || s.locked);
   document.title = `${s.title} – ${s.pin}`;
+  // Průběh kvízu/prezentace – pruh nahoře se plynule posouvá.
+  const prog = $('#progress');
+  prog.classList.toggle('hidden', s.index < 0 || s.phase === 'end' || s.phase === 'lobby');
+  prog.firstElementChild.style.width = `${((s.index + 1) / Math.max(1, s.total)) * 100}%`;
 
   renderControls(q);
+  renderNotes(q);
+  renderQa();
   const structure = `${s.phase}|${s.index}`;
   const fresh = structure !== lastStructure;
   lastStructure = structure;
   soundForState(fresh);
+  if (s.phase !== 'play') disposeSnow();
 
   switch (s.phase) {
     case 'lobby': return fresh || lobbyChanged() ? setMain(lobby()) : undefined;
+    case 'play': return renderSnowPlay();
     case 'preview':
     case 'question': return renderQuestion(q, fresh);
     case 'results': return setMain(...results(q));
     case 'leaderboard': return fresh ? setMain(leaderboard()) : undefined;
-    case 'end': return fresh ? setMain(endScreen()) : undefined;
+    case 'end': return fresh ? setMain(endScreen()) : $('.fb-panel', main)?.replaceWith(feedbackPanel());
   }
 }
 
@@ -93,8 +113,11 @@ function renderControls(q) {
   const c = [];
   const isSlide = q?.type === 'slide';
   if (s.phase === 'lobby') {
-    c.push(btn(s.mode === 'present' ? t('h.startPresent') : t('h.startQuiz'), () => emit('host:next'), 'big'));
+    c.push(btn({ present: t('h.startPresent'), snow: t('h.startSnow') }[s.mode] || t('h.startQuiz'), () => emit('host:next'), 'big'));
     c.push(btn(s.locked ? t('h.unlock') : t('h.lock'), () => emit('host:lock', !s.locked), 'secondary'));
+    if (s.teams) c.push(btn('🔀 Rozlosovat týmy', () => emit('host:shuffleTeams'), 'secondary'));
+  } else if (s.phase === 'play') {
+    c.push(btn('🏁 Ukončit koulovanou', () => confirm('Ukončit hru a ukázat výsledky?') && emit('host:end'), 'big'));
   } else if (s.phase === 'preview') {
     c.push(btn(t('h.openAnswers'), () => emit('host:next'), 'big'));
   } else if (s.phase === 'question' && !isSlide) {
@@ -104,59 +127,317 @@ function renderControls(q) {
   }
   if (s.mode === 'present' && s.index > 0 && s.phase !== 'end' && s.phase !== 'lobby') c.unshift(btn(t('h.prev'), () => emit('host:prev'), 'secondary'));
   c.push(el('span', { style: { flex: 1 } }));
+  if (s.qa && s.phase !== 'end') {
+    const open = s.qa.items.filter((x) => x.status === 'visible' || x.status === 'pending').length;
+    c.push(el('button', { class: `btn secondary${qaOpen ? ' on' : ''}`, title: 'Dotazy žáků (klávesa D)', onclick: toggleQa }, `❓ Dotazy${open ? ` (${open})` : ''}`));
+  }
+  if (q?.notes && s.phase !== 'end' && s.phase !== 'lobby') {
+    c.push(el('button', { class: `btn secondary${notesOpen ? ' on' : ''}`, title: t('h.notesKey'), onclick: toggleNotes }, `📝 ${t('h.notes')}`));
+  }
   if (s.phase !== 'end') c.push(btn(t('h.end'), () => confirm(t('h.endConfirm')) && emit('host:end'), 'secondary'));
   else c.push(el('a', { class: 'btn secondary', href: '/teacher.html' }, t('h.backToList')));
   controls.replaceChildren(...c);
 }
 
+/* ---------- Poznámky pro učitele (klávesa N) ---------- */
+let notesOpen = false;
+try { notesOpen = localStorage.getItem('kvz:notes') === '1'; } catch {}
+function toggleNotes() {
+  notesOpen = !notesOpen;
+  try { localStorage.setItem('kvz:notes', notesOpen ? '1' : '0'); } catch {}
+  renderControls(s.question);
+  renderNotes(s.question);
+}
+function renderNotes(q) {
+  let box = $('#hostNotes');
+  const show = notesOpen && q?.notes && s.phase !== 'lobby' && s.phase !== 'end';
+  if (!show) return box?.remove();
+  if (!box) {
+    box = el('aside', { id: 'hostNotes', class: 'host-notes' });
+    controls.before(box);
+  }
+  box.replaceChildren(el('b', {}, `📝 ${t('h.notes')}`), el('div', {}, q.notes));
+}
+
 // Lobby překreslujeme jen při změně hráčů – jinak by se animace avatarů pořád restartovaly.
 let lobbyKey = '';
 function lobbyChanged() {
-  const key = JSON.stringify([s.locked, s.players.map((p) => [p.id, p.nick, p.online, p.needsNick, p.avatar])]);
+  const key = JSON.stringify([s.locked, s.teams, s.players.map((p) => [p.id, p.nick, p.online, p.needsNick, p.avatar, p.team])]);
   if (key === lobbyKey) return false;
   lobbyKey = key;
   return true;
 }
 
+const tiles = new Map(); // id hráče -> dlaždice v lobby (cíl pro reakce a koule)
 function lobby() {
   lobbyChanged();
+  tiles.clear();
   const seen = lobby.seen || (lobby.seen = new Set());
-  const chips = s.players.filter((p) => !p.needsNick).map((p, i) => {
-    const tile = el('button', {
-      class: `lobby-player${p.online ? '' : ' offline'}${seen.has(p.id) ? '' : ' new'}`, title: 'Kliknutím přejmenovat nebo odebrat',
+  const looks = lobby.looks || (lobby.looks = new Map()); // poslední avatar hráče – po převlečení avatar poskočí
+  const tile = (p, i) => {
+    const look = JSON.stringify(p.avatar);
+    const changed = looks.has(p.id) && looks.get(p.id) !== look;
+    looks.set(p.id, look);
+    const node = el('button', {
+      class: `lobby-player${p.online ? '' : ' offline'}${seen.has(p.id) ? '' : ' new'}${changed ? ' changed' : ''}`, title: 'Kliknutím přejmenovat, přesunout nebo odebrat',
       onclick: () => openPlayerMenu(p),
-    }, avatarEl(p.avatar, 76, { anim: true, delay: (i % 7) * 0.19 }), el('span', { class: 'lobby-nick' }, p.nick));
+    }, avatarEl(p.avatar, s.teams ? 64 : 76, { anim: true, delay: (i % 7) * 0.19 }), el('span', { class: 'lobby-nick' }, p.nick));
     seen.add(p.id);
-    return tile;
-  });
+    tiles.set(p.id, node);
+    return node;
+  };
+  const list = s.players.filter((p) => !p.needsNick);
+  let playersBox;
+  if (s.teams) {
+    const col = (team, members) => el('div', { class: 'team-col', style: `--tc:${TEAMS[team].color}` },
+      el('h3', {}, teamName(team, lang()), el('span', { class: 'pill' }, members.length)),
+      el('div', { class: 'lobby-players' }, members.map(tile)));
+    const free = list.filter((p) => p.team == null);
+    playersBox = el('div', {},
+      el('div', { class: 'team-cols', style: `--n:${Math.min(s.teams, 4)}` }, [...Array(s.teams)].map((_, team) => col(team, list.filter((p) => p.team === team)))),
+      free.length ? el('div', { style: { marginTop: '.8em' } }, el('b', {}, t('h.choosingTeam', { n: free.length })), el('div', { class: 'lobby-players' }, free.map(tile))) : null);
+  } else {
+    playersBox = el('div', { class: 'lobby-players' }, list.map(tile));
+  }
   return el('div', {},
     el('div', { class: 'lobby' },
       el('div', { class: 'qr-box' },
         el('button', { class: 'qr', type: 'button', title: t('h.zoomQr'), onclick: openQr }, el('img', { src: s.qr, alt: 'QR' })),
         el('button', { class: 'btn small secondary qr-zoom', type: 'button', onclick: openQr }, t('h.zoomQr'))),
       el('div', {},
+        s.mode === 'snow' ? el('div', { class: 'pill', style: { display: 'inline-block', marginBottom: '.6em', fontSize: '1.1em' } }, `❄️ ${t('h.snowTitle')}`) : null,
         el('div', { style: { fontSize: '1.5em', fontWeight: 600 } }, t('h.scan')),
         el('div', { style: { fontSize: '2em', fontWeight: 800 } }, new URL(s.joinUrl).host),
         el('div', { style: { fontSize: '1.3em', marginTop: '.5em' } }, t('h.enterPin')),
         el('div', { class: 'pin-big' }, formatPin(s.pin)),
-        s.requireLogin ? el('div', { class: 'pill', style: { display: 'inline-block', marginTop: '.6em' } }, t('h.login')) : null)),
-    el('div', { style: { marginTop: '1.5em', fontSize: '1.2em', fontWeight: 700 } },
+        s.requireLogin ? el('div', { class: 'pill', style: { display: 'inline-block', marginTop: '.6em' } }, t('h.login')) : null,
+        s.mode === 'snow' ? el('div', { style: { marginTop: '.8em', maxWidth: '36em', fontSize: '1.05em' } }, t('h.snowRules', { m: s.snow?.minutes ?? 5 })) : null)),
+    el('div', { style: { marginTop: '1.2em', fontSize: '1.2em', fontWeight: 700 } },
       s.players.length ? t('h.joined', { n: s.players.length }) : t('h.waiting'),
-      s.players.some((p) => p.needsNick) ? el('span', { style: { fontWeight: 400, marginLeft: '.6em' } }, t('h.renaming', { n: s.players.filter((p) => p.needsNick).length })) : null),
-    el('div', { class: 'lobby-players' }, chips));
+      s.players.some((p) => p.needsNick) ? el('span', { style: { fontWeight: 400, marginLeft: '.6em' } }, t('h.renaming', { n: s.players.filter((p) => p.needsNick).length })) : null,
+      list.length > 1 ? el('span', { style: { fontWeight: 400, marginLeft: '.8em', opacity: 0.85, fontSize: '.85em' } }, t('h.lobbyFun')) : null),
+    playersBox);
+}
+
+/* ---------- Lobby: reakce a sněhové koule od žáků ---------- */
+socket.on('lobby:fx', (fx) => {
+  if (s?.phase !== 'lobby' || document.documentElement.classList.contains('reduce-motion')) return;
+  const from = tiles.get(fx.from);
+  if (!from?.isConnected) return;
+  if (fx.type === 'react') {
+    const e = el('span', { class: 'fx-emoji' }, fx.emoji);
+    from.append(e);
+    setTimeout(() => e.remove(), 1900);
+  }
+  if (fx.type === 'snow') {
+    const to = tiles.get(fx.to);
+    if (to?.isConnected) flyBall(from, to);
+  }
+});
+
+function flyBall(from, to) {
+  const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+  const x0 = a.left + a.width / 2, y0 = a.top + a.height * 0.35, x1 = b.left + b.width / 2, y1 = b.top + b.height * 0.35;
+  const ball = el('div', { class: 'fx-ball', style: { left: `${x0}px`, top: `${y0}px` } });
+  document.body.append(ball);
+  const dx = x1 - x0, dy = y1 - y0;
+  const lift = Math.min(220, 60 + Math.hypot(dx, dy) * 0.35);
+  const anim = ball.animate([
+    { transform: 'translate(0, 0) scale(.8)' },
+    { transform: `translate(${dx / 2}px, ${dy / 2 - lift}px) scale(1.25)`, offset: 0.5 },
+    { transform: `translate(${dx}px, ${dy}px) scale(1)` },
+  ], { duration: 650, easing: 'linear' });
+  audio.sfx.swoosh();
+  anim.onfinish = () => {
+    ball.remove();
+    const splat = el('span', { class: 'fx-splat' });
+    to.append(splat);
+    to.classList.add('hit');
+    setTimeout(() => { splat.remove(); to.classList.remove('hit'); }, 1100);
+  };
+}
+
+/* ---------- Dotazy žáků (Q&A) – panel pro učitele a zvýrazněný dotaz ---------- */
+let qaOpen = false;
+let qaNames = false;
+function toggleQa() {
+  if (!s?.qa) return;
+  qaOpen = !qaOpen;
+  renderControls(s.question);
+  renderQa();
+}
+function renderQa() {
+  const qa = s.qa;
+  let spot = $('#qaSpot');
+  const item = qa?.spotlight && qa.items.find((x) => x.id === qa.spotlight);
+  if (!item || s.phase === 'play') spot?.remove();
+  else {
+    if (!spot) { spot = el('div', { id: 'qaSpot', class: 'qa-spot', title: 'Kliknutím zrušíte zvýraznění', onclick: () => emit('host:qaSpotlight', null) }); document.body.append(spot); }
+    spot.replaceChildren(el('small', {}, `❓ ${t('h.qaFrom')} · 👍 ${item.votes}`), item.text);
+  }
+  let panel = $('#qaPanel');
+  if (!qaOpen || !qa || s.phase === 'end') return panel?.remove();
+  if (!panel) { panel = el('aside', { id: 'qaPanel', class: 'qa-panel' }); document.body.append(panel); }
+  const order = { pending: 0, visible: 1, answered: 2, hidden: 3 };
+  const items = qa.items.filter((x) => x.status !== 'hidden').sort((a, b) => order[a.status] - order[b.status] || b.votes - a.votes || a.at - b.at);
+  const hidden = qa.items.filter((x) => x.status === 'hidden');
+  const set = (id, status) => emit('host:qa', { id, status });
+  const mode = (m, label) => el('button', { class: `chip${qa.mode === m ? ' active' : ''}`, onclick: () => emit('host:qaMode', m) }, label);
+  panel.replaceChildren(
+    el('h3', {}, `❓ Dotazy žáků`, el('span', { style: { flex: 1 } }), el('button', { class: 'btn small ghost', title: 'Zavřít (D)', onclick: toggleQa }, '✕')),
+    el('div', { class: 'row', style: { gap: '.3em' } }, mode('visible', 'Zobrazovat hned'), mode('approve', 'Schvalovat'),
+      el('span', { style: { flex: 1 } }),
+      el('label', { class: 'inline', style: { margin: 0, fontSize: '.85em' } }, el('input', { type: 'checkbox', checked: qaNames, onchange: (e) => { qaNames = e.target.checked; renderQa(); } }), 'jména')),
+    el('div', { class: 'muted', style: { fontSize: '.85em' } }, 'Žáci posílají dotazy z telefonu tlačítkem ❓ a hlasují 👍. 📌 ukáže dotaz velce na projektoru.'),
+    el('div', { class: 'qa-list' }, items.length ? items.map((x) => el('div', { class: `qa-item ${x.status}${qa.spotlight === x.id ? ' spot' : ''}` },
+      el('div', { class: 'qa-text' }, x.text),
+      el('div', { class: 'qa-foot' },
+        el('span', { class: 'qa-votes' }, `👍 ${x.votes}`),
+        qaNames ? el('span', { class: 'muted' }, x.nick) : null,
+        x.status === 'pending' ? el('span', { class: 'badge' }, 'čeká') : null,
+        x.status === 'answered' ? el('span', { class: 'badge grade' }, 'zodpovězeno') : null,
+        el('span', { style: { flex: 1 } }),
+        x.status === 'pending' ? el('button', { class: 'btn small', onclick: () => set(x.id, 'visible') }, '✓ Zobrazit') : null,
+        x.status !== 'answered' ? el('button', { class: 'btn small secondary', title: 'Zvýraznit na projektoru', onclick: () => emit('host:qaSpotlight', qa.spotlight === x.id ? null : x.id) }, qa.spotlight === x.id ? '📌 Zrušit' : '📌') : null,
+        x.status !== 'answered' ? el('button', { class: 'btn small secondary', title: 'Zodpovězeno', onclick: () => set(x.id, 'answered') }, '✓') : el('button', { class: 'btn small ghost', onclick: () => set(x.id, 'visible') }, '↩'),
+        el('button', { class: 'btn small danger', title: 'Skrýt', onclick: () => set(x.id, 'hidden') }, '✕'))))
+      : el('p', { class: 'muted center' }, 'Zatím žádné dotazy.')),
+    hidden.length ? el('details', {}, el('summary', { class: 'muted' }, `Skryté (${hidden.length})`), hidden.map((x) => el('div', { class: 'row', style: { justifyContent: 'space-between' } },
+      el('span', {}, x.text), el('button', { class: 'btn small ghost', onclick: () => set(x.id, 'visible') }, 'Obnovit')))) : '');
+}
+
+/* ---------- Berounská koulovaná na projektoru ---------- */
+let snowView = null;
+const fmtClock = (ms) => { const sec = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
+
+async function renderSnowPlay() {
+  setMain(el('div', { class: 'big-msg' }, '❄️'));
+  if (!snowView) {
+    const stage = el('div', { class: 'snow-stage' });
+    const hud = el('div', { class: 'snow-hud' });
+    stage.append(hud);
+    document.body.append(stage);
+    document.body.classList.add('snow-on');
+    snowView = { stage, hud, scene: null, roster: new Map(), scores: s.snow?.teamScore || [], feed: [] };
+    snowView.timer = setInterval(drawSnowClock, 250);
+    const view = snowView;
+    const { SnowScene } = await import('./snow3d.js');
+    if (snowView !== view) return;
+    view.scene = new SnowScene(stage, { overview: true, teams: s.teams });
+    socket.emit('host:snowHello', null, (r) => r?.roster && setSnowRoster(r.roster));
+  }
+  drawSnowHud();
+}
+
+function setSnowRoster(list) {
+  if (!snowView) return;
+  snowView.roster = new Map(list.map((x) => [x.n, x]));
+  snowView.scene?.setRoster(list);
+}
+socket.on('snow:roster', setSnowRoster);
+socket.on('snow:w', (w) => {
+  if (!snowView) return;
+  snowView.scene?.applyWorld(w.p);
+  if (JSON.stringify(w.s) !== JSON.stringify(snowView.scores)) { snowView.scores = w.s; drawSnowScores(); }
+});
+socket.on('snow:b', (b) => snowView?.scene?.spawnBall(b));
+socket.on('snow:x', (x) => {
+  if (!snowView) return;
+  snowView.scene?.endBall(x);
+  if (x.freeze) {
+    const target = snowView.roster.get(x.hit);
+    if (target) {
+      snowView.feed.unshift(`🥶 ${target.nick}`);
+      snowView.feed = snowView.feed.slice(0, 4);
+      drawSnowFeed();
+      audio.sfx.reveal();
+    }
+  }
+});
+
+function drawSnowClock() {
+  const c = snowView?.hud.querySelector('.snow-host-timer');
+  if (c && s.snow?.endsAt) {
+    const left = s.snow.endsAt - clock.now();
+    c.textContent = `⏱ ${fmtClock(left)}`;
+    c.style.color = left < 30000 ? '#ffd34d' : '';
+  }
+}
+function drawSnowScores() {
+  const box = snowView?.hud.querySelector('.snow-big-scores');
+  if (!box) return;
+  box.replaceChildren(...(snowView.scores || []).map((v, i) => el('span', { class: 'snow-score', style: `--tc:${TEAMS[i].color}` }, `${TEAMS[i].emoji} ${v}`)));
+}
+function drawSnowFeed() {
+  const box = snowView?.hud.querySelector('.snow-kill');
+  if (box) box.replaceChildren(...snowView.feed.map((f) => el('div', {}, f)));
+}
+function drawSnowHud() {
+  const v = snowView;
+  const info = s.snow || {};
+  const top = (info.top || []).map((p, i) => el('div', { class: 'snow-top-row' }, `${i + 1}.`, avatarEl(p.avatar, 26), el('span', { style: { color: '#fff' } }, p.nick),
+    el('span', { class: 'team-tag', style: `--tc:${TEAMS[p.team]?.color};font-size:.7em` }, TEAMS[p.team]?.emoji), el('span', { class: 's' }, `🎯 ${p.hits} · ${p.score} b.`)));
+  v.hud.replaceChildren(
+    el('div', { class: 'snow-host-timer' }),
+    el('div', { class: 'snow-big-scores' }),
+    el('button', { class: 'join-pill snow-host-join', type: 'button', onclick: openQr }, el('img', { src: s.qr, alt: '' }), el('span', {}, t('h.joinShort', { host: new URL(s.joinUrl).host, pin: formatPin(s.pin) }))),
+    el('div', { class: 'snow-host-side' },
+      el('div', { class: 'box' }, el('h4', {}, `🏆 ${t('h.snowTop')}`), top.length ? top : el('div', { class: 'snow-legend' }, t('h.snowNoHits'))),
+      info.scholar ? el('div', { class: 'box' }, el('h4', {}, `📚 ${t('h.snowScholar')}`), el('div', { class: 'snow-top-row' }, avatarEl(info.scholar.avatar, 26), info.scholar.nick, el('span', { class: 's' }, `✔ ${info.scholar.correct}`))) : null,
+      el('div', { class: 'box snow-legend' }, t('h.snowLegend', { n: info.totals?.correct ?? 0, h: info.totals?.hits ?? 0 })),
+      el('div', { class: 'snow-kill', style: { position: 'static', alignItems: 'stretch' } })),
+    el('div', { class: 'snow-host-bar' },
+      btn('➕ 1 min', () => emit('host:snowTime', 1), 'secondary'),
+      btn('➖ 1 min', () => emit('host:snowTime', -1), 'secondary'),
+      el('span', { style: { flex: 1 } }),
+      btn('🔊', openAudioSettings, 'secondary'),
+      btn('⛶', toggleFull, 'secondary'),
+      btn('🏁 Ukončit', () => confirm('Ukončit koulovanou a ukázat výsledky?') && emit('host:end'), '')));
+  drawSnowClock();
+  drawSnowScores();
+  drawSnowFeed();
+}
+
+function disposeSnow() {
+  if (!snowView) return;
+  clearInterval(snowView.timer);
+  snowView.scene?.dispose();
+  snowView.stage.remove();
+  document.body.classList.remove('snow-on');
+  snowView = null;
 }
 
 function timerEl() {
-  const t = el('div', { class: 'timer-ring' }, '');
-  if (!s.endsAt) { t.textContent = '∞'; return t; }
+  const num = el('span', {}, '∞');
+  const ring = el('div', { class: 'timer-ring' }, num);
+  if (!s.endsAt) return ring;
+  const { startedAt, endsAt } = s;
   const tick = () => {
-    if (!t.isConnected && t.dataset.started) return;
-    t.dataset.started = 1;
-    t.textContent = Math.max(0, Math.ceil((s.endsAt - clock.now()) / 1000));
+    if (!ring.isConnected && ring.dataset.started) return;
+    ring.dataset.started = 1;
+    const left = Math.max(0, endsAt - clock.now());
+    num.textContent = Math.ceil(left / 1000);
+    ring.style.setProperty('--p', (left / (endsAt - startedAt)).toFixed(4));
+    ring.classList.toggle('hurry', left > 0 && left <= 5000);
     requestAnimationFrame(tick);
   };
   tick();
-  return t;
+  return ring;
+}
+
+// Avatary žáků, kteří už odpověděli – naskakují, jak odpovědi přicházejí.
+const stripSeen = new Set();
+let stripIndex = null;
+function answerStrip() {
+  if (stripIndex !== s.index) { stripIndex = s.index; stripSeen.clear(); }
+  const done = s.players.filter((p) => p.answered && !p.needsNick);
+  const shown = done.slice(0, 40);
+  return el('div', { class: 'answer-strip' }, shown.map((p) => {
+    const a = avatarEl(p.avatar, 46);
+    a.title = p.nick;
+    if (!stripSeen.has(p.id)) { a.classList.add('new'); stripSeen.add(p.id); }
+    return a;
+  }), done.length > shown.length ? el('span', { class: 'more' }, `+${done.length - shown.length}`) : null);
 }
 
 function answeredEl() {
@@ -166,7 +447,7 @@ function answeredEl() {
 
 function optionTiles(q, { counts = null, solution = false } = {}) {
   return el('div', { class: 'answer-grid', style: { gridTemplateColumns: q.options.length > 4 ? '1fr 1fr 1fr' : '1fr 1fr' } },
-    q.options.map((o, i) => el('div', { class: `answer opt-${i}${solution && !o.correct ? ' dim' : ''}` },
+    q.options.map((o, i) => el('div', { class: `answer opt-${i}${solution ? (o.correct ? ' correct' : ' dim') : ''}` },
       el('span', { class: 'shape' }, SHAPES[i]), optionText(q, i),
       solution && o.correct ? el('span', { class: 'count' }, '✔') : null,
       counts ? el('span', { class: 'count' }, counts[i]) : null)));
@@ -188,12 +469,14 @@ function renderQuestion(q, fresh) {
   // Živé části (počty odpovědí, word cloud, anketa) překreslujeme vždy; zbytek jen při změně otázky.
   if (!fresh && main.firstChild) {
     $('.answered-count', main)?.replaceWith(answeredEl());
+    $('.answer-strip', main)?.replaceWith(answerStrip());
     if (q.type === 'wordcloud') $('.cloud-wrap', main)?.replaceWith(cloudEl());
     if (q.type === 'poll' && s.mode === 'present') $('.answer-grid', main)?.replaceWith(optionTiles(q, { counts: s.stats?.counts }));
     if (q.type === 'open') $('.open-wrap', main)?.replaceWith(openBoardEl(q));
     return;
   }
 
+  if (q.type === 'slide' && q.full && m) return setMain(el('div', { class: 'slide-full' }, m.node));
   if (q.type === 'slide') {
     return setMain(
       q.text ? el('div', { class: 'host-q' }, q.text) : null,
@@ -225,6 +508,7 @@ function renderQuestion(q, fresh) {
   } else {
     parts.push(el('div', { class: 'big-msg', style: { fontSize: '1.2em' } }, t('h.doType')));
   }
+  if (s.phase === 'question' && q.type !== 'open') parts.push(answerStrip());
   setMain(...parts);
 }
 
@@ -363,11 +647,30 @@ let lastPlayerCount = null;
 let tickKey = '';
 let lastTickSec = null;
 
+/**
+ * Hudba podle fáze: lobby, odpovídání (běžná / těžká = dvojnásobné body / finále = poslední otázky),
+ * ukázka odpovědí (hudba otázky ztlumená), průběžné pořadí, závěr na stupních vítězů. V prezentaci hraje jen lobby a závěr.
+ */
+function musicFor(q) {
+  if (s.phase === 'lobby') return 'lobby';
+  if (s.phase === 'end') return 'podium_outro';
+  if (s.phase === 'play') {
+    const left = (s.snow?.endsAt || 0) - clock.now();
+    return left < 60000 ? ['final_sprint', 'question_hard'] : ['question_hard', 'question_normal'];
+  }
+  if (s.mode !== 'quiz' || !q || q.type === 'slide') return null;
+  if (s.phase === 'leaderboard') return 'leaderboard';
+  // Při ukázce správných odpovědí hraje dál hudba otázky, jen ztlumená (viz soundForState).
+  if (s.phase !== 'question' && s.phase !== 'results') return null;
+  const finale = s.total >= 4 && s.index >= s.total - Math.max(1, Math.round(s.total * 0.2));
+  if (finale) return ['final_sprint', 'question_hard', 'question_normal'];
+  return q.points === 'double' ? ['question_hard', 'question_normal'] : 'question_normal';
+}
+
 function soundForState(fresh) {
   const q = s.question;
-  const music = s.phase === 'lobby' ? 'lobby'
-    : s.mode === 'quiz' && s.phase === 'question' && q && q.type !== 'slide' ? 'game' : null;
-  audio.setMusic(music);
+  audio.setMusic(musicFor(q));
+  audio.duck(s.phase === 'results');
 
   if (s.phase === 'lobby') {
     if (lastPlayerCount != null && s.players.length > lastPlayerCount) audio.sfx.join();
@@ -376,7 +679,7 @@ function soundForState(fresh) {
   if (!fresh) return;
   if (s.phase === 'question') prevScores = new Map(s.players.map((p) => [p.id, p.score]));
   if (s.phase === 'results' && q?.type !== 'slide') audio.sfx.reveal();
-  if (s.phase === 'end' && s.mode === 'quiz') setTimeout(() => audio.sfx.fanfare(), 300);
+  if (s.phase === 'end' && s.scored && s.ranking?.length) setTimeout(() => audio.sfx.fanfare(), 300);
 }
 
 // Tikání posledních 5 sekund a zvuk konce času.
@@ -400,49 +703,49 @@ audio.onUnlockChange(updateSoundHint);
 updateSoundHint();
 
 $('#btnAudio').onclick = openAudioSettings;
+
+/** Výběr skladby (seznam ze zvuky.json); při jediné skladbě se nezobrazí. */
+function trackPicker(st, save) {
+  const box = el('div');
+  audio.trackList().then((list) => {
+    if (list.length < 2) return;
+    const current = list.some((x) => x.id === st.track) ? st.track : list[0].id;
+    box.append(el('label', {}, 'Skladba'), el('select', { onchange: (e) => { st.track = e.target.value; save(); } },
+      list.map((x) => el('option', { value: x.id, selected: x.id === current }, x.label))));
+  });
+  return box;
+}
 function openAudioSettings() {
   const st = audio.settings;
   const save = () => { audio.saveSettings(); updateSoundHint(); };
   const check = (key, label) => el('label', { class: 'inline' },
     el('input', { type: 'checkbox', checked: st[key], onchange: (e) => { st[key] = e.target.checked; save(); } }), label);
-  const fileName = el('span', { class: 'muted' }, st.customName || 'žádný soubor');
-  const file = el('input', { type: 'file', accept: 'audio/*', class: 'hidden', onchange: async () => {
-    const f = file.files[0];
-    if (!f) return;
-    const fd = new FormData();
-    fd.append('file', f);
-    try {
-      toast('Nahrávám hudbu…');
-      const r = await fetch('/api/upload', { method: 'POST', body: fd }).then((x) => x.json());
-      if (!r.url || r.kind !== 'audio') throw new Error(r.error || 'Nahrajte zvukový soubor (MP3, M4A, OGG, WAV).');
-      Object.assign(st, { customUrl: r.url, customName: f.name, theme: 'custom' });
-      fileName.textContent = f.name;
-      themeSel.value = 'custom';
-      save();
-    } catch (err) { toast(err.message, true); }
-  } });
-  const themeSel = el('select', { onchange: (e) => {
-    if (e.target.value === 'custom' && !st.customUrl) { file.click(); e.target.value = st.theme; return; }
-    st.theme = e.target.value;
-    save();
-  } }, Object.entries(audio.THEMES).map(([k, t]) => el('option', { value: k, selected: st.theme === k }, t.label)),
-  el('option', { value: 'custom', selected: st.theme === 'custom' }, 'Vlastní hudba (soubor)'));
-
   const dlg = el('dialog', { class: 'audio-dlg' },
-    el('h2', {}, '🔊 Hudba a zvuky'),
-    el('div', {}, check('music', 'Hudba (lobby a během odpovídání)')),
+    el('h2', {}, '🔊 Hudba, zvuky a animace'),
+    el('div', {}, check('music', 'Hudba (lobby, odpovídání, výsledky, závěr)')),
     el('div', {}, check('sfx', 'Zvukové efekty (odpočet, odhalení, pořadí)')),
-    el('label', {}, 'Hlasitost'),
-    el('input', { type: 'range', min: 0, max: 1, step: 0.05, value: st.volume, oninput: (e) => { st.volume = Number(e.target.value); save(); } }),
-    el('label', {}, 'Styl hudby'), themeSel,
-    el('div', { class: 'row', style: { marginTop: '.5em' } },
-      el('button', { class: 'btn small secondary', onclick: () => file.click() }, '📁 Nahrát vlastní hudbu'), fileName, file),
-    el('div', { class: 'row', style: { marginTop: '.8em' } },
-      el('span', { class: 'muted', style: { fontSize: '.85em' } }, 'Zkouška:'),
-      el('button', { class: 'btn small ghost', onclick: () => audio.sfx.tick(false) }, 'Tik'),
-      el('button', { class: 'btn small ghost', onclick: () => audio.sfx.reveal() }, 'Odhalení'),
-      el('button', { class: 'btn small ghost', onclick: () => audio.sfx.swoosh() }, 'Posun v pořadí'),
-      el('button', { class: 'btn small ghost', onclick: () => audio.sfx.fanfare() }, 'Fanfára')),
+    trackPicker(st, save),
+    el('label', {}, 'Hlasitost hudby'),
+    el('input', { type: 'range', min: 0, max: 1, step: 0.05, value: st.musicVolume, oninput: (e) => { st.musicVolume = Number(e.target.value); save(); } }),
+    el('label', {}, 'Hlasitost efektů'),
+    el('input', { type: 'range', min: 0, max: 1, step: 0.05, value: st.sfxVolume, oninput: (e) => { st.sfxVolume = Number(e.target.value); save(); },
+      onchange: () => audio.sfx.reveal() }),
+    el('p', { class: 'muted', style: { fontSize: '.85em' } }, {
+      ok: '✅ Hudba je načtená (úseky podle /audio/zvuky.json).',
+      loading: '⏳ Načítám zvuky…',
+      missing: audio.isUnlocked() ? '🔇 Soubor s hudbou (/audio/zvuky.json a zvukový soubor) na serveru není – projektor hraje potichu.'
+        : 'Zvuky se načtou po prvním kliknutí na stránku.',
+    }[audio.status()]),
+    (() => {
+      const tests = [['tick', 'Tik'], ['timeUp', 'Konec času'], ['reveal', 'Odhalení'], ['join', 'Připojení'], ['swoosh', 'Posun v pořadí'], ['fanfare', 'Fanfára']];
+      return tests.length ? el('div', { class: 'row', style: { marginTop: '.8em' } },
+        el('span', { class: 'muted', style: { fontSize: '.85em' } }, 'Zkouška:'),
+        tests.map(([k, l]) => el('button', { class: 'btn small ghost', onclick: () => audio.sfx[k](false) }, l))) : null;
+    })(),
+    el('label', {}, 'Animace (avatary, odpočet, pořadí, stupně vítězů)'),
+    el('select', { onchange: (e) => setMotion(e.target.value) },
+      [['on', 'Vždy zapnuté – i když jsou ve Windows animace vypnuté'], ['system', 'Podle nastavení Windows / systému'], ['off', 'Vypnuté (velmi slabý počítač)']]
+        .map(([v, l]) => el('option', { value: v, selected: motionSetting() === v }, l))),
     el('p', { class: 'muted', style: { fontSize: '.85em' } }, 'Klávesa M zapne/vypne hudbu. Nastavení si pamatuje tento prohlížeč.'),
     el('div', { class: 'row', style: { justifyContent: 'flex-end' } }, el('button', { class: 'btn', onclick: () => dlg.close() }, 'Hotovo')));
   dlg.addEventListener('close', () => dlg.remove());
@@ -451,19 +754,32 @@ function openAudioSettings() {
 }
 
 /* ---------- Animované pořadí: načítání skóre a posuny hráčů ---------- */
+/** Pořadí týmů: pruh podle skóre (v kvízu průměr bodů na hráče, v koulované zásahy). */
+function teamBoard() {
+  const list = s.teamRanking || [];
+  const max = Math.max(1, ...list.map((x) => x.score));
+  const unit = s.mode === 'snow' ? t('h.teamHits') : t('h.teamAvg');
+  return el('div', { class: 'team-board' }, list.map((x) => el('div', { class: 'team-row', style: `--tc:${TEAMS[x.id].color}` },
+    el('span', {}, `${x.rank}.`),
+    el('div', {}, teamName(x.id, lang()), el('small', {}, t('h.teamMembers', { n: x.members })), el('div', { class: 'bar-in', style: { width: `${(x.score / max) * 100}%` } })),
+    el('span', {}, x.score, el('small', {}, unit)))));
+}
+
 function leaderboard() {
-  const rows = (s.ranking || []).slice(0, 8);
+  const rows = (s.ranking || []).slice(0, s.teamRanking ? 5 : 8);
   const prev = (id) => prevScores.get(id) ?? 0;
   const before = [...rows].sort((a, b) => prev(b.id) - prev(a.id));
-  const H = 5; // výška řádku v em
-  const wrap = el('div', { class: 'lb', style: { height: `${rows.length * H}em` } });
+  const teamH = s.teamRanking ? s.teamRanking.length * 86 + 40 : 0;
+  // Výška řádku podle místa na obrazovce, aby se pořadí vešlo celé (projektor 1280×720 i 1920×1080).
+  const H = Math.max(46, Math.min(84, Math.floor((main.clientHeight - 100 - teamH) / Math.max(1, rows.length))));
+  const wrap = el('div', { class: 'lb', style: { height: `${rows.length * H}px` } });
   const nodes = new Map();
   before.forEach((r, i) => {
     const gain = r.score - prev(r.id);
     const scoreEl = el('span', { class: 'lb-score' }, prev(r.id));
     const rankEl = el('span', {}, `${i + 1}.`);
-    const row = el('div', { class: 'lrow lb-row', style: { top: `${i * H}em` } },
-      rankEl, el('span', { class: 'lb-name' }, avatarEl(r.avatar, 40), r.nick), el('span', { class: 'lb-gain' }, gain > 0 ? `+${gain}` : ''), scoreEl);
+    const row = el('div', { class: 'lrow lb-row', style: { top: `${i * H}px`, height: `${H - 10}px`, fontSize: `${Math.min(22, Math.round(H * 0.36))}px`, paddingTop: 0, paddingBottom: 0 } },
+      rankEl, el('span', { class: 'lb-name' }, avatarEl(r.avatar, Math.round(H * 0.6)), r.nick), el('span', { class: 'lb-gain' }, gain > 0 ? `+${gain}` : ''), scoreEl);
     nodes.set(r.id, { row, scoreEl, rankEl, from: i });
     wrap.append(row);
   });
@@ -472,7 +788,7 @@ function leaderboard() {
     let delay = 0;
     rows.forEach((r, i) => {
       const n = nodes.get(r.id);
-      n.row.style.top = `${i * H}em`;
+      n.row.style.top = `${i * H}px`;
       n.rankEl.textContent = `${i + 1}.`;
       if (i < n.from) {
         n.row.classList.add('up');
@@ -494,12 +810,48 @@ function leaderboard() {
       setTimeout(reorder, 350);
     }, 75);
   }, 600);
-  return el('div', { class: 'leaderboard' }, el('h1', { class: 'center' }, t('h.standings')), wrap);
+  return el('div', { class: 'leaderboard' }, el('h1', { class: 'center' }, t('h.standings')), s.teamRanking ? teamBoard() : null, wrap);
+}
+
+/** Konec týmové hry: stupně vítězů pro týmy a pod nimi nejlepší hráči. */
+function teamEndScreen() {
+  const r = s.teamRanking;
+  setTimeout(confetti, 3200);
+  const place = (i, cls, delay) => (r[i]
+    ? el('div', { class: `podium-col ${cls}`, style: `animation-delay:${delay}s;--tc:${TEAMS[r[i].id].color}` },
+      el('div', { class: 'team-badge-big' }, TEAMS[r[i].id].emoji),
+      el('div', { class: 'podium-nick' }, teamName(r[i].id, lang()).replace(/^\S+ /, '')),
+      el('div', { class: 'podium-step' }, el('div', { class: 'podium-medal' }, ['🥇', '🥈', '🥉'][r[i].rank - 1] || '🏅'),
+        el('div', {}, s.mode === 'snow' ? t('h.teamHitsN', { n: r[i].score }) : t('h.teamAvgN', { n: r[i].score }))))
+    : el('div', { class: `podium-col ${cls}`, style: { visibility: 'hidden' } }));
+  const best = (s.ranking || []).slice(0, 3).map((x) => el('div', { class: 'podium-rest-row' }, `${x.rank}.`, avatarEl(x.avatar, 30), x.nick,
+    el('span', { class: 'team-tag', style: `--tc:${TEAMS[x.team]?.color}` }, TEAMS[x.team]?.emoji), el('span', { style: { opacity: .7, fontWeight: 600 } }, t('pts', { n: x.score }))));
+  const scholar = s.snow?.scholar;
+  return el('div', { class: 'podium-wrap team-podium' }, el('h1', { class: 'center', style: { fontSize: '2.5em', margin: 0 } }, t('h.results')),
+    el('div', { class: 'podium' }, place(1, 'p2', 1.2), place(0, 'p1', 2.4), place(2, 'p3', 0.2)),
+    r.length > 3 ? el('div', { class: 'podium-rest' }, r.slice(3).map((x) => el('div', { class: 'podium-rest-row' }, `${x.rank}.`, teamName(x.id, lang()), el('span', {}, x.score)))) : null,
+    best.length ? el('div', { class: 'podium-rest' }, el('b', { style: { alignSelf: 'center' } }, `⭐ ${t('h.bestPlayers')}`), best) : null,
+    scholar ? el('div', { class: 'podium-rest' }, el('div', { class: 'podium-rest-row' }, `📚 ${t('h.snowScholar')}:`, avatarEl(scholar.avatar, 30), scholar.nick, el('span', { style: { opacity: .8 } }, `✔ ${scholar.correct}`))) : null,
+    s.feedback ? feedbackPanel() : null);
 }
 
 function endScreen() {
-  if (s.mode === 'present') return el('div', { class: 'big-msg' }, el('span', { class: 'icon' }, '👏'), t('h.presentEnd'));
   const r = s.ranking || [];
+  if (s.teamRanking?.length && r.length) return teamEndScreen();
+  const fb = s.feedback ? feedbackPanel() : null;
+  // Prezentace bez bodů: poděkování a avatary všech, kdo se připojili.
+  if (!s.scored || !r.length) {
+    const crowd = s.players.filter((p) => !p.needsNick);
+    return el('div', { class: 'thanks' }, el('div', { style: { fontSize: '3.4em', lineHeight: 1 } }, '👏'),
+      el('h1', {}, s.mode === 'present' ? t('h.presentEnd') : t('h.thanks')),
+      crowd.length ? el('div', { class: 'thanks-crowd' }, crowd.map((p, i) => {
+        const a = avatarEl(p.avatar, crowd.length > 24 ? 52 : 72, { anim: true, delay: (i % 7) * 0.19 });
+        a.style.animationDelay = `${Math.min(i * 0.07, 2.5)}s`;
+        a.title = p.nick;
+        return a;
+      })) : null, fb);
+  }
+  setTimeout(confetti, 3200);
   // Stupně se odhalují postupně: 3. místo, 2. místo, nakonec vítěz.
   const place = (i, cls, delay) => (r[i]
     ? el('div', { class: `podium-col ${cls}`, style: { animationDelay: `${delay}s` } },
@@ -510,7 +862,39 @@ function endScreen() {
   const rest = r.slice(3, 6).map((x) => el('div', { class: 'podium-rest-row' }, `${x.rank}.`, avatarEl(x.avatar, 30), x.nick, el('span', { style: { opacity: .7, fontWeight: 600 } }, t('pts', { n: x.score }))));
   return el('div', { class: 'podium-wrap' }, el('h1', { class: 'center', style: { fontSize: '2.5em', margin: 0 } }, t('h.results')),
     el('div', { class: 'podium' }, place(1, 'p2', 1.2), place(0, 'p1', 2.4), place(2, 'p3', 0.2)),
-    rest.length ? el('div', { class: 'podium-rest' }, rest) : null);
+    rest.length ? el('div', { class: 'podium-rest' }, rest) : null, fb);
+}
+
+function confetti() {
+  if (s?.phase !== 'end' || document.documentElement.classList.contains('reduce-motion')) return;
+  const colors = ['#ffd34d', '#ff6b6b', '#4dabf7', '#69db7c', '#da77f2', '#ffa94d'];
+  const box = el('div', { class: 'confetti' }, [...Array(90)].map((_, i) => el('i', { style: {
+    left: `${Math.random() * 100}%`, background: colors[i % colors.length],
+    animationDuration: `${2.5 + Math.random() * 2.5}s`, animationDelay: `${Math.random() * 1.2}s`, rotate: `${Math.random() * 360}deg`,
+  } })));
+  document.body.append(box);
+  setTimeout(() => box.remove(), 7000);
+}
+
+/* ---------- Zpětná vazba žáků (na konci) ---------- */
+const FACES = ['😞', '🙁', '😐', '🙂', '😍'];
+function feedbackPanel() {
+  const f = s.feedback;
+  if (!f) return null;
+  if (!f.count) return el('div', { class: 'fb-panel' }, `💬 ${t('h.fbWaiting')}`);
+  const avg = f.avg.toFixed(1).replace('.', lang() === 'cs' ? ',' : '.');
+  return el('div', { class: 'fb-panel' }, `💬 ${t('h.feedback')}: ${avg} / 5 (${f.count})`,
+    el('span', { class: 'fb-dist' }, [...f.dist.keys()].reverse().filter((i) => f.dist[i]).map((i) => el('span', {}, `${FACES[i]} ${f.dist[i]}`))),
+    f.comments.length ? el('button', { class: 'btn small secondary', onclick: openFeedback }, t('h.fbComments', { n: f.comments.length })) : null);
+}
+function openFeedback() {
+  const dlg = el('dialog', { class: 'host-dlg' }, el('h2', {}, `💬 ${t('h.feedback')}`),
+    el('div', { class: 'fb-list' }, s.feedback.comments.map((c) => el('div', { class: 'fb-item' },
+      el('div', { class: 'muted' }, `${FACES[c.rating - 1]} ${c.nick}`), c.text))),
+    el('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '1em' } }, el('button', { class: 'btn', autofocus: true, onclick: () => dlg.close() }, t('h.closeQr'))));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
 }
 
 /* ---------- Správa hráčů: přejmenování, nová přezdívka, odebrání ---------- */
@@ -527,6 +911,10 @@ function openPlayerMenu(p) {
     el('div', { class: 'row' }, el('div', { style: { flex: 1 } }, input),
       el('button', { class: 'btn', onclick: () => emit('host:rename', { playerId: p.id, nick: input.value }, (r) => (r?.ok ? dlg.close() : (err.textContent = r?.error || 'Nelze přejmenovat'))) }, 'Uložit')),
     err,
+    s.teams ? el('div', {}, el('label', {}, 'Tým'), el('div', { class: 'row' }, [...Array(s.teams)].map((_, team) => el('button', {
+      class: `btn small${p.team === team ? '' : ' secondary'}`, style: `background:${p.team === team ? TEAMS[team].color : ''}`,
+      onclick: () => { emit('host:team', { playerId: p.id, team }); dlg.close(); },
+    }, teamName(team))))) : null,
     el('div', { style: { display: 'flex', flexDirection: 'column', gap: '.5em', marginTop: '.8em' } },
       el('button', { class: 'btn secondary', onclick: () => { emit('host:requireNick', p.id); dlg.close(); toast(`${p.nick} si musí zvolit novou přezdívku`); } },
         '✏️ Vyžádat novou přezdívku (do té doby mimo hru)'),
@@ -584,11 +972,13 @@ document.addEventListener('keydown', (e) => {
   if (!s || e.target.closest('input, textarea, select') || document.querySelector('dialog[open]')) return;
   if (e.key === 'f' || e.key === 'F') toggleFull();
   if (e.key === 'q' || e.key === 'Q') openQr();
+  if ((e.key === 'n' || e.key === 'N') && s.question?.notes) toggleNotes();
+  if ((e.key === 'd' || e.key === 'D') && s.qa) toggleQa();
   if (e.key === 'm' || e.key === 'M') { audio.settings.music = !audio.settings.music; audio.saveSettings(); toast(audio.settings.music ? '🎵 Hudba zapnuta' : '🔇 Hudba vypnuta'); }
   if (e.key === 'ArrowLeft' || e.key === 'PageUp') emit('host:prev');
   if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
     e.preventDefault();
-    if (s.phase === 'end') return;
+    if (s.phase === 'end' || s.phase === 'play') return;
     if (s.phase === 'question' && s.question?.type !== 'slide') emit('host:close');
     else emit('host:next');
   }

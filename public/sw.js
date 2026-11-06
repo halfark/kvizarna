@@ -1,6 +1,6 @@
 // Service worker: umožní instalaci na plochu a zobrazí poslední známou verzi stránek bez připojení.
 // Vždy se nejdřív ptáme serveru (síť má přednost), cache je jen záloha – aktualizace se tak projeví hned.
-const CACHE = 'kvz-v2';
+const CACHE = 'kvz-v4';
 const SHELL = ['/', '/play.html', '/css/app.css', '/js/common.js', '/js/play.js', '/js/i18n.js', '/js/avatar.js', '/icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {

@@ -14,6 +14,9 @@ export const config = {
   dataDir: path.resolve(env.DATA_DIR || './data'),
   sessionSecret: env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
   maxUploadMb: Number(env.MAX_UPLOAD_MB || 50),
+  // Import prezentací: PowerPoint se převádí přes LibreOffice (v Docker obrazu je; jinde se hledá v obvyklých cestách).
+  maxImportMb: Number(env.MAX_IMPORT_MB || 100),
+  soffice: env.SOFFICE_PATH || '',
 
   ms: {
     tenantId: env.MS_TENANT_ID || '',
@@ -27,6 +30,10 @@ export const config = {
     teacherEmailRegex: env.TEACHER_EMAIL_REGEX ? new RegExp(env.TEACHER_EMAIL_REGEX, 'i') : null,
     teacherGroupId: env.TEACHER_GROUP_ID || '',
   },
+  // Přihlášení e-mailem a heslem bez Microsoftu (např. notebook za tunelem): "email:hash,email2:hash",
+  // hash vytvoří `node scripts/heslo.mjs`. Role podle ADMIN_EMAILS / TEACHER_EMAILS, jinak učitel.
+  localAccounts: Object.fromEntries((env.LOCAL_ACCOUNTS || '').split(',').map((x) => x.trim()).filter(Boolean)
+    .map((x) => { const i = x.indexOf(':'); return [x.slice(0, i).trim().toLowerCase(), x.slice(i + 1).trim()]; })),
   // Pouze pro lokální zkoušení bez Microsoft účtu. Na produkci nikdy nezapínat.
   devLogin: env.DEV_LOGIN === 'true',
 

@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="/css/app.css">
 </head>
 <body class="host">
+<div class="host-progress hidden" id="progress"><div></div></div>
 <div class="host-screen">
   <div class="host-top">
     <span class="pill" id="tTitle"></span>
@@ -24,14 +25,13 @@
     <button class="join-pill hidden" id="tPin" type="button"><img id="tPinQr" alt=""><span id="tPinText"></span></button>
     <span class="pill" id="tPlayers"></span>
     <span class="pill hidden" id="tSound" style="cursor:pointer"></span>
-    <button class="btn small secondary" id="btnAudio" title="Hudba a zvuky (M = hudba zap/vyp)" style="background:rgba(255,255,255,.2);color:#fff">🔊</button>
-    <button class="btn small secondary" id="btnFull" title="Celá obrazovka (F)" style="background:rgba(255,255,255,.2);color:#fff">⛶</button>
+    <button class="btn small secondary" id="btnAudio" title="Hudba, zvuky a animace (M = hudba zap/vyp)">🔊</button>
+    <button class="btn small secondary" id="btnFull" title="Celá obrazovka (F)">⛶</button>
   </div>
   <div class="host-main" id="main"></div>
   <div class="host-controls" id="controls"></div>
 </div>
-<script src="/socket.io/socket.io.js"></script>
-<script src="/vendor/tone.js"></script>
+<script src="/socket.io/socket.io.min.js" defer></script>
 <script type="module" src="/js/host.js"></script>
 </body>
 </html>

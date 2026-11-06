@@ -14,14 +14,30 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
   Žáci i učitel dávají 👍 odpovědím ostatních, žák může poslat víc odpovědí (limit nastaví učitel), jména autorů lze skrýt.
 - **Média místo textu**: obrázek, video (MP4/WebM), zvuk (MP3/M4A/OGG/WAV) nebo YouTube. U videa/zvuku lze
   odpovídání spustit ručně až po přehrání.
-- **Hudba a zvuky na projektoru** (Tone.js – hudba se skládá přímo v prohlížeči, bez cizích nahrávek): původní kvízová znělka a 5 dalších stylů,
-  každý jako zhruba minutová skladba,
-  nebo vlastní nahraná skladba; v lobby a v kvízu jen během odpovídání. Tikání posledních 5 sekund, zvuk konce času,
-  odhalení odpovědi, připojení hráče, animované načítání skóre a posuny v pořadí, fanfára. Vše jde vypnout (🔊, klávesa M).
-- **Avatary zvířátek**, které si žák naklikne při připojení; zobrazují se v lobby, v pořadí a na stupních vítězů.
+- **Hudba na projektoru** z jedné skladby rozdělené na smyčky: lobby, běžné a těžké otázky, finále, průběžné pořadí
+  a závěr na stupních vítězů; přechody v rytmu, při ukázce odpovědí ztlumená. Zvukové efekty (odpočet, odhalení, fanfára…). Vše jde vypnout (🔊, klávesa M). Viz [Zvuky](#zvuky).
+- **Avatary zvířátek**, které si žák naklikne při připojení; zobrazují se v lobby, při odpovídání (kdo už odpověděl),
+  v pořadí a na stupních vítězů.
+- **Animace i na školních počítačích**: Windows s vypnutými „Animačními efekty“ hlásí prohlížeči (Edge, Chrome) „omezit pohyb“;
+  projektor přesto animuje. V nastavení projektoru (🔊) jde zvolit „podle systému“ nebo animace vypnout.
 - **Ovládání v angličtině** u anglických kvízů (automaticky u předmětu Anglický jazyk, nebo ručně v editoru).
 - **Instalace na plochu** telefonu, tabletu i počítače (Android, iOS). Ikony se generují příkazem `node scripts/make-icons.mjs`.
-- **Režim prezentace**: bez bodů a časomíry, krokování šipkami ←/→, živé výsledky anket a word cloudu.
+- **Režim prezentace**: bez časomíry, krokování šipkami ←/→, pruh průběhu, živé výsledky anket a word cloudu.
+  Když prezentace obsahuje bodované otázky, žáci sbírají body a na konci jsou stupně vítězů; jinak poděkování s avatary všech.
+- **Import prezentace z PowerPointu** (.pptx, .ppt, .odp) nebo PDF: každý snímek se převede na obrázek ve stejném vzhledu,
+  nadpisy a poznámky řečníka se převezmou, skryté snímky se vynechají. Mezi snímky pak vložíte otázky.
+  Poznámky vidí jen učitel – na projektoru je ukáže klávesa N. Převod PowerPointu dělá LibreOffice (v Docker obrazu je);
+  bez něj se z .pptx převezmou jen texty a obrázky a pro přesný vzhled stačí prezentaci uložit jako PDF.
+- **Zpětná vazba žáků** na konci kvízu i prezentace: smajlík 1–5 a nepovinný vzkaz učiteli. Projektor ukazuje průměr,
+  učitel vidí vzkazy u výsledků her, u kvízu a v CSV.
+- **Berounská koulovaná** (❄️): 3D týmová sněhová bitva na telefonech. Žáci běhají po zasněženém náměstí, koule získávají
+  správnými odpověďmi a koulují soupeře; projektor ukazuje celé náměstí a skóre týmů. Do hry lze vybrat **víc sad kvízů**
+  najednou (společný balík otázek). Hra potřebuje WebGL (všechny běžné telefony a prohlížeče).
+- **Týmy** (2–4) v kvízu, prezentaci i koulované – automaticky, nebo si žáci vyberou v lobby. V kvízu rozhoduje průměr bodů na hráče.
+- **Dotazy žáků (Q&A)**: dotazy z telefonu s hlasováním 👍, schvalování, zvýraznění na projektoru (klávesa D).
+- **Lobby**: emoji reakce, sněhové koule po spolužácích na projektoru a šatna avatara.
+- **Motivy** projektoru a telefonů (Klasický, Zima, Les, Vesmír, Moře, Podzim) a **tmavý režim** stránek učitele.
+- **Statistiky používání** (záložka Statistiky): hry, účasti, úspěšnost, hodnocení, trendy po týdnech; správce za celou školu.
 - **AI generování** přes vlastní AI každého učitele (ChatGPT, Claude, Gemini…) – kopírováním nebo přímým propojením (MCP).
 - Body podle rychlosti, průběžné pořadí, stupně vítězů; **export výsledků do CSV** (otevře se v Excelu).
 - **Předmět a ročník u každého kvízu** – kvízy se řadí do složek *předmět → ročník*, filtrují se podle ročníku
@@ -57,11 +73,15 @@ location / {
     proxy_set_header Connection "upgrade";
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Proto $scheme;
-    client_max_body_size 60m;
+    client_max_body_size 110m;
 }
 ```
 
 Data (databáze SQLite a nahraná média) jsou ve složce `./data` – tu zálohujte.
+
+Obraz obsahuje LibreOffice pro import prezentací z PowerPointu (obraz je kvůli tomu o několik set MB větší).
+Bez něj sestavte s `--build-arg LIBREOFFICE=false` (v Coolify: *Build Variables*) – import PDF funguje i tak.
+Prezentace se nahrávají do `MAX_IMPORT_MB` (výchozí 100 MB); u nginx zvyšte `client_max_body_size` na stejnou hodnotu.
 
 ## Registrace aplikace v Microsoft Entra ID
 
@@ -110,6 +130,28 @@ node --env-file=.env.local server/index.js
 Otevřete <http://localhost:3000/teacher.html> – objeví se testovací přihlášení (jen jméno a role).
 Na produkci `DEV_LOGIN` nikdy nezapínejte.
 
+### Přihlášení e-mailem a heslem
+
+Bez Microsoftu (třeba když běží aplikace na notebooku za tunelem `scripts	est-se-zaky.ps1`) se učitelé mohou
+přihlašovat e-mailem a heslem. Záznam pro `.env` vytvoří `node scripts/heslo.mjs ucitel@skola.cz` (heslo se uloží
+jen jako hash); víc účtů oddělte čárkou v `LOCAL_ACCOUNTS`. Po 8 špatných pokusech z jedné adresy je přihlašování
+na 15 minut zablokované. Testovací přihlášení (`DEV_LOGIN`) funguje vždy jen přímo na počítači se serverem.
+
+## Berounská koulovaná
+
+Spustíte ji v dialogu ▶ Spustit volbou **❄️ Berounská koulovaná**; zvolíte délku (3–15 min), počet týmů (2–4) a případně
+další sady kvízů. Použijí se otázky typu výběr odpovědi, pravda/nepravda, napsaná odpověď, seřazení, špendlík
+a odhalování obrázku s možnostmi.
+
+- Žák začíná se 3 koulemi, za správnou odpověď dostane 3 další (nejvýš 12), po špatné 3 s počká.
+- Zásah = 1 bod pro tým, třetí zásah soupeře ho na 4 s zmrazí (+2 body) a pak se objeví na základně svého týmu.
+- Telefon ukazuje náměstí z nadhledu kolem vlastní postavičky (sever je vždy nahoře). Palcem v levé polovině
+  obrazovky se objeví joystick, klepnutí do hřiště hodí kouli přesně tam, tlačítko ❄️ hodí na soupeře v červeném
+  kroužku (podržením opakovaně), 📚 otevře otázky. Na počítači WASD/šipky, kliknutí myší hází, mezerník hází na cíl, E otázky.
+- Postavičky jsou malé, ale zásahová zóna je větší než postavička, takže se dá trefit i na malém displeji.
+- Na slabším telefonu se samo sníží rozlišení scény; statické objekty jsou sloučené, aby se kreslilo co nejméně.
+- Server hlídá rychlost pohybu, překážky i počet koulí, takže podvádění úpravou stránky nepomůže.
+
 ## Ovládání projektoru
 
 | Klávesa | Akce |
@@ -119,8 +161,36 @@ Na produkci `DEV_LOGIN` nikdy nezapínejte.
 | F | celá obrazovka |
 | Q | zvětšit QR kód pro připojení |
 | M | hudba zap/vyp |
+| N | poznámky ke snímku/otázce (vidí je i třída, pokud projektor zrcadlí obrazovku) |
+| D | dotazy žáků (Q&A) |
 
-Kliknutím na jméno v lobby hráče odeberete (nevhodná přezdívka). Tlačítkem „Zamknout připojování“ zabráníte dalším vstupům.
+Kliknutím na jméno v lobby hráče přejmenujete, přesunete do jiného týmu nebo odeberete (nevhodná přezdívka). Tlačítkem „Zamknout připojování“ zabráníte dalším vstupům.
+
+## Zvuky
+
+Na výběr jsou dvě skladby (v nastavení projektoru 🔊 → Skladba): *The Morning Lead* (`public/audio/hudba.mp3`, svěží
+kytara) a *Final Answer* (`public/audio/final-answer.mp3`, energická). Každá je rozdělená na úseky; kde který začíná
+a končí (v sekundách), popisuje `public/audio/zvuky.json` v poli `tracks`. Úseky skladby *The Morning Lead*:
+
+| Úsek | Kdy hraje | Čas |
+|---|---|---|
+| `lobby` | čekání na hráče (smyčka) | 0:00–0:16 |
+| `question_normal` | odpovídání (smyčka) | 0:16–0:48 |
+| `leaderboard` | průběžné pořadí (smyčka) | 0:48–1:20 |
+| `question_hard` | otázky za dvojnásobné body – gradace (smyčka) | 1:36–1:52 |
+| `final_sprint` | posledních ~20 % otázek, u kvízu od 4 otázek (smyčka) | 1:52–2:24 |
+| `podium_outro` | konec hry, stupně vítězů (jednou) | 2:24–2:42 |
+
+Při ukázce správných odpovědí hraje dál hudba otázky, jen ztlumená. V režimu prezentace hraje jen lobby a závěr.
+Hudba se přepíná na začátku taktu (podle `"bpm"` a `"beatsPerBar"` v `zvuky.json`, skladba má 120 BPM), smyčky se
+na hranici prolnou (40 ms), takže necvakají, i když skladba v místě střihu „skáče“. Chybějící úsek se nahradí podobným (např. `final_sprint` → `question_hard` → `question_normal`).
+
+Další skladbu přidáte zápisem do `tracks` (`id`, `label`, `file`, `bpm`, `sprites`) a nahráním souboru do `public/audio/`.
+
+Efekty (tikání, konec času, odhalení, připojení hráče, načítání skóre, posun v pořadí, fanfára) jsou krátké zvuky
+syntetizované přímo v prohlížeči (pár oscilátorů, nezatěžují počítač). Chcete-li vlastní, přidejte do souboru úseky
+`tick`, `tickLast`, `timeUp`, `reveal`, `join`, `scoreTick`, `swoosh`, `fanfare` (`{ "start": 180, "end": 180.2 }`) – mají přednost. Jinou skladbu nasadíte výměnou
+souboru a časů v `zvuky.json` (pole `file` je název souboru; MP3 i Ogg fungují v Chrome, Edge i Firefoxu).
 
 ## Struktura
 
@@ -132,12 +202,18 @@ server/auth.js       přihlášení Microsoft (MSAL), role
 server/ai.js         generování otázek přes API školy (Anthropic / OpenAI / Azure)
 server/mcp.js        MCP konektor pro AI asistenty učitelů
 server/format.js     popis formátu kvízu pro AI
+server/slides.js     import prezentací: čtení .pptx, převod přes LibreOffice do PDF
+server/snow.js       Berounská koulovaná: pohyb, let koulí, zásahy, otázky za koule
+server/grading.js    vyhodnocení odpovědí (kvíz i koulovaná)
 public/              stránky: index (vstup PINem), play (student), teacher, editor, host (projektor)
+public/js/slides-import.js  vykreslení PDF po snímcích (pdf.js) a nahrání jako obrázky
+public/js/snow3d.js  3D scéna koulované (three.js), public/js/snow-map.js mapa sdílená se serverem
 ```
 
 Požadavky mimo Docker: Node.js 22.13+ (používá vestavěné `node:sqlite`, žádné nativní moduly).
+Pro věrný import PowerPointu nainstalujte LibreOffice (najde se sám, jinak `SOFFICE_PATH`).
 
 ## Verze a licence
 
-Aktuální verze je **1.2.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
+Aktuální verze je **1.3.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
 Projekt je pod licencí [MIT](LICENSE).

@@ -1,5 +1,49 @@
 # Změny
 
+## 1.3.0 – 2026-11-06
+
+- **Aktualizované serverové knihovny**: Express 5, multer 2 (nahrávání souborů), Microsoft přihlášení msal-node 7,
+  pdf.js 6.5 a three.js 0.187 – `npm audit` bez zranitelností. Poškozený nebo příliš velký požadavek vrací srozumitelnou chybu 400 místo chyby serveru.
+- **Výběr avatara** při připojení i v šatně: záložky Zvíře / Barva / Oči / Doplněk / Na krk a každá volba jako náhled avatara,
+  celý formulář se vejde na displej telefonu; na projektoru avatar po převlečení poskočí.
+- **Berounská koulovaná** – nový režim: 3D týmová sněhová bitva na zasněženém náměstí s kašnou (three.js). Každý žák
+  běhá svou postavičkou s vlastním avatarem v pohledu z nadhledu (joystick pod palcem, klepnutím do hřiště hod na místo,
+  ❄️ hod na soupeře v zaměřovači, na počítači WASD a myš), koule získává
+  správnými odpověďmi (+3, po chybě krátká pauza), zásah = bod pro tým, tři zásahy soupeře zmrazí. Projektor ukazuje
+  celé náměstí shora, skóre týmů, nejlepší koulaře a nejpilnějšího počtáře; délka hry 3–15 minut, učitel může přidat čas.
+- **Víc sad kvízů v jedné hře**: při spuštění lze přidat další kvízy – v koulované tvoří společný balík otázek,
+  v kvízu a prezentaci se připojí za sebe.
+- **Týmový mód** (2–4 týmy) i pro běžný kvíz a prezentaci: rozdělení automaticky, nebo si žáci vyberou v lobby;
+  učitel může hráče přesunout nebo týmy rozlosovat. Pořadí týmů podle průměru bodů na hráče, týmové stupně vítězů, tým v CSV.
+- **Dotazy žáků (Q&A)**: žáci se kdykoli ptají z telefonu a hlasují 👍, učitel dotazy schvaluje, označuje jako zodpovězené
+  a nejzajímavější ukáže velce na projektoru (klávesa D). Dotazy zůstanou u výsledků hry.
+- **Živější lobby**: emoji reakce a sněhové koule po avatarech spolužáků na projektoru, šatna avatara přímo v lobby.
+- **Vzhledy**: motivy projektoru a telefonů (Klasický, Zima, Les, Vesmír, Moře, Podzim) s jemnou animací pozadí,
+  tmavý režim stránek učitele (🌓 v záhlaví, výchozí podle systému), nové doplňky avatarů (kulich, parohy, kytička,
+  pirátský šátek, svatozář, zamilované oči, sluneční brýle a nově i šála, motýlek, medaile, kravata).
+- **Statistiky používání**: záložka Statistiky – počet her a účastí, úspěšnost odpovědí, hodnocení, hry po týdnech,
+  nejhranější kvízy, režimy a typy otázek; správce vidí celou školu a přehled učitelů.
+- **Přihlášení učitele e-mailem a heslem** (LOCAL_ACCOUNTS, hash hesla, ochrana proti zkoušení hesel) – funguje i přes tunel.
+- **Výběr hudby**: dvě skladby (The Morning Lead, Final Answer), volba v nastavení projektoru 🔊.
+- **Nová hudba ze skladby rozdělené na úseky** (`public/audio/hudba.mp3`, úseky v `zvuky.json`): lobby, běžné a těžké otázky
+  (dvojnásobné body), finále (posledních ~20 % otázek), výsledky a pořadí, závěr na stupních vítězů. Smyčky se na švu
+  prolínají, takže necvakají; hudba se přepíná na začátku taktu a při ukázce správných odpovědí se ztlumí. Zvukové efekty
+  jsou nově lehké (pár oscilátorů), zesílené nad hudbu, s omezovačem proti přebuzení; hlasitost hudby a efektů
+  se nastavuje zvlášť (🔊). Syntetizovaná hudba (Tone.js) je pryč – na slabších počítačích u projektoru se sekala.
+  Projektor je o 340 kB menší.
+- **Import prezentace z PowerPointu** (.pptx, .ppt, .odp) a PDF: snímky ve stejném vzhledu jako obrázky přes celou plochu,
+  nadpisy a poznámky řečníka, bez skrytých snímků. Tlačítko „📊 Z PowerPointu“ v přehledu a „📊 Vložit prezentaci“ v editoru.
+  Převod dělá LibreOffice (v Docker obrazu), bez něj se z .pptx převezmou texty a obrázky.
+- Poznámky pro učitele u každé otázky i snímku, na projektoru klávesa N.
+- Prezentace: pruh průběhu, snímek i na telefonech žáků, body a stupně vítězů u bodovaných otázek, poděkování s avatary.
+- Animace: projektor animuje i na Windows s vypnutými animačními efekty (Edge/Chrome hlásí „omezit pohyb“), volba v nastavení 🔊.
+  Nově ubývající prstenec odpočtu, naskakující avatary žáků, kteří odpověděli, rostoucí sloupce výsledků, konfety u vítězů.
+- Zpětná vazba žáků na konci hry (smajlík 1–5 a vzkaz): souhrn na projektoru, vzkazy u výsledků her, hodnocení na kartě kvízu, v CSV.
+- Vzhled a kontrast: tmavé „sklo“ pro ovládání na projektoru (kontrast přes 7:1), čitelné vyhodnocené odpovědi, projektor
+  se vejde na 1280×720 i s plnou lobby a celým pořadím, přehlednější karty kvízů (méně časté akce v nabídce ⋯), editor v jedné mřížce.
+- Rychlost: komprese (gzip/brotli), menší klient Socket.IO, QR kód jako SVG místo obrázku v každé zprávě, žákům se neposílají
+  nezměněné stavy, další snímek se načítá dopředu, velké fotky se před nahráním zmenšují, seznam kvízů bez čtení všech otázek.
+
 ## 1.2.0 – 2026-10-30
 
 - Hudba hraje kapela: kytara (akordy, prstoklad, rockové tlumené údery, sólo), baskytara, bicí a elektrické piano;

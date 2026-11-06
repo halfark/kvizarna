@@ -45,6 +45,49 @@ function upsertUser({ oid, email, name, groups }) {
   return { id: Number(res.lastInsertRowid), ms_oid: oid, email, name, role };
 }
 
+/**
+ * Vývojové přihlášení (DEV_LOGIN) jen z počítače, na kterém server běží: přímé spojení z localhostu,
+ * bez proxy (tunel Cloudflare, Tailscale Funnel… přidávají X-Forwarded-For / Cf-Connecting-Ip) a s adresou localhost.
+ * Žáci, kteří se připojí přes síť nebo tunel, se tak učitelem stát nemohou.
+ */
+export function devLoginAllowed(req) {
+  if (!config.devLogin) return false;
+  const ip = req.socket.remoteAddress || '';
+  const host = String(req.headers.host || '').replace(/:\d+$/, '').toLowerCase();
+  return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ip) && !req.headers['x-forwarded-for'] && !req.headers.forwarded && !req.headers['cf-connecting-ip']
+    && ['localhost', '127.0.0.1', '[::1]'].includes(host);
+}
+
+/* ---------- Přihlášení e-mailem a heslem (LOCAL_ACCOUNTS) ---------- */
+export const passwordLoginEnabled = () => Object.keys(config.localAccounts).length > 0;
+
+/** Hash hesla: scrypt$sůl$hash (base64). */
+export function hashPassword(password) {
+  const salt = crypto.randomBytes(16);
+  return `scrypt$${salt.toString('base64')}$${crypto.scryptSync(password, salt, 32).toString('base64')}`;
+}
+function checkPassword(password, stored) {
+  const [kind, salt, hash] = String(stored || 'scrypt$AAAAAAAAAAAAAAAAAAAAAA==$').split('$');
+  const got = crypto.scryptSync(String(password), Buffer.from(salt || '', 'base64'), 32);
+  const want = Buffer.from(hash || '', 'base64');
+  return kind === 'scrypt' && want.length === got.length && crypto.timingSafeEqual(got, want);
+}
+
+// Ochrana proti zkoušení hesel: po 8 chybách z jedné adresy 15 minut pauza.
+const failures = new Map();
+const clientIp = (req) => String(req.headers['cf-connecting-ip'] || req.ip || req.socket.remoteAddress);
+function blocked(ip) {
+  const f = failures.get(ip);
+  if (f && f.until < Date.now()) failures.delete(ip);
+  return (failures.get(ip)?.count || 0) >= 8;
+}
+function failed(ip) {
+  const f = failures.get(ip) || { count: 0, until: 0 };
+  f.count++;
+  f.until = Date.now() + 15 * 60_000;
+  failures.set(ip, f);
+}
+
 const safeReturn = (r) => (typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') ? r : '/');
 
 export const authRouter = express.Router();
@@ -52,7 +95,9 @@ export const authRouter = express.Router();
 authRouter.get('/login', async (req, res, next) => {
   const returnTo = safeReturn(req.query.return);
   if (!msal) {
-    if (config.devLogin) return res.redirect(`/dev-login.html?return=${encodeURIComponent(returnTo)}`);
+    if (devLoginAllowed(req)) return res.redirect(`/dev-login.html?return=${encodeURIComponent(returnTo)}`);
+    if (passwordLoginEnabled()) return res.redirect(`/login.html?return=${encodeURIComponent(returnTo)}`);
+    if (config.devLogin) return res.status(403).send('Testovací přihlášení funguje jen přímo na počítači se serverem (http://localhost:3000).');
     return res.status(500).send('Microsoft přihlášení není nakonfigurováno (MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET).');
   }
   try {
@@ -85,9 +130,29 @@ authRouter.get('/callback', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+authRouter.post('/password', express.urlencoded({ extended: false }), (req, res) => {
+  const back = (err) => res.redirect(`/login.html?error=${err}&return=${encodeURIComponent(safeReturn(req.body.return))}`);
+  if (!passwordLoginEnabled()) return res.status(404).end();
+  const ip = clientIp(req);
+  if (blocked(ip)) return back('blocked');
+  const email = String(req.body.email || '').trim().toLowerCase().slice(0, 200);
+  // Hash se počítá i pro neznámý e-mail, aby délka odpovědi neprozradila, které účty existují.
+  if (!checkPassword(req.body.password, config.localAccounts[email]) || !config.localAccounts[email]) {
+    failed(ip);
+    return back('1');
+  }
+  failures.delete(ip);
+  const user = upsertUser({ oid: `local:${email}`, email, name: email.split('@')[0] });
+  if (user.role === 'student') db.prepare("UPDATE users SET role = 'teacher' WHERE id = ?").run(user.id);
+  req.session.regenerate(() => {
+    req.session.userId = user.id;
+    res.redirect(safeReturn(req.body.return));
+  });
+});
+
 // Vývojové přihlášení bez Microsoftu – aktivní jen s DEV_LOGIN=true.
 authRouter.post('/dev', express.urlencoded({ extended: false }), (req, res) => {
-  if (!config.devLogin) return res.status(404).end();
+  if (!devLoginAllowed(req)) return res.status(404).end();
   const name = String(req.body.name || 'Test').slice(0, 60);
   const role = ['student', 'teacher', 'admin'].includes(req.body.role) ? req.body.role : 'teacher';
   const user = upsertUser({ oid: `dev:${name.toLowerCase()}`, email: `${name.toLowerCase().replace(/\s+/g, '.')}@dev.local`, name });

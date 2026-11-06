@@ -31,6 +31,130 @@ export async function api(path, opts = {}) {
   return data;
 }
 
+/*
+ Animace: Windows s vypnutými „Animačními efekty“ (častý stav školních počítačů) hlásí prohlížeči „omezit pohyb“.
+ Výchozí je proto animovat vždy; učitel může v nastavení projektoru zvolit „podle systému“ nebo animace vypnout.
+*/
+const MOTION_KEY = 'kvz:motion';
+export function motionSetting() {
+  try { return localStorage.getItem(MOTION_KEY) || 'on'; } catch { return 'on'; }
+}
+export function setMotion(value) {
+  try { localStorage.setItem(MOTION_KEY, value); } catch {}
+  applyMotion();
+}
+function applyMotion() {
+  const v = motionSetting();
+  const reduce = v === 'off' || (v === 'system' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  document.documentElement.classList.toggle('reduce-motion', reduce);
+}
+applyMotion();
+
+/* ---------- Tmavý režim (stránky učitele) ---------- */
+const DARK_KEY = 'kvz:dark';
+/** 'auto' = podle systému, 'on' / 'off' = ručně. */
+export function darkSetting() {
+  try { return localStorage.getItem(DARK_KEY) || 'auto'; } catch { return 'auto'; }
+}
+export function setDark(value) {
+  try { localStorage.setItem(DARK_KEY, value); } catch {}
+  applyDark();
+}
+function applyDark() {
+  const v = darkSetting();
+  const on = v === 'on' || (v === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  // Projektor a telefony žáků mají vlastní barevné motivy – tmavý režim je jen pro stránky učitele.
+  const stage = document.body?.classList.contains('host') || document.body?.classList.contains('player');
+  document.documentElement.dataset.dark = on && !stage ? '1' : '0';
+}
+applyDark();
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyDark);
+
+/** Tlačítko do záhlaví: přepíná podle systému → tmavý → světlý. */
+export function darkToggle() {
+  const labels = { auto: '🌓', on: '🌙', off: '☀️' };
+  const titles = { auto: 'Vzhled: podle systému', on: 'Vzhled: tmavý', off: 'Vzhled: světlý' };
+  const b = el('button', { class: 'btn ghost small', type: 'button' });
+  const draw = () => { b.textContent = labels[darkSetting()]; b.title = `${titles[darkSetting()]} (kliknutím změníte)`; };
+  b.onclick = () => { setDark({ auto: 'on', on: 'off', off: 'auto' }[darkSetting()]); draw(); };
+  draw();
+  return b;
+}
+
+/* ---------- Motivy hry (projektor i telefony) ---------- */
+export const THEMES = {
+  klasik: { label: 'Klasický (fialový)', ico: '💜' },
+  zima: { label: 'Zima (sníh)', ico: '❄️' },
+  les: { label: 'Les', ico: '🌲' },
+  vesmir: { label: 'Vesmír', ico: '🚀' },
+  more: { label: 'Moře', ico: '🌊' },
+  podzim: { label: 'Podzim', ico: '🍂' },
+};
+/** Nastaví motiv stránky a přidá dekoraci pozadí (sníh, hvězdy, bubliny, listí). */
+export function applyTheme(name) {
+  const theme = THEMES[name] ? name : 'klasik';
+  if (document.body.dataset.theme === theme) return;
+  document.body.dataset.theme = theme;
+  document.querySelector('.theme-deco')?.remove();
+  const glyph = { zima: '❄', vesmir: '✦', more: '○', podzim: '🍂', les: '🍃' }[theme];
+  if (!glyph) return;
+  const deco = el('div', { class: 'theme-deco', 'aria-hidden': 'true' }, [...Array(theme === 'vesmir' ? 40 : 22)].map(() => el('i', { style: {
+    left: `${Math.random() * 100}%`, top: theme === 'vesmir' ? `${Math.random() * 100}%` : null,
+    fontSize: `${0.6 + Math.random() * 1.1}em`, animationDuration: `${8 + Math.random() * 12}s`, animationDelay: `${-Math.random() * 20}s`,
+    opacity: (0.25 + Math.random() * 0.5).toFixed(2),
+  } }, glyph)));
+  document.body.prepend(deco);
+}
+
+/* ---------- Týmy (stejná čísla jako na serveru) ---------- */
+export const TEAMS = [
+  { cs: 'Sněhuláci', en: 'Snowmen', emoji: '⛄', color: '#1971c2' },
+  { cs: 'Lišky', en: 'Foxes', emoji: '🦊', color: '#d63c41' },
+  { cs: 'Sovy', en: 'Owls', emoji: '🦉', color: '#a86500' },
+  { cs: 'Žáby', en: 'Frogs', emoji: '🐸', color: '#267a37' },
+];
+export const teamName = (i, lang = 'cs') => (TEAMS[i] ? `${TEAMS[i].emoji} ${TEAMS[i][lang] || TEAMS[i].cs}` : '');
+
+// Obrázek další otázky/snímku stáhneme a dekódujeme dopředu, aby se po přepnutí ukázal hned.
+const preloaded = new Set();
+export function preloadImage(url) {
+  if (!url || preloaded.has(url)) return;
+  preloaded.add(url);
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = url;
+  img.decode?.().catch(() => {});
+}
+
+/** Velké fotky zmenšíme už v prohlížeči (max. 2560 px) – rychlejší nahrání i načítání na projektoru a telefonech. */
+export async function shrinkImage(file, max = 2560) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 500 * 1024) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k);
+    c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close();
+    const as = (type) => new Promise((r) => c.toBlob(r, type, 0.85));
+    let blob = await as('image/webp');
+    // Bez WebP (Safari) PNG necháme – JPEG by ztratil průhlednost.
+    if (blob?.type !== 'image/webp') blob = file.type === 'image/png' ? null : await as('image/jpeg');
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.\w+$/, blob.type === 'image/webp' ? '.webp' : '.jpg'), { type: blob.type });
+  } catch {
+    return file;
+  }
+}
+
+/** Česky správně: 1 otázka, 2 otázky, 5 otázek. */
+export const plural = (n, one, few, many) => `${n} ${n === 1 ? one : n >= 2 && n <= 4 ? few : many}`;
+
+/** Smajlík k průměrnému hodnocení 1–5. */
+export const FEEDBACK_FACES = ['😞', '🙁', '😐', '🙂', '😍'];
+export const ratingText = (avg, count) => `${FEEDBACK_FACES[Math.min(4, Math.max(0, Math.round(avg) - 1))]} ${avg.toFixed(1).replace('.', ',')} (${count})`;
+
 let toastTimer;
 export function toast(msg, isError = false) {
   document.querySelector('.toast')?.remove();
@@ -189,7 +313,7 @@ export function metaPicker(me, meta, onChange, extraSubjects = []) {
     to.value = meta.gradeTo > meta.grade ? meta.gradeTo : '';
     onChange?.();
   } }, opts(meta.grade, '— neurčen —'));
-  return el('div', { class: 'row', style: { alignItems: 'flex-end' } },
+  return el('div', { class: 'row meta-picker', style: { alignItems: 'flex-end' } },
     el('div', { style: { flex: 2, minWidth: '12em' } }, el('label', {}, 'Předmět'), subject, el('datalist', { id: listId }, all.map((s) => el('option', { value: s })))),
     el('div', { style: { flex: 1, minWidth: '9em' } }, el('label', {}, 'Ročník od'), from),
     el('div', { style: { flex: 1, minWidth: '9em' } }, el('label', {}, 'do'), to));
