@@ -1,7 +1,7 @@
 import { $, el, api, toast, SHAPES, clock, revealImage, renderWordcloud, keepAwake, preloadImage, applyTheme, TEAMS, teamName } from './common.js';
 import { t, tn, setLang, lang, optionText } from './i18n.js';
 import { ANIMALS, COLORS, EYES, ACCS, NECKS, avatarEl, avatarSvg, randomAvatar, normalizeAvatar } from './avatar.js';
-import { collide, aimPitch, SPEED } from './snow-map.js';
+import { collide, aimPitch, SPEED, getArena } from './snow-map.js';
 import './install.js';
 
 const pin = new URLSearchParams(location.search).get('pin')?.trim();
@@ -577,7 +577,7 @@ async function enterSnow(s) {
   document.body.classList.add('snow-on');
   const ui = snowUi = {
     stage, hud, scene: null, pose: null, input: { x: 0, y: 0 }, keys: new Set(), frozen: false, quizOpen: false,
-    lastSend: 0, roster: new Map(), scores: [], feed: [], alive: true,
+    lastSend: 0, roster: new Map(), scores: [], feed: [], alive: true, arena: getArena(s.snow?.arena),
   };
   ui.top = el('div', { class: 'snow-top' });
   ui.timer = el('span', { class: 'snow-timer' });
@@ -596,7 +596,7 @@ async function enterSnow(s) {
 
   const { SnowScene } = await import('./snow3d.js');
   if (snowUi !== ui) return;
-  ui.scene = new SnowScene(stage, { teams: s.teams });
+  ui.scene = new SnowScene(stage, { teams: s.teams, arena: ui.arena });
   ui.scene.setMe(s.snow.n);
   socket.emit('snow:hello', null, (r) => r?.roster && setSnowRoster(r.roster));
   let last = performance.now();
@@ -746,7 +746,7 @@ function snowStep(ui, dt) {
   const p = ui.pose;
   // Kamera se neotáčí: nahoru na obrazovce = sever (−z), doprava = +x. Postavička se natočí ve směru chůze.
   if (len > 0.08) {
-    [p.x, p.z] = collide(p.x + ix * SPEED * dt, p.z + iy * SPEED * dt);
+    [p.x, p.z] = collide(ui.arena, p.x + ix * SPEED * dt, p.z + iy * SPEED * dt);
     const want = Math.atan2(ix, iy);
     const d = Math.atan2(Math.sin(want - p.r), Math.cos(want - p.r));
     p.r += d * Math.min(1, dt * 14);

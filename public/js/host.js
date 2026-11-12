@@ -2,6 +2,7 @@ import { $, el, toast, SHAPES, clock, renderMedia, revealImage, renderWordcloud,
 import * as audio from './audio.js';
 import { t, setLang, lang, optionText } from './i18n.js';
 import { avatarEl } from './avatar.js';
+import { getArena } from './snow-map.js';
 
 const params = new URLSearchParams(location.search);
 const socket = io({ transports: ['websocket', 'polling'] });
@@ -32,6 +33,7 @@ socket.on('connect', () => {
       qa: params.get('qa') === '1',
       qaMode: params.get('qaMode') || 'visible',
       minutes: Number(params.get('minutes') || 5),
+      arena: params.get('arena') || undefined,
       extraQuizIds: (params.get('extra') || '').split(',').filter(Boolean).map(Number),
     }, (r) => {
       if (r?.error) return fatal(r.error);
@@ -211,7 +213,8 @@ function lobby() {
         el('div', { style: { fontSize: '1.3em', marginTop: '.5em' } }, t('h.enterPin')),
         el('div', { class: 'pin-big' }, formatPin(s.pin)),
         s.requireLogin ? el('div', { class: 'pill', style: { display: 'inline-block', marginTop: '.6em' } }, t('h.login')) : null,
-        s.mode === 'snow' ? el('div', { style: { marginTop: '.8em', maxWidth: '36em', fontSize: '1.05em' } }, t('h.snowRules', { m: s.snow?.minutes ?? 5 })) : null)),
+        s.mode === 'snow' ? el('div', { style: { marginTop: '.8em', maxWidth: '36em', fontSize: '1.05em' } }, t('h.snowRules', { m: s.snow?.minutes ?? 5 }),
+          s.snow?.arenaLabel ? el('div', { style: { marginTop: '.4em', fontWeight: 800 } }, `🗺️ ${t('h.arena')}: ${s.snow.arenaLabel}`) : null) : null)),
     el('div', { style: { marginTop: '1.2em', fontSize: '1.2em', fontWeight: 700 } },
       s.players.length ? t('h.joined', { n: s.players.length }) : t('h.waiting'),
       s.players.some((p) => p.needsNick) ? el('span', { style: { fontWeight: 400, marginLeft: '.6em' } }, t('h.renaming', { n: s.players.filter((p) => p.needsNick).length })) : null,
@@ -323,7 +326,7 @@ async function renderSnowPlay() {
     const view = snowView;
     const { SnowScene } = await import('./snow3d.js');
     if (snowView !== view) return;
-    view.scene = new SnowScene(stage, { overview: true, teams: s.teams });
+    view.scene = new SnowScene(stage, { overview: true, teams: s.teams, arena: getArena(s.snow?.arena) });
     socket.emit('host:snowHello', null, (r) => r?.roster && setSnowRoster(r.roster));
   }
   drawSnowHud();

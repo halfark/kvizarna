@@ -1,5 +1,13 @@
 # Změny
 
+## 1.5.0 – 2026-11-12
+
+- **Nové arény koulované** (nesouměrné): Lesní mýtina (les kolem, klády, kameny a zamrzlé jezírko), Zamrzlý rybník
+  (iglú, lavička), Školní dvůr (lavičky, keře, sněhuláci, iglú), Sněhové bludiště a Sněhové závěje. Navíc
+  **náhodně vygenerovaná aréna** – pokaždé jiná, vždy s volnými základnami a průchozí ze všech stran.
+  Arénu učitel vybere při spuštění, výchozí je 🎲 Překvapení; projektor ukazuje její název v lobby.
+- Nové překážky: klády, lavičky, kameny, keře, iglú a sněhové závěje; arény v lese mají místo domů smrkový les.
+
 ## 1.4.0 – 2026-11-06
 
 - **Pastelový vzhled kvízů**: každý kvíz má vlastní pastelovou paletu a vzor pozadí (bubliny, kytičky, hvězdičky,

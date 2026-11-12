@@ -30,8 +30,10 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
   bez něj se z .pptx převezmou jen texty a obrázky a pro přesný vzhled stačí prezentaci uložit jako PDF.
 - **Zpětná vazba žáků** na konci kvízu i prezentace: smajlík 1–5 a nepovinný vzkaz učiteli. Projektor ukazuje průměr,
   učitel vidí vzkazy u výsledků her, u kvízu a v CSV.
-- **Berounská koulovaná** (❄️): 3D týmová sněhová bitva na telefonech. Žáci běhají po zasněženém náměstí, koule získávají
-  správnými odpověďmi a koulují soupeře; projektor ukazuje celé náměstí a skóre týmů. Do hry lze vybrat **víc sad kvízů**
+- **Berounská koulovaná** (❄️): 3D týmová sněhová bitva na telefonech. Žáci běhají po zasněžené aréně, koule získávají
+  správnými odpověďmi a koulují soupeře; projektor ukazuje celou arénu a skóre týmů. **Arény**: Zasněžené náměstí,
+  Lesní mýtina, Zamrzlý rybník, Školní dvůr, Sněhové bludiště, Sněhové závěje a pokaždé jiná náhodně vygenerovaná –
+  učitel vybere při spuštění, nebo nechá 🎲 Překvapení. Do hry lze vybrat **víc sad kvízů**
   najednou (společný balík otázek). Hra potřebuje WebGL (všechny běžné telefony a prohlížeče).
 - **Týmy** (2–4) v kvízu, prezentaci i koulované – automaticky, nebo si žáci vyberou v lobby. V kvízu rozhoduje průměr bodů na hráče.
 - **Dotazy žáků (Q&A)**: dotazy z telefonu s hlasováním 👍, schvalování, zvýraznění na projektoru (klávesa D).
@@ -147,12 +149,15 @@ a odhalování obrázku s možnostmi.
 
 - Žák začíná se 3 koulemi, za správnou odpověď dostane 3 další (nejvýš 12), po špatné 3 s počká.
 - Zásah = 1 bod pro tým, třetí zásah soupeře ho na 4 s zmrazí (+2 body) a pak se objeví na základně svého týmu.
-- Telefon ukazuje náměstí z nadhledu kolem vlastní postavičky (sever je vždy nahoře). Palcem v levé polovině
+- Telefon ukazuje arénu z nadhledu kolem vlastní postavičky (sever je vždy nahoře). Palcem v levé polovině
   obrazovky se objeví joystick, klepnutí do hřiště hodí kouli přesně tam, tlačítko ❄️ hodí na soupeře v červeném
   kroužku (podržením opakovaně), 📚 otevře otázky. Na počítači WASD/šipky, kliknutí myší hází, mezerník hází na cíl, E otázky.
 - Postavičky jsou malé, ale zásahová zóna je větší než postavička, takže se dá trefit i na malém displeji.
 - Na slabším telefonu se samo sníží rozlišení scény; statické objekty jsou sloučené, aby se kreslilo co nejméně.
 - Server hlídá rychlost pohybu, překážky i počet koulí, takže podvádění úpravou stránky nepomůže.
+- Arény jsou popsané v `public/js/snow-map.js` (sdílí je server i prohlížeč) a nemusí být souměrné. Kolem všech
+  základen je vždy volno a z každé základny se dá dojít ke všem ostatním – náhodnou arénu generátor kontroluje sám
+  a ze stejného semínka ji postaví server i všechny telefony stejně.
 
 ## Ovládání projektoru
 
@@ -217,5 +222,5 @@ Pro věrný import PowerPointu nainstalujte LibreOffice (najde se sám, jinak `S
 
 ## Verze a licence
 
-Aktuální verze je **1.4.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
+Aktuální verze je **1.5.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
 Projekt je pod licencí [MIT](LICENSE).

@@ -582,7 +582,7 @@ export function createGameServer(io) {
           created: now(), activity: now(),
         };
         if (mode === 'snow') {
-          const err = snowSetup(game, { minutes: opts.minutes });
+          const err = snowSetup(game, { minutes: opts.minutes, arena: opts.arena });
           if (err) {
             db.prepare('DELETE FROM games WHERE id = ?').run(game.dbId);
             return ack?.({ error: err });

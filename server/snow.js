@@ -5,7 +5,7 @@ import { publicQuestion } from './questions.js';
 import { evaluate, sanitizeAnswer } from './grading.js';
 import {
   HIT_R, PLAYER_H, SPEED, GRAVITY, BALL_R, MAX_HP, MAX_AMMO, AMMO_PER_ANSWER, FREEZE_MS, SPAWN_SHIELD_MS,
-  collide, ballBlocked, ballVelocity, spawnPoint, spawnYaw,
+  collide, ballBlocked, ballVelocity, spawnPoint, spawnYaw, chooseArena, getArena,
 } from '../public/js/snow-map.js';
 
 // Typy otázek, na které jde v rychlé hře odpovědět bez projektoru.
@@ -36,11 +36,13 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
   const sendRoster = (g) => { g.snow.rosterDirty = false; toAll(g, 'snow:roster', roster(g)); };
 
   /** Připraví hru: balík otázek ze všech vybraných sad. Vrací text chyby, nebo null. */
-  function snowSetup(g, { minutes }) {
+  function snowSetup(g, { minutes, arena }) {
     const pool = g.quiz.questions.filter((q) => SNOW_TYPES.has(q.type) && (q.type !== 'reveal' || q.options?.length) && (q.type !== 'pin' || q.media?.url));
     if (!pool.length) return 'Vybrané kvízy neobsahují otázky, které jde použít v koulované (výběr odpovědi, pravda/nepravda, napsaná odpověď, seřazení, špendlík).';
     g.snow = {
       pool, minutes: Math.min(20, Math.max(2, Number(minutes) || 5)),
+      // Aréna: zvolená učitelem, jinak náhodná; klienti si ji postaví podle { id, seed }.
+      arena: chooseArena(arena),
       endsAt: null, teamScore: Array.from({ length: g.teams }, () => 0),
       balls: new Map(), nextBall: 1, nextN: 1, loop: null, tick: 0, rosterDirty: false, bodies: new Map(), totals: { hits: 0, correct: 0, throws: 0 },
     };
@@ -53,7 +55,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
     if (!p.snow) {
       p.snow = { n: s.nextN++, ammo: START_AMMO, hits: 0, freezes: 0, correct: 0, wrong: 0, throws: 0, queue: [], q: null, waitUntil: 0, lastThrow: 0 };
     }
-    const [x, z] = spawnPoint(g.teams, p.team ?? 0);
+    const [x, z] = spawnPoint(getArena(s.arena), g.teams, p.team ?? 0);
     s.bodies.set(p.id, { p, x, z, r: spawnYaw(g.teams, p.team ?? 0), hp: MAX_HP, frozenUntil: 0, shieldUntil: now() + SPAWN_SHIELD_MS, lastMove: now() });
     s.rosterDirty = true;
   }
@@ -79,6 +81,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
   /** Jeden krok simulace: let koulí, zásahy, rozmrazování; každý druhý krok rozešle polohy. */
   function step(g) {
     const s = g.snow;
+    const map = getArena(s.arena);
     const t = now();
     const dt = TICK_MS / 1000;
     let changed = false;
@@ -94,7 +97,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
           if (target === b.by || target.team === b.by.team || body.frozenUntil > t || body.shieldUntil > t || target.kicked) continue;
           if (b.y > 0 && b.y < PLAYER_H + BALL_R && Math.hypot(b.x - body.x, b.z - body.z) < HIT_R + BALL_R) { done = { hit: body }; break; }
         }
-        if (!done && ballBlocked(b.x, b.y, b.z)) done = { hit: null };
+        if (!done && ballBlocked(map, b.x, b.y, b.z)) done = { hit: null };
       }
       if (!done && t - b.at > 3000) done = { hit: null };
       if (!done) continue;
@@ -125,7 +128,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
     }
     for (const body of s.bodies.values()) {
       if (body.frozenUntil && body.frozenUntil <= t) {
-        const [x, z] = spawnPoint(g.teams, body.p.team ?? 0);
+        const [x, z] = spawnPoint(map, g.teams, body.p.team ?? 0);
         Object.assign(body, { x, z, r: spawnYaw(g.teams, body.p.team ?? 0), hp: MAX_HP, frozenUntil: 0, shieldUntil: t + SPAWN_SHIELD_MS });
         for (const sid of body.p.sockets) io.to(sid).emit('snow:respawn', { x, z, r: body.r });
         changed = true;
@@ -175,7 +178,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
       let dx = x - body.x, dz = z - body.z;
       const d = Math.hypot(dx, dz);
       if (d > maxStep) { dx *= maxStep / d; dz *= maxStep / d; }
-      [body.x, body.z] = collide(body.x + dx, body.z + dz);
+      [body.x, body.z] = collide(getArena(g.snow.arena), body.x + dx, body.z + dz);
       if (Number.isFinite(r)) body.r = r;
       body.lastMove = t;
     },
@@ -245,7 +248,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
       .map((p) => ({ id: p.id, nick: p.nick, avatar: p.avatar, team: p.team, score: p.score, hits: p.snow.hits, freezes: p.snow.freezes, correct: p.snow.correct }));
     const scholar = [...players].sort((a, b) => b.snow.correct - a.snow.correct)[0];
     return {
-      endsAt: s.endsAt, minutes: s.minutes, teamScore: s.teamScore, top, totals: s.totals, poolSize: s.pool.length,
+      endsAt: s.endsAt, minutes: s.minutes, arena: s.arena, arenaLabel: getArena(s.arena).label, teamScore: s.teamScore, top, totals: s.totals, poolSize: s.pool.length,
       scholar: scholar?.snow.correct ? { nick: scholar.nick, avatar: scholar.avatar, correct: scholar.snow.correct } : null,
     };
   }
@@ -254,7 +257,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
     const s = g.snow;
     const body = s.bodies.get(p.id);
     return {
-      n: p.snow?.n ?? null, endsAt: s.endsAt, ammo: p.snow?.ammo ?? START_AMMO, maxAmmo: MAX_AMMO, perAnswer: AMMO_PER_ANSWER,
+      n: p.snow?.n ?? null, endsAt: s.endsAt, arena: s.arena, ammo: p.snow?.ammo ?? START_AMMO, maxAmmo: MAX_AMMO, perAnswer: AMMO_PER_ANSWER,
       hp: body?.hp ?? MAX_HP, maxHp: MAX_HP, hits: p.snow?.hits ?? 0, freezes: p.snow?.freezes ?? 0,
       correct: p.snow?.correct ?? 0, wrong: p.snow?.wrong ?? 0,
     };

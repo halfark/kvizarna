@@ -2,6 +2,7 @@ import { $, el, api, toast, fmtDate, TYPE_INFO, gradeLabel, metaPicker, quizHasG
 import { importPresentation, PRESENTATION_ACCEPT } from './slides-import.js';
 import { installButton } from './install.js';
 import { quizLook, PATTERNS } from './pastel.js';
+import { ARENA_CHOICES } from './snow-map.js';
 
 installButton($('#btnInstall'));
 $('#darkSlot').replaceWith(darkToggle());
@@ -276,6 +277,7 @@ let extraIds = new Set();
 let allQuizzes = null;
 
 $('#optTheme').append(...Object.entries(THEMES).map(([k, v]) => el('option', { value: k }, `${v.ico} ${v.label}`)));
+$('#optArena').append(...ARENA_CHOICES.map((a) => el('option', { value: a.id }, a.label)));
 
 function syncStartForm() {
   const mode = document.querySelector('input[name=mode]:checked').value;
@@ -330,6 +332,7 @@ function openStart(q) {
   $('#optTeamPick').value = prefs.teamPick || 'auto';
   $('#optMinutes').value = prefs.minutes || '5';
   $('#optSnowTeams').value = prefs.snowTeams || '2';
+  $('#optArena').value = ARENA_CHOICES.some((a) => a.id === prefs.arena) ? prefs.arena : '';
   $('#optQa').checked = mode === 'present';
   $('#optQaApprove').checked = Boolean(prefs.qaApprove);
   syncStartForm();
@@ -340,13 +343,14 @@ $('#btnStartGo').onclick = () => {
   const mode = document.querySelector('input[name=mode]:checked').value;
   const prefs = {
     theme: $('#optTheme').value, teams: $('#optTeams').value, teamPick: $('#optTeamPick').value,
-    minutes: $('#optMinutes').value, snowTeams: $('#optSnowTeams').value, qaApprove: $('#optQaApprove').checked, pastel: true,
+    minutes: $('#optMinutes').value, snowTeams: $('#optSnowTeams').value, arena: $('#optArena').value, qaApprove: $('#optQaApprove').checked, pastel: true,
   };
   try { localStorage.setItem(START_KEY, JSON.stringify(prefs)); } catch {}
   const p = new URLSearchParams({ quiz: startQuiz.id, mode, login: $('#optLogin').checked ? '1' : '0', devices: $('#optDevices').checked ? '1' : '0',
     shuffle: $('#optShuffle').checked ? '1' : '0', feedback: $('#optFeedback').checked ? '1' : '0', theme: prefs.theme,
     teams: mode === 'snow' ? prefs.snowTeams : prefs.teams, teamPick: prefs.teamPick, minutes: prefs.minutes,
     qa: mode !== 'snow' && $('#optQa').checked ? '1' : '0', qaMode: prefs.qaApprove ? 'approve' : 'visible' });
+  if (mode === 'snow' && prefs.arena) p.set('arena', prefs.arena);
   if (extraIds.size) p.set('extra', [...extraIds].join(','));
   window.open(`/host.html?${p}`, '_blank');
   $('#dlgStart').close();

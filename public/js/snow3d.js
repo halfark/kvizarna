@@ -3,7 +3,7 @@
 // Vše je z jednoduchých tvarů – žádné modely ke stažení. Statické objekty se slučují do pár velkých
 // sítí (málo vykreslovacích volání), na slabém telefonu se samo sníží rozlišení.
 import * as THREE from '/vendor/three/three.module.js';
-import { ARENA, BOXES, ROUNDS, BASES, GRAVITY } from './snow-map.js';
+import { ARENA, BASES, GRAVITY, getArena } from './snow-map.js';
 import { avatarSvg } from './avatar.js';
 import { TEAMS } from './common.js';
 
@@ -118,11 +118,12 @@ function mergeStatic(group) {
 export class SnowScene {
   /**
    * @param {HTMLElement} container
-   * @param {{ overview?: boolean, teams?: number }} opts overview = projektor (celé náměstí)
+   * @param {{ overview?: boolean, teams?: number, arena?: object }} opts overview = projektor (celá aréna), arena = z getArena()
    */
-  constructor(container, { overview = false, teams = 2 } = {}) {
+  constructor(container, { overview = false, teams = 2, arena = null } = {}) {
     this.overview = overview;
     this.teams = teams;
+    this.map = arena || getArena(null);
     this.container = container;
     this.players = new Map(); // n -> { group, info, buf: [[t, x, z, r]], hp, flags, … }
     this.balls = new Map();
@@ -214,9 +215,32 @@ export class SnowScene {
     square.rotation.x = -Math.PI / 2;
     square.position.y = 0.01;
     s.add(square);
-    for (const [w, d] of [[ARENA.w, 2.6], [2.6, ARENA.d]]) {
-      const path = add(new THREE.PlaneGeometry(w, d), lambert('#d3dfec'), 0, 0.02, 0);
-      path.rotation.x = -Math.PI / 2;
+    const map = this.map;
+    if (map.paths) {
+      for (const [w, d] of [[ARENA.w, 2.6], [2.6, ARENA.d]]) {
+        const path = add(new THREE.PlaneGeometry(w, d), lambert('#d3dfec'), 0, 0.02, 0);
+        path.rotation.x = -Math.PI / 2;
+      }
+    }
+    // Zamrzlé rybníky: modravý led se světlejším okrajem a odlesky (nejsou překážkou)
+    const ice = new THREE.MeshLambertMaterial({ color: '#bfdcf3', emissive: '#16324d', emissiveIntensity: 0.12 });
+    for (const pd of map.ponds) {
+      const rim = new THREE.Mesh(new THREE.CircleGeometry(1, 40), lambert('#f2f7fc'));
+      rim.rotation.x = -Math.PI / 2;
+      rim.scale.set(pd.rx + 0.5, pd.rz + 0.5, 1);
+      rim.position.set(pd.x, 0.025, pd.z);
+      s.add(rim);
+      const pond = new THREE.Mesh(new THREE.CircleGeometry(1, 40), ice);
+      pond.rotation.x = -Math.PI / 2;
+      pond.scale.set(pd.rx, pd.rz, 1);
+      pond.position.set(pd.x, 0.03, pd.z);
+      s.add(pond);
+      for (const [ox, oz, l] of [[-0.35, -0.2, 0.5], [0.1, 0.25, 0.35]]) {
+        const glint = new THREE.Mesh(new THREE.PlaneGeometry(pd.rx * l, 0.12), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6 }));
+        glint.rotation.set(-Math.PI / 2, 0, 0.5);
+        glint.position.set(pd.x + ox * pd.rx, 0.035, pd.z + oz * pd.rz);
+        s.add(glint);
+      }
     }
 
     // Hory Nízkého Jeseníku na obzoru
@@ -233,38 +257,89 @@ export class SnowScene {
       add(new THREE.BoxGeometry(w, 0.6, d), white, x, 0.3, z);
     }
 
-    // Měšťanské domy kolem náměstí (na severu vždy, na jihu jen na telefonu – na projektoru by zakrývaly hřiště)
-    const facades = ['#f2c14e', '#e88d67', '#8ecae6', '#f7f0d8', '#c7d59f', '#e5989b', '#a3c4bc', '#ffd6a5'];
-    const roofMat = lambert('#b5543c');
-    const winMat = lambert('#3d5a80');
-    let i = 0;
-    for (const z of this.overview ? [-hd - 6] : [-hd - 6, hd + 6]) {
-      for (let x = -hw - 4; x <= hw + 4; x += 6.2) {
-        if (z < 0 && Math.abs(x) < 4) { i++; continue; } // místo pro kostel
-        const h = 6 + ((i * 37) % 3);
-        add(new THREE.BoxGeometry(5.8, h, 7), lambert(facades[i % facades.length]), x, h / 2, z);
-        add(new THREE.ConeGeometry(4.6, 3.2, 4, 1), roofMat, x, h + 1.6, z, Math.PI / 4).scale.set(1, 1, 1.35);
-        add(new THREE.ConeGeometry(4.65, 1.1, 4, 1), white, x, h + 2.75, z, Math.PI / 4).scale.set(0.42, 1, 0.55);
-        const face = z < 0 ? 3.51 : -3.51;
-        for (const wx of [-1.5, 1.5]) for (const wy of [h * 0.35, h * 0.7]) add(new THREE.BoxGeometry(1, 1.3, 0.1), winMat, x + wx, wy, z + face);
-        i++;
+    // Zaoblené smrčky: patra jako „zvonky“ (soustružený profil), každé s převislou sněhovou čepicí a chomáči sněhu
+    const tierGeo = (r, h, from = 0) => {
+      const pts = [];
+      for (let k = 0; k <= 10; k++) {
+        const t = from + (1 - from) * (k / 10);
+        // Spodní okraj se zakulatí dovnitř, nahoru se patro zužuje do oblé špičky.
+        const rim = t < 0.08 ? Math.sin((t / 0.08) * Math.PI / 2) : 1;
+        pts.push(new THREE.Vector2(Math.max(0.02, r * Math.pow(1 - t, 0.85) * (0.82 + 0.18 * rim)), h * t));
       }
+      if (from === 0) pts.unshift(new THREE.Vector2(0.02, 0.02));
+      return new THREE.LatheGeometry(pts, 14);
+    };
+    const greens = [lambert('#2f6b46'), lambert('#3a7c51')];
+    const bark = lambert('#6d4c41');
+    const TREE_TIERS = [[1.15, 1.75, 1.9], [2.3, 1.35, 1.7], [3.35, 0.95, 1.5]];
+    const snowyTree = (x, z, sc = 1, clumps = true) => {
+      add(new THREE.SphereGeometry(1.25 * sc, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), white, x, 0, z).scale.set(1, 0.3, 1);
+      add(new THREE.CylinderGeometry(0.22 * sc, 0.32 * sc, 1.4 * sc, 8), bark, x, 0.7 * sc, z);
+      TREE_TIERS.forEach(([y, rr, h], t) => {
+        const yb = (y - h * 0.15) * sc;
+        add(tierGeo(rr * sc, h * sc), greens[t % 2], x, yb, z);
+        add(tierGeo(rr * 1.08 * sc, h * sc, 0.3), white, x, yb + 0.04, z);
+        if (!clumps) return;
+        // Chomáče sněhu na okraji čepice (pootočené, ať každé patro vypadá trochu jinak)
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2 + t * 0.6 + x;
+          const cr = rr * 0.72 * sc;
+          add(new THREE.SphereGeometry((0.24 + (k % 2) * 0.08) * sc, 8, 6), white, x + Math.cos(a) * cr, yb + h * 0.3 * sc, z + Math.sin(a) * cr).scale.set(1, 0.75, 1);
+        }
+      });
+      add(new THREE.SphereGeometry(0.3 * sc, 10, 8), white, x, 4.55 * sc, z);
+    };
+
+    if (map.surround === 'forest') {
+      // Les kolem arény: nepravidelné řady smrků (na projektoru bez jižní řady, aby nezakrývala hřiště)
+      let n = 0;
+      const sides = this.overview ? ['n', 'w', 'e'] : ['n', 's', 'w', 'e'];
+      for (const side of sides) {
+        const along = side === 'n' || side === 's' ? ARENA.w + 16 : ARENA.d + 4;
+        for (let a = -along / 2; a <= along / 2; a += 3.1) {
+          for (let row = 0; row < 3; row++) {
+            n++;
+            const jitter = Math.sin(n * 12.9898) * 1.1, sc = 1.1 + ((n * 37) % 7) / 10 + row * 0.15;
+            const out = 3 + row * 3.4 + Math.abs(Math.cos(n * 4.1)) * 1.2;
+            const [x, z] = side === 'n' ? [a + jitter, -hd - out] : side === 's' ? [a + jitter, hd + out] : side === 'w' ? [-hw - out, a + jitter] : [hw + out, a + jitter];
+            snowyTree(x, z, sc, false);
+          }
+        }
+      }
+    } else {
+      // Měšťanské domy kolem náměstí (na severu vždy, na jihu jen na telefonu – na projektoru by zakrývaly hřiště)
+      const facades = ['#f2c14e', '#e88d67', '#8ecae6', '#f7f0d8', '#c7d59f', '#e5989b', '#a3c4bc', '#ffd6a5'];
+      const roofMat = lambert('#b5543c');
+      const winMat = lambert('#3d5a80');
+      let i = 0;
+      for (const z of this.overview ? [-hd - 6] : [-hd - 6, hd + 6]) {
+        for (let x = -hw - 4; x <= hw + 4; x += 6.2) {
+          if (z < 0 && Math.abs(x) < 4) { i++; continue; } // místo pro kostel
+          const h = 6 + ((i * 37) % 3);
+          add(new THREE.BoxGeometry(5.8, h, 7), lambert(facades[i % facades.length]), x, h / 2, z);
+          add(new THREE.ConeGeometry(4.6, 3.2, 4, 1), roofMat, x, h + 1.6, z, Math.PI / 4).scale.set(1, 1, 1.35);
+          add(new THREE.ConeGeometry(4.65, 1.1, 4, 1), white, x, h + 2.75, z, Math.PI / 4).scale.set(0.42, 1, 0.55);
+          const face = z < 0 ? 3.51 : -3.51;
+          for (const wx of [-1.5, 1.5]) for (const wy of [h * 0.35, h * 0.7]) add(new THREE.BoxGeometry(1, 1.3, 0.1), winMat, x + wx, wy, z + face);
+          i++;
+        }
+      }
+      // Kostel s věží na severní straně
+      const church = lambert('#f4efe4');
+      add(new THREE.BoxGeometry(7, 9, 9), church, 0, 4.5, -hd - 7.5);
+      add(new THREE.ConeGeometry(5.6, 4, 4), roofMat, 0, 11, -hd - 7.5, Math.PI / 4).scale.set(1, 1, 1.3);
+      add(new THREE.BoxGeometry(3.6, 17, 3.6), church, 0, 8.5, -hd - 3.5);
+      add(new THREE.ConeGeometry(2.8, 6, 4), lambert('#4f6d5a'), 0, 20, -hd - 3.5, Math.PI / 4);
+      add(new THREE.SphereGeometry(0.4, 8, 6), lambert('#ffd34d'), 0, 23.2, -hd - 3.5);
+      add(new THREE.CylinderGeometry(1, 1, 0.15, 20), white, 0, 13.5, -hd - 1.65).rotation.x = Math.PI / 2;
+      add(new THREE.CylinderGeometry(0.8, 0.8, 0.2, 20), lambert('#1d1b2e'), 0, 13.5, -hd - 1.6).rotation.x = Math.PI / 2;
     }
-    // Kostel s věží na severní straně
-    const church = lambert('#f4efe4');
-    add(new THREE.BoxGeometry(7, 9, 9), church, 0, 4.5, -hd - 7.5);
-    add(new THREE.ConeGeometry(5.6, 4, 4), roofMat, 0, 11, -hd - 7.5, Math.PI / 4).scale.set(1, 1, 1.3);
-    add(new THREE.BoxGeometry(3.6, 17, 3.6), church, 0, 8.5, -hd - 3.5);
-    add(new THREE.ConeGeometry(2.8, 6, 4), lambert('#4f6d5a'), 0, 20, -hd - 3.5, Math.PI / 4);
-    add(new THREE.SphereGeometry(0.4, 8, 6), lambert('#ffd34d'), 0, 23.2, -hd - 3.5);
-    add(new THREE.CylinderGeometry(1, 1, 0.15, 20), white, 0, 13.5, -hd - 1.65).rotation.x = Math.PI / 2;
-    add(new THREE.CylinderGeometry(0.8, 0.8, 0.2, 20), lambert('#1d1b2e'), 0, 13.5, -hd - 1.6).rotation.x = Math.PI / 2;
 
     // Překážky – zaoblené tvary pokryté sněhem (z nadhledu jsou nejvíc vidět jejich zasněžené vršky)
     const snowMats = [white, lambert('#eef5fc'), lambert('#e2ecf7')];
     /** Hrbolatá sněhová čepice: zploštělá polokoule přes půdorys w × d. */
     const cushion = (x, y, z, w, d, h = 0.35) => add(new THREE.SphereGeometry(0.5, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), white, x, y, z).scale.set(w, h * 2, d);
-    for (const b of BOXES) {
+    for (const b of map.boxes) {
       if (b.kind === 'fountain') {
         const stone = lambert('#aeb8c4'), stoneDark = lambert('#929eac'), ice = lambert('#cfe8fb', { emissive: '#1b3550', emissiveIntensity: 0.15 });
         add(new THREE.CylinderGeometry(2.75, 2.95, b.h, 16), stone, b.x, b.h / 2, b.z);
@@ -292,6 +367,26 @@ export class SnowScene {
         for (let k = 1; k < 4; k++) add(new THREE.BoxGeometry(b.w + 0.04, 0.06, 0.08), woodDark, b.x, (b.h * k) / 4, b.z + b.d / 2);
         for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.12, 0.12, b.d + 0.8), woodDark, b.x + sx * (b.w / 2 - 0.15), 0.06, b.z);
         cushion(b.x, b.h, b.z, b.w * 1.04, b.d * 1.04, 0.3);
+      } else if (b.kind === 'log') {
+        // Padlá kláda: kmen s letokruhy na koncích a pruhem sněhu navrchu
+        const along = b.w > b.d, len = Math.max(b.w, b.d), r = Math.min(b.w, b.d) / 2;
+        const log = add(new THREE.CylinderGeometry(r, r * 1.05, len, 12), lambert('#7b5434'), b.x, r, b.z);
+        log.rotation.set(along ? 0 : Math.PI / 2, 0, along ? Math.PI / 2 : 0);
+        for (const e of [-1, 1]) {
+          const end = add(new THREE.CylinderGeometry(r * 0.85, r * 0.85, 0.04, 12), lambert('#d9b27c'), b.x + (along ? e * len / 2 : 0), r, b.z + (along ? 0 : e * len / 2));
+          end.rotation.set(along ? 0 : Math.PI / 2, 0, along ? Math.PI / 2 : 0);
+        }
+        const cap = add(new THREE.CapsuleGeometry(r * 0.55, len * 0.8, 4, 8), white, b.x, r * 1.75, b.z);
+        cap.rotation.set(along ? 0 : Math.PI / 2, 0, along ? Math.PI / 2 : 0);
+        cap.scale.set(1, 1, 0.55);
+      } else if (b.kind === 'bench') {
+        // Lavička: prkna na dvou nožkách, na sedáku sníh
+        const along = b.w > b.d, len = Math.max(b.w, b.d), wd = Math.min(b.w, b.d);
+        const plank = lambert('#9c6b3f'), iron = lambert('#3b3f4a');
+        for (const e of [-1, 1]) add(new THREE.BoxGeometry(along ? 0.15 : wd, b.h * 0.55, along ? wd : 0.15), iron, b.x + (along ? e * (len / 2 - 0.4) : 0), b.h * 0.27, b.z + (along ? 0 : e * (len / 2 - 0.4)));
+        add(new THREE.BoxGeometry(along ? len : wd, 0.12, along ? wd : len), plank, b.x, b.h * 0.58, b.z);
+        add(new THREE.BoxGeometry(along ? len : 0.12, b.h * 0.5, along ? 0.12 : len), plank, b.x + (along ? 0 : wd / 2), b.h * 0.85, b.z + (along ? -wd / 2 : 0));
+        cushion(b.x, b.h * 0.64, b.z, (along ? len : wd) * 0.95, (along ? wd : len) * 0.95, 0.12);
       } else {
         // Sněhová hradba z kvádrů se zaobleným nadýchaným hřbetem
         const along = b.w > b.d, len = Math.max(b.w, b.d), thick = Math.min(b.w, b.d);
@@ -307,36 +402,45 @@ export class SnowScene {
         top.scale.set(1, 1, 0.75);
       }
     }
-    // Zaoblené smrčky: patra jako „zvonky“ (soustružený profil), každé s převislou sněhovou čepicí a chomáči sněhu
-    const tierGeo = (r, h, from = 0) => {
-      const pts = [];
-      for (let k = 0; k <= 10; k++) {
-        const t = from + (1 - from) * (k / 10);
-        // Spodní okraj se zakulatí dovnitř, nahoru se patro zužuje do oblé špičky.
-        const rim = t < 0.08 ? Math.sin((t / 0.08) * Math.PI / 2) : 1;
-        pts.push(new THREE.Vector2(Math.max(0.02, r * Math.pow(1 - t, 0.85) * (0.82 + 0.18 * rim)), h * t));
+    const rockMat = [lambert('#8d97a3'), lambert('#a3adb8')];
+    for (const [x, z, rad, kind] of map.rounds) {
+      if (kind === 'rock') {
+        // Kámen: dva zploštělé mnohostěny a sněhová čepice
+        add(new THREE.DodecahedronGeometry(rad, 0), rockMat[0], x, rad * 0.45, z, x).scale.set(1, 0.62, 0.9);
+        add(new THREE.DodecahedronGeometry(rad * 0.6, 0), rockMat[1], x + rad * 0.55, rad * 0.3, z - rad * 0.3, z).scale.set(1, 0.7, 1);
+        add(new THREE.SphereGeometry(rad * 0.75, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2), white, x - rad * 0.1, rad * 0.72, z).scale.set(1, 0.35, 0.85);
+        continue;
       }
-      if (from === 0) pts.unshift(new THREE.Vector2(0.02, 0.02));
-      return new THREE.LatheGeometry(pts, 14);
-    };
-    const greens = [lambert('#2f6b46'), lambert('#3a7c51')];
-    const bark = lambert('#6d4c41');
-    const ROUND_TREE_TIERS = [[1.15, 1.75, 1.9], [2.3, 1.35, 1.7], [3.35, 0.95, 1.5]];
-    for (const [x, z, , kind] of ROUNDS) {
+      if (kind === 'bush') {
+        // Zasněžený keř: shluk zelených koulí se sněhem navrchu
+        for (const [ox, oz, rr] of [[0, 0, 0.75], [0.45, 0.3, 0.55], [-0.4, 0.35, 0.5], [0.1, -0.45, 0.55]]) {
+          add(new THREE.SphereGeometry(rad * rr, 10, 8), greens[1], x + ox * rad, rad * rr * 0.8, z + oz * rad);
+          add(new THREE.SphereGeometry(rad * rr * 0.85, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2.6), white, x + ox * rad, rad * rr * 0.95, z + oz * rad);
+        }
+        continue;
+      }
+      if (kind === 'igloo') {
+        // Iglú z ledových cihel: kopule s pruhy spár a vchodem natočeným ke středu
+        add(new THREE.SphereGeometry(rad, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), lambert('#f4f9fe'), x, 0, z).scale.set(1, 0.85, 1);
+        for (let k = 1; k < 4; k++) {
+          const yy = rad * 0.85 * Math.sin((k / 4) * Math.PI / 2), rr = rad * Math.cos((k / 4) * Math.PI / 2) * 1.005;
+          add(new THREE.TorusGeometry(rr, 0.035, 4, 28), lambert('#c9dcee'), x, yy, z).rotation.x = Math.PI / 2;
+        }
+        const ang = Math.atan2(-x, -z);
+        const door = add(new THREE.CylinderGeometry(0.75, 0.75, 1.2, 14, 1, false, 0, Math.PI), lambert('#eef5fc'), x + Math.sin(ang) * rad * 0.9, 0, z + Math.cos(ang) * rad * 0.9, ang + Math.PI / 2);
+        door.rotation.z = Math.PI / 2;
+        add(new THREE.CircleGeometry(0.5, 14, 0, Math.PI), lambert('#3b4f66'), x + Math.sin(ang) * (rad * 0.9 + 0.62), 0.02, z + Math.cos(ang) * (rad * 0.9 + 0.62), ang);
+        continue;
+      }
+      if (kind === 'drift') {
+        // Závěj: několik splývajících zploštělých koulí sněhu
+        for (const [ox, oz, rr, hh] of [[0, 0, 1, 0.5], [0.45, 0.25, 0.65, 0.42], [-0.5, -0.15, 0.6, 0.38], [0.1, -0.5, 0.55, 0.33]]) {
+          add(new THREE.SphereGeometry(rad * rr, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), snowMats[(ox > 0) ? 0 : 1], x + ox * rad, 0, z + oz * rad).scale.set(1, hh * 1.4 / rr * 0.5 + 0.2, 1);
+        }
+        continue;
+      }
       if (kind === 'tree') {
-        add(new THREE.SphereGeometry(1.25, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), white, x, 0, z).scale.set(1, 0.3, 1);
-        add(new THREE.CylinderGeometry(0.22, 0.32, 1.4, 8), bark, x, 0.7, z);
-        ROUND_TREE_TIERS.forEach(([y, rr, h], t) => {
-          add(tierGeo(rr, h), greens[t % 2], x, y - h * 0.15, z);
-          add(tierGeo(rr * 1.08, h, 0.3), white, x, y - h * 0.15 + 0.04, z);
-          // Chomáče sněhu na okraji čepice (pootočené, ať každé patro vypadá trochu jinak)
-          for (let k = 0; k < 6; k++) {
-            const a = (k / 6) * Math.PI * 2 + t * 0.6 + x;
-            const cr = rr * 0.72;
-            add(new THREE.SphereGeometry(0.24 + (k % 2) * 0.08, 8, 6), white, x + Math.cos(a) * cr, y - h * 0.15 + h * 0.3, z + Math.sin(a) * cr).scale.set(1, 0.75, 1);
-          }
-        });
-        add(new THREE.SphereGeometry(0.3, 10, 8), white, x, 4.55, z);
+        snowyTree(x, z);
       } else {
         // Sněhulák: tři koule, šála, uhlíkové knoflíky, ruce z větviček a hrnec na hlavě
         add(new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), white, x, 0, z).scale.set(1, 0.25, 1);
@@ -360,13 +464,13 @@ export class SnowScene {
     }
     // Stíny pod překážkami (tmavší sníh) – dodají hloubku bez drahých stínů
     const shade = new THREE.MeshBasicMaterial({ color: '#9fb3c8', transparent: true, opacity: 0.35, depthWrite: false });
-    for (const b of BOXES) {
+    for (const b of map.boxes) {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(b.w + 0.8, b.d + 0.8), shade);
       m.rotation.x = -Math.PI / 2;
       m.position.set(b.x + 0.35, 0.03, b.z + 0.35);
       s.add(m);
     }
-    for (const [x, z, r] of ROUNDS) {
+    for (const [x, z, r] of map.rounds) {
       const m = new THREE.Mesh(new THREE.CircleGeometry(r * 1.5, 16), shade);
       m.rotation.x = -Math.PI / 2;
       m.position.set(x + 0.3, 0.03, z + 0.3);
