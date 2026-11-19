@@ -67,6 +67,11 @@ kviz.vase-skola.cz {
 }
 ```
 
+**Coolify**: nový zdroj → aplikace z GitHubu (`halfark/kvizarna`, větev `main`), build pack **Dockerfile**,
+port **3000**, doména `https://kviz.vase-skola.cz` (HTTPS a WebSockety zařídí proxy Coolify). Do **Persistent Storage**
+přidejte svazek s cestou `/data` (databáze a nahrané obrázky – bez něj se po každém nasazení smažou) a do **Environment
+Variables** hodnoty z `.env.example` (aspoň `PUBLIC_URL` a `SESSION_SECRET`). Healthcheck je v obrazu (`/healthz`).
+
 U **nginx** nezapomeňte na WebSockety:
 
 ```nginx
@@ -222,5 +227,5 @@ Pro věrný import PowerPointu nainstalujte LibreOffice (najde se sám, jinak `S
 
 ## Verze a licence
 
-Aktuální verze je **1.5.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
+Aktuální verze je **1.5.1**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
 Projekt je pod licencí [MIT](LICENSE).

@@ -1,0 +1,82 @@
+{
+  "tracks": [
+    {
+      "id": "morning",
+      "label": "The Morning Lead (svěží kytara)",
+      "file": "hudba.mp3",
+      "bpm": 120,
+      "beatsPerBar": 4,
+      "sprites": {
+        "lobby": {
+          "start": 0,
+          "end": 16,
+          "loop": true
+        },
+        "question_normal": {
+          "start": 16,
+          "end": 48,
+          "loop": true
+        },
+        "leaderboard": {
+          "start": 48,
+          "end": 80,
+          "loop": true
+        },
+        "question_hard": {
+          "start": 96,
+          "end": 112,
+          "loop": true
+        },
+        "final_sprint": {
+          "start": 112,
+          "end": 144,
+          "loop": true
+        },
+        "podium_outro": {
+          "start": 144,
+          "end": 162,
+          "loop": false
+        }
+      }
+    },
+    {
+      "id": "final",
+      "label": "Final Answer (energická)",
+      "file": "final-answer.mp3",
+      "bpm": 120,
+      "beatsPerBar": 4,
+      "sprites": {
+        "lobby": {
+          "start": 2,
+          "end": 18,
+          "loop": true
+        },
+        "question_normal": {
+          "start": 18,
+          "end": 34,
+          "loop": true
+        },
+        "question_hard": {
+          "start": 34,
+          "end": 48,
+          "loop": true
+        },
+        "leaderboard": {
+          "start": 64,
+          "end": 80,
+          "loop": true
+        },
+        "final_sprint": {
+          "start": 80,
+          "end": 96,
+          "loop": true
+        },
+        "podium_outro": {
+          "start": 112,
+          "end": 120.4,
+          "loop": false
+        }
+      }
+    }
+  ]
+}

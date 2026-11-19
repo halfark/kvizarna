@@ -1,5 +1,11 @@
 # Změny
 
+## 1.5.1 – 2026-11-19
+
+- Docker obraz na Node.js 26 (aktuální LTS), nejnovější opravné verze knihoven (např. msal-node 7.2.3), `npm audit` bez zranitelností.
+- Hudba projektoru (`public/audio/`) je součástí repozitáře, takže ji nasazení z gitu (např. Coolify) obsahuje.
+- Návod na nasazení přes Coolify v README.
+
 ## 1.5.0 – 2026-11-12
 
 - **Nové arény koulované** (nesouměrné): Lesní mýtina (les kolem, klády, kameny a zamrzlé jezírko), Zamrzlý rybník

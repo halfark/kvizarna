@@ -1,6 +1,6 @@
 {
   "name": "kvizarna",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Školní kvízová a prezentační aplikace – živé kvízy, QR připojení, Microsoft přihlášení, AI otázky",
   "type": "module",
   "main": "server/index.js",
