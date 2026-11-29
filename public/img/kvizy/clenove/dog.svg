@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+<defs><radialGradient id="g" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
+<rect width="400" height="300" rx="28" fill="#fff0e0"/><rect width="400" height="300" rx="28" fill="url(#g)"/>
+<ellipse cx="200" cy="262" rx="120" ry="14" fill="#2b2233" opacity=".12"/>
+
+<ellipse cx="225" cy="195" rx="90" ry="50" fill="#d9a066"/>
+<rect x="160" y="215" width="24" height="45" rx="10" fill="#c88d55"/><rect x="270" y="215" width="24" height="45" rx="10" fill="#c88d55"/>
+<path d="M310 175 C340 150 345 125 335 115" stroke="#d9a066" stroke-width="14" fill="none" stroke-linecap="round"/>
+<circle cx="145" cy="140" r="55" fill="#e3b07a"/>
+<ellipse cx="100" cy="135" rx="20" ry="40" fill="#8d5a3b" transform="rotate(20 100 135)"/>
+<ellipse cx="190" cy="135" rx="20" ry="40" fill="#8d5a3b" transform="rotate(-20 190 135)"/>
+<ellipse cx="145" cy="165" rx="30" ry="22" fill="#fff3e0"/>
+<circle cx="128" cy="130" r="7" fill="#2b2233"/><circle cx="162" cy="130" r="7" fill="#2b2233"/>
+<ellipse cx="145" cy="155" rx="10" ry="7" fill="#2b2233"/>
+<path d="M135 172 Q145 182 155 172" stroke="#2b2233" stroke-width="4" fill="none" stroke-linecap="round"/>
+<path d="M110 190 Q145 205 180 190" stroke="#e5484d" stroke-width="10" fill="none"/>
+<circle cx="145" cy="205" r="11" fill="#ffd34d" stroke="#c99c12" stroke-width="3"/>
+<text x="145" y="210" font-family="Segoe UI, Arial" font-size="11" font-weight="800" fill="#2b2233" text-anchor="middle">REX</text>
+</svg>

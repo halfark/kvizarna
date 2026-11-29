@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+<defs><radialGradient id="g" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
+<rect width="400" height="300" rx="28" fill="#fff1d6"/><rect width="400" height="300" rx="28" fill="url(#g)"/>
+<ellipse cx="200" cy="262" rx="120" ry="14" fill="#2b2233" opacity=".12"/>
+
+<path d="M150 150 L200 262 L250 150Z" fill="#e0a85a"/>
+<path d="M162 165 L238 165 M170 190 L230 190 M180 215 L220 215 M175 150 L215 240 M225 150 L185 240" stroke="#b97c34" stroke-width="4"/>
+<circle cx="170" cy="138" r="36" fill="#ff9ec0"/><circle cx="230" cy="138" r="36" fill="#fff3c4"/>
+<circle cx="200" cy="98" r="40" fill="#8d5a3b"/>
+<path d="M176 86 C185 70 205 66 218 76" stroke="#fff" stroke-width="8" stroke-linecap="round" fill="none" opacity=".4"/>
+<circle cx="200" cy="52" r="12" fill="#e5484d"/><path d="M200 42 C203 30 212 24 220 22" stroke="#3a9a5b" stroke-width="4" fill="none"/>
+<path d="M150 135 l6 3 M240 120 l5 -4 M188 112 l-4 6 M215 100 l5 4" stroke="#5b3df5" stroke-width="5" stroke-linecap="round"/>
+</svg>

@@ -1,5 +1,10 @@
 # Změny
 
+## 1.5.2 – 2026-11-30
+
+- Otázky mohou používat obrázky dodávané s aplikací (`/img/…`), takže kvíz importovaný na jiný server je má hned k dispozici.
+- Ilustrace ke kvízu „Členy a / an / the“ (5.–6. ročník) v `public/img/kvizy/clenove/` – vlastní kresby SVG.
+
 ## 1.5.1 – 2026-11-19
 
 - Docker obraz na Node.js 26 (aktuální LTS), nejnovější opravné verze knihoven (např. msal-node 7.2.3), `npm audit` bez zranitelností.

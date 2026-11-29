@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">
+<defs><radialGradient id="g" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
+<rect width="400" height="300" rx="28" fill="#f3e8ff"/><rect width="400" height="300" rx="28" fill="url(#g)"/>
+<ellipse cx="200" cy="262" rx="120" ry="14" fill="#2b2233" opacity=".12"/>
+
+<circle cx="200" cy="150" r="100" fill="#fff" stroke="#8346c0" stroke-width="14"/>
+<g stroke="#2b2233" stroke-width="6" stroke-linecap="round">
+<path d="M200 62 v14 M200 224 v14 M112 150 h14 M274 150 h14 M156 74 l5 9 M244 74 l-5 9 M156 226 l5 -9 M244 226 l-5 -9 M124 106 l9 5 M276 106 l-9 5 M124 194 l9 -5 M276 194 l-9 -5"/></g>
+<path d="M200 150 V92" stroke="#2b2233" stroke-width="9" stroke-linecap="round"/>
+<path d="M200 150 L245 150" stroke="#2b2233" stroke-width="12" stroke-linecap="round"/>
+<circle cx="200" cy="150" r="9" fill="#e5484d"/>
+<text x="330" y="70" font-family="Segoe UI, Arial" font-size="44" font-weight="800" fill="#8346c0" text-anchor="middle">1 h</text>
+</svg>

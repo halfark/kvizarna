@@ -30,8 +30,8 @@ function media(m) {
   if (!m || typeof m !== 'object' || !m.url) return null;
   const kind = ['image', 'video', 'audio', 'youtube'].includes(m.kind) ? m.kind : 'image';
   const url = str(m.url, 1000);
-  // Povolujeme jen vlastní uploady nebo http(s) – žádné javascript: apod.
-  if (!url.startsWith('/uploads/') && !/^https?:\/\//i.test(url)) return null;
+  // Povolujeme jen vlastní uploady, obrázky dodávané s aplikací (/img/) nebo http(s) – žádné javascript: apod.
+  if (!(/^\/(uploads|img)\/[\w./-]+$/.test(url) && !url.includes('..')) && !/^https?:\/\//i.test(url)) return null;
   return { kind, url };
 }
 
