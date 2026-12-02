@@ -54,11 +54,11 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
 
 ```bash
 cp .env.example .env      # vyplňte hodnoty, viz níže
-mkdir -p data && sudo chown 1000:1000 data   # kontejner běží pod neprivilegovaným uživatelem
 docker compose up -d --build
 ```
 
-Aplikace poslouchá na portu 3000. Před ni dejte reverzní proxy s HTTPS (Microsoft přihlášení HTTPS vyžaduje
+Databáze a nahrané obrázky jsou v pojmenovaném svazku `kvizarna-data` (přežije nové sestavení). Port 3000 zveřejní
+`docker-compose.override.yml`, který `docker compose` načte automaticky. Aplikace poslouchá na portu 3000. Před ni dejte reverzní proxy s HTTPS (Microsoft přihlášení HTTPS vyžaduje
 a mobily lépe fungují s platným certifikátem). Příklad pro **Caddy** (certifikát si vyřídí sám):
 
 ```
@@ -67,10 +67,13 @@ kviz.vase-skola.cz {
 }
 ```
 
-**Coolify**: nový zdroj → aplikace z GitHubu (`halfark/kvizarna`, větev `main`), build pack **Dockerfile**,
-port **3000**, doména `https://kviz.vase-skola.cz` (HTTPS a WebSockety zařídí proxy Coolify). Do **Persistent Storage**
-přidejte svazek s cestou `/data` (databáze a nahrané obrázky – bez něj se po každém nasazení smažou) a do **Environment
-Variables** hodnoty z `.env.example` (aspoň `PUBLIC_URL` a `SESSION_SECRET`). Healthcheck je v obrazu (`/healthz`).
+**Coolify** (HTTPS a WebSockety zařídí jeho proxy): **+ New → Public Repository** `https://github.com/halfark/kvizarna`,
+větev `main`, Build Pack **Docker Compose**. U služby `kvizarna` zadejte doménu ve tvaru `https://kviz.vase-skola.cz:3000`
+(číslo za dvojtečkou je port v kontejneru, ven jde přes HTTPS). V **Environment Variables** se objeví všechny proměnné
+z `docker-compose.yml` – vyplňte aspoň přihlášení (`MS_…` nebo `LOCAL_ACCOUNTS`) a `ADMIN_EMAILS`. `PUBLIC_URL` se vezme
+z domény a `SESSION_SECRET` Coolify vygeneruje sám. Svazek s databází (`/data`) je v **Persistent Storage** a nové nasazení
+ho nesmaže. Jde to i s Build Pack **Dockerfile** – pak ručně přidejte port 3000, svazek `/data` a proměnné. Healthcheck
+je v obrazu (`/healthz`).
 
 U **nginx** nezapomeňte na WebSockety:
 
@@ -227,5 +230,5 @@ Pro věrný import PowerPointu nainstalujte LibreOffice (najde se sám, jinak `S
 
 ## Verze a licence
 
-Aktuální verze je **1.5.2**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
+Aktuální verze je **1.5.3**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
 Projekt je pod licencí [MIT](LICENSE).

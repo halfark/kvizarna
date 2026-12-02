@@ -1,0 +1,6 @@
+# Jen pro vlastní server bez Coolify: `docker compose up` tento soubor načte automaticky a zveřejní port 3000
+# (před něj dejte reverzní proxy s HTTPS, viz README). Coolify ho nepoužívá – provoz směruje přes svou proxy.
+services:
+  kvizarna:
+    ports:
+      - "3000:3000"

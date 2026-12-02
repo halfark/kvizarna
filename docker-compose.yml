@@ -1,9 +1,56 @@
+# Kvízárna v Dockeru – funguje v Coolify (Build Pack „Docker Compose“) i s obyčejným `docker compose up -d --build`.
+#
+# Coolify: proměnné níže nabídne v záložce Environment Variables. Doménu zadejte u služby kvizarna jako
+#   https://kvizy.vase-skola.cz:3000   (port za dvojtečkou = port v kontejneru; ven jde přes HTTPS na 443)
+# SESSION_SECRET vygeneruje Coolify sám (SERVICE_PASSWORD_64_SESSION), PUBLIC_URL převezme z domény.
+#
+# Vlastní server bez Coolify: hodnoty se vezmou ze souboru .env (cp .env.example .env) a port 3000
+# zveřejní docker-compose.override.yml, který docker compose načte automaticky.
 services:
   kvizarna:
     build: .
     restart: unless-stopped
-    env_file: .env
-    ports:
-      - "3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - SERVICE_URL_KVIZARNA_3000
+      - PUBLIC_URL=${PUBLIC_URL:-${SERVICE_URL_KVIZARNA:-http://localhost:3000}}
+      - SESSION_SECRET=${SESSION_SECRET:-${SERVICE_PASSWORD_64_SESSION:-}}
+      - APP_NAME=${APP_NAME:-Kvízy ZŠ Moravský Beroun}
+      - APP_SHORT_NAME=${APP_SHORT_NAME:-Kvízy}
+      # Přihlášení učitelů: Microsoft 365 (Entra ID) a/nebo e-mail a heslo (node scripts/heslo.mjs ucitel@skola.cz)
+      - MS_TENANT_ID=${MS_TENANT_ID:-}
+      - MS_CLIENT_ID=${MS_CLIENT_ID:-}
+      - MS_CLIENT_SECRET=${MS_CLIENT_SECRET:-}
+      - LOCAL_ACCOUNTS=${LOCAL_ACCOUNTS:-}
+      - ADMIN_EMAILS=${ADMIN_EMAILS:-}
+      - TEACHER_EMAILS=${TEACHER_EMAILS:-}
+      - TEACHER_EMAIL_REGEX=${TEACHER_EMAIL_REGEX:-}
+      - TEACHER_GROUP_ID=${TEACHER_GROUP_ID:-}
+      - DEV_LOGIN=${DEV_LOGIN:-false}
+      # Generování otázek přes AI (nepovinné)
+      - AI_PROVIDER=${AI_PROVIDER:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_MODEL=${OPENAI_MODEL:-}
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-}
+      - AZURE_OPENAI_API_KEY=${AZURE_OPENAI_API_KEY:-}
+      - AZURE_OPENAI_ENDPOINT=${AZURE_OPENAI_ENDPOINT:-}
+      - AZURE_OPENAI_DEPLOYMENT=${AZURE_OPENAI_DEPLOYMENT:-}
+      - AZURE_OPENAI_API_VERSION=${AZURE_OPENAI_API_VERSION:-}
+      # Ostatní
+      - SUBJECTS=${SUBJECTS:-}
+      - GRADE_MAX=${GRADE_MAX:-9}
+      - MAX_UPLOAD_MB=${MAX_UPLOAD_MB:-50}
+      - MAX_IMPORT_MB=${MAX_IMPORT_MB:-100}
+      - SOFFICE_PATH=${SOFFICE_PATH:-}
+    expose:
+      - "3000"
     volumes:
-      - ./data:/data
+      # Databáze a nahrané obrázky – pojmenovaný svazek přežije nové nasazení (v Coolify je vidět v Persistent Storage).
+      - kvizarna-data:/data
+
+volumes:
+  kvizarna-data:

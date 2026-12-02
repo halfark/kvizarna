@@ -1,5 +1,11 @@
 # Změny
 
+## 1.5.3 – 2026-12-02
+
+- `docker-compose.yml` připravený pro Coolify: všechny proměnné prostředí, doména přes `SERVICE_URL_KVIZARNA_3000`,
+  automaticky vygenerovaný `SESSION_SECRET`, data v pojmenovaném svazku `kvizarna-data`. Soubor `.env` je nepovinný.
+- Port 3000 pro vlastní server bez Coolify zveřejňuje `docker-compose.override.yml`.
+
 ## 1.5.2 – 2026-11-30
 
 - Otázky mohou používat obrázky dodávané s aplikací (`/img/…`), takže kvíz importovaný na jiný server je má hned k dispozici.
