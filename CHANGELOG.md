@@ -1,5 +1,13 @@
 # Změny
 
+## 1.6.1 – 2026-12-03
+
+- Aktualizované knihovny: opravy zranitelností `ws` (WebSockety pod Socket.IO, engine.io 6.6.13) a `cross-spawn`,
+  msal-node 7.2.4 a další opravné verze. `npm audit` hlásí 0 zranitelností (testovací klient má `ws` přepsaný přes `overrides`).
+  Docker obraz staví na Node.js 26 LTS (při sestavení se stáhne aktuální 26.x).
+- Service worker: každý soubor si ověří u serveru (ani stará cache prohlížeče nevrátí starou verzi stránky), nová
+  verze cache `kvz-v7` smaže zálohy předchozích verzí. Záloha slouží jen pro provoz bez připojení.
+
 ## 1.6.0 – 2026-12-02
 
 - **Nový typ otázky Spojování** 🔗: 2–6 dvojic, každá strana může být text, obrázek nebo obojí. Žák na telefonu klepne
