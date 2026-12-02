@@ -5,7 +5,7 @@ import { publicQuestion } from './questions.js';
 import { evaluate, sanitizeAnswer } from './grading.js';
 import {
   HIT_R, PLAYER_H, SPEED, GRAVITY, BALL_R, MAX_HP, MAX_AMMO, AMMO_PER_ANSWER, FREEZE_MS, SPAWN_SHIELD_MS,
-  collide, ballBlocked, ballVelocity, spawnPoint, spawnYaw, chooseArena, getArena,
+  collide, ballBlocked, ballVelocity, spawnPoint, spawnYaw, freeSpawn, chooseArena, getArena,
 } from '../public/js/snow-map.js';
 
 // Typy otázek, na které jde v rychlé hře odpovědět bez projektoru.
@@ -50,13 +50,22 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
     return null;
   }
 
+  /** Kam hráče postavit: na základnu týmu, ve hře všichni proti všem na volné místo co nejdál od ostatních. */
+  function place(g, p) {
+    const map = getArena(g.snow.arena);
+    if (g.teams) return [...spawnPoint(map, g.teams, p.team ?? 0), spawnYaw(g.teams, p.team ?? 0)];
+    const others = [...g.snow.bodies.values()].filter((b) => b.p !== p);
+    const [x, z] = freeSpawn(map, others);
+    return [x, z, Math.atan2(-x, -z)];
+  }
+
   function snowSpawn(g, p) {
     const s = g.snow;
     if (!p.snow) {
       p.snow = { n: s.nextN++, ammo: START_AMMO, hits: 0, freezes: 0, correct: 0, wrong: 0, throws: 0, queue: [], q: null, waitUntil: 0, lastThrow: 0 };
     }
-    const [x, z] = spawnPoint(getArena(s.arena), g.teams, p.team ?? 0);
-    s.bodies.set(p.id, { p, x, z, r: spawnYaw(g.teams, p.team ?? 0), hp: MAX_HP, frozenUntil: 0, shieldUntil: now() + SPAWN_SHIELD_MS, lastMove: now() });
+    const [x, z, r] = place(g, p);
+    s.bodies.set(p.id, { p, x, z, r, hp: MAX_HP, frozenUntil: 0, shieldUntil: now() + SPAWN_SHIELD_MS, lastMove: now() });
     s.rosterDirty = true;
   }
 
@@ -94,7 +103,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
         b.vy -= GRAVITY * h;
         for (const body of s.bodies.values()) {
           const target = body.p;
-          if (target === b.by || target.team === b.by.team || body.frozenUntil > t || body.shieldUntil > t || target.kicked) continue;
+          if (target === b.by || (g.teams && target.team === b.by.team) || body.frozenUntil > t || body.shieldUntil > t || target.kicked) continue;
           if (b.y > 0 && b.y < PLAYER_H + BALL_R && Math.hypot(b.x - body.x, b.z - body.z) < HIT_R + BALL_R) { done = { hit: body }; break; }
         }
         if (!done && ballBlocked(map, b.x, b.y, b.z)) done = { hit: null };
@@ -109,15 +118,15 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
         body.hp--;
         thrower.snow.hits++;
         thrower.score += 1;
-        s.teamScore[thrower.team] += 1;
+        if (g.teams) s.teamScore[thrower.team] += 1;
         s.totals.hits++;
         msg.hit = body.p.snow.n;
         if (body.hp <= 0) {
-          // Zmrzlý hráč chvíli stojí v ledu, pak se objeví na základně svého týmu.
+          // Zmrzlý hráč chvíli leží ve sněhu, pak se objeví na základně svého týmu (bez týmů na volném místě).
           body.frozenUntil = t + FREEZE_MS;
           thrower.snow.freezes++;
           thrower.score += 2;
-          s.teamScore[thrower.team] += 2;
+          if (g.teams) s.teamScore[thrower.team] += 2;
           msg.freeze = true;
           body.p.snow.frozenBy = thrower.nick;
         }
@@ -128,8 +137,8 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
     }
     for (const body of s.bodies.values()) {
       if (body.frozenUntil && body.frozenUntil <= t) {
-        const [x, z] = spawnPoint(map, g.teams, body.p.team ?? 0);
-        Object.assign(body, { x, z, r: spawnYaw(g.teams, body.p.team ?? 0), hp: MAX_HP, frozenUntil: 0, shieldUntil: t + SPAWN_SHIELD_MS });
+        const [x, z, r] = place(g, body.p);
+        Object.assign(body, { x, z, r, hp: MAX_HP, frozenUntil: 0, shieldUntil: t + SPAWN_SHIELD_MS });
         for (const sid of body.p.sockets) io.to(sid).emit('snow:respawn', { x, z, r: body.r });
         changed = true;
       }
@@ -260,6 +269,9 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
       n: p.snow?.n ?? null, endsAt: s.endsAt, arena: s.arena, ammo: p.snow?.ammo ?? START_AMMO, maxAmmo: MAX_AMMO, perAnswer: AMMO_PER_ANSWER,
       hp: body?.hp ?? MAX_HP, maxHp: MAX_HP, hits: p.snow?.hits ?? 0, freezes: p.snow?.freezes ?? 0,
       correct: p.snow?.correct ?? 0, wrong: p.snow?.wrong ?? 0,
+      // Všichni proti všem: vlastní pořadí mezi hráči (při shodě bodů sdílené místo).
+      rank: g.teams ? null : 1 + [...g.players.values()].filter((o) => !o.kicked && o.snow && o.score > p.score).length,
+      players: g.teams ? null : [...g.players.values()].filter((o) => !o.kicked && o.snow).length,
     };
   }
 

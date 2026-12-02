@@ -1,13 +1,13 @@
 {
   "name": "kvizarna",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "description": "Školní kvízová a prezentační aplikace – živé kvízy, QR připojení, Microsoft přihlášení, AI otázky",
   "type": "module",
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "test": "node test/zpetna-vazba.mjs && node test/spojovani.mjs"
+    "test": "node test/zpetna-vazba.mjs && node test/spojovani.mjs && node test/fotobanka.mjs && node test/koulovana-ffa.mjs"
   },
   "engines": {
     "node": ">=22.13"

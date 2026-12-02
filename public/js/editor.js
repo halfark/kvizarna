@@ -181,11 +181,70 @@ function mediaEditor(q, { required = false, imageOnly = false, onChange } = {}) 
       toast('Nahráno');
     } catch (e) { toast(e.message, true); }
   };
+  const fromCommons = async () => {
+    const r = await pickCommons();
+    if (!r) return;
+    q.media = { kind: 'image', url: r.url, credit: r.credit };
+    urlIn.value = '';
+    changed(); draw(); onChange?.();
+  };
   box.append(el('label', {}, imageOnly ? 'Obrázek' : 'Obrázek, video nebo zvuk', required ? ' *' : ''),
     el('div', { class: 'row' }, el('button', { class: 'btn secondary small', onclick: () => file.click() }, '📁 Nahrát soubor'),
+      el('button', { class: 'btn secondary small', title: 'Volně použitelné fotografie a kresby s uvedením autora', onclick: fromCommons }, '🔍 Wikimedia Commons'),
       el('span', { class: 'muted' }, 'nebo'), el('div', { style: { flex: 1 } }, urlIn)), file, preview);
   draw();
   return box;
+}
+
+/**
+ * Hledání obrázku na Wikimedia Commons. Vrátí { url, credit } staženého obrázku, nebo null (zavřeno).
+ * Obrázky mají volné licence (CC BY, CC BY-SA, volné dílo) – autor a licence se ukládají a zobrazují u obrázku.
+ */
+function pickCommons(initial = '') {
+  return new Promise((resolve) => {
+    let offset = 0, query = '', done = false;
+    const grid = el('div', { class: 'commons-grid' });
+    const more = el('button', { class: 'btn secondary hidden', onclick: () => run(false) }, 'Načíst další');
+    const status = el('p', { class: 'muted' }, 'Tip: anglicky najdete víc (např. „owl“ místo „sova“). Kresby najdete se slovem „clipart“ nebo „drawing“.');
+    const input = el('input', { type: 'search', value: String(initial).replace(/_+/g, ' ').slice(0, 60), placeholder: 'Co hledáte? (např. owl, apple, Eiffel tower)' });
+    const finish = (v) => { if (done) return; done = true; dlg.close(); resolve(v); };
+    const pick = async (it, btn) => {
+      btn.disabled = true;
+      status.textContent = 'Stahuji obrázek…';
+      try { finish(await api('/images/commons', { body: { title: it.title } })); } catch (err) { status.textContent = err.message; btn.disabled = false; }
+    };
+    const run = async (fresh) => {
+      query = input.value.trim();
+      if (!query) return;
+      if (fresh) { offset = 0; grid.replaceChildren(); }
+      status.textContent = 'Hledám…';
+      more.classList.add('hidden');
+      try {
+        const r = await api(`/images/commons?q=${encodeURIComponent(query)}&offset=${offset}`);
+        grid.append(...r.items.map((it) => {
+          const b = el('button', { class: 'commons-item', title: `${it.name}
+${it.credit.author} · ${it.credit.license}`, onclick: () => pick(it, b) },
+            el('img', { src: it.thumb, alt: it.name, loading: 'lazy' }),
+            el('span', {}, `${it.credit.author} · ${it.credit.license}`));
+          return b;
+        }));
+        offset = r.next ?? offset;
+        more.classList.toggle('hidden', r.next == null);
+        status.textContent = grid.children.length ? 'Klikněte na obrázek – stáhne se do kvízu i s údaji o autorovi.' : 'Nic nenalezeno, zkuste jiné (třeba anglické) slovo.';
+      } catch (err) { status.textContent = err.message; }
+    };
+    const dlg = el('dialog', { class: 'commons-dlg' },
+      el('h2', {}, '🔍 Obrázky z Wikimedia Commons'),
+      el('form', { class: 'row', style: { flexWrap: 'nowrap' }, onsubmit: (ev) => { ev.preventDefault(); run(true); } },
+        el('div', { style: { flex: 1 } }, input), el('button', { class: 'btn' }, 'Hledat')),
+      status, grid, el('div', { class: 'center' }, more),
+      el('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '.8em' } }, el('button', { class: 'btn secondary', onclick: () => finish(null) }, 'Zavřít')));
+    dlg.addEventListener('close', () => { dlg.remove(); finish(null); });
+    document.body.append(dlg);
+    dlg.showModal();
+    input.focus();
+    if (input.value) run(true);
+  });
 }
 
 function optionsEditor(q, { correctToggle = true, max = 6, fixed = false } = {}) {

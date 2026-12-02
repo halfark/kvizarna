@@ -1,4 +1,4 @@
-import { $, el, api, toast, SHAPES, clock, revealImage, renderWordcloud, keepAwake, preloadImage, applyTheme, TEAMS, teamName } from './common.js';
+import { $, el, api, toast, SHAPES, clock, revealImage, renderWordcloud, keepAwake, preloadImage, applyTheme, TEAMS, teamName, creditLine } from './common.js';
 import { t, tn, setLang, lang, optionText } from './i18n.js';
 import { ANIMALS, COLORS, EYES, ACCS, NECKS, avatarEl, avatarSvg, randomAvatar, normalizeAvatar } from './avatar.js';
 import { collide, aimPitch, SPEED, getArena } from './snow-map.js';
@@ -190,7 +190,8 @@ function questionHeader(s, q) {
 
 function deviceImage(s, q) {
   if (!s.showOnDevices || q.media?.kind !== 'image' || q.type === 'pin' || q.type === 'reveal') return null;
-  return el('div', { class: 'media', style: { maxHeight: '28vh' } }, el('img', { src: q.media.url, alt: '', style: { maxHeight: '28vh' } }));
+  return el('div', { class: 'media', style: { maxHeight: '28vh' } }, el('img', { src: q.media.url, alt: '', style: { maxHeight: q.media.credit ? '25vh' : '28vh' } }),
+    q.media.credit ? creditLine(q.media.credit) : null);
 }
 
 // Snímek (třeba z PowerPointu) i na telefonu – hodí se žákům v zadních lavicích.
@@ -687,8 +688,14 @@ function updateSnowHud(s) {
   ui.info = info;
   ui.team = s.team;
   ui.endsAt = info.endsAt;
-  const scores = ui.scores.length ? ui.scores : Array.from({ length: s.teams }, () => 0);
-  ui.top.replaceChildren(...scores.map((v, i) => el('span', { class: `snow-score${i === s.team ? ' mine' : ''}`, style: `--tc:${TEAMS[i].color}` }, `${TEAMS[i].emoji} ${v}`)), ui.timer);
+  if (s.teams) {
+    const scores = ui.scores.length ? ui.scores : Array.from({ length: s.teams }, () => 0);
+    ui.top.replaceChildren(...scores.map((v, i) => el('span', { class: `snow-score${i === s.team ? ' mine' : ''}`, style: `--tc:${TEAMS[i].color}` }, `${TEAMS[i].emoji} ${v}`)), ui.timer);
+  } else {
+    // Všichni proti všem: vlastní body a pořadí místo skóre týmů.
+    ui.top.replaceChildren(el('span', { class: 'snow-score mine', style: '--tc:#5b3df5' }, `⭐ ${t('pts', { n: s.score ?? 0 })}`),
+      info.rank ? el('span', { class: 'snow-score', style: '--tc:#1d1b2e' }, t('snow.rank', { rank: info.rank, n: info.players })) : '', ui.timer);
+  }
   ui.hp.textContent = `${'❤️'.repeat(Math.max(0, info.hp ?? 3))}${'🤍'.repeat(Math.max(0, (info.maxHp ?? 3) - (info.hp ?? 3)))}`;
   const ammo = info.ammo ?? 0;
   ui.throwBtn.classList.toggle('empty', ammo <= 0);

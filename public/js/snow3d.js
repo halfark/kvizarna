@@ -9,6 +9,11 @@ import { TEAMS } from './common.js';
 
 const INTERP_DELAY = 110; // ms – ostatní hráče kreslíme trochu „v minulosti“, aby se hýbali plynule
 
+/** Soupeř? Bez týmů (všichni proti všem) je soupeřem každý. */
+const foe = (a, b) => a == null || b == null || a !== b;
+/** Barvy bund ve hře všichni proti všem. */
+const FFA_COLORS = ['#e5484d', '#1971c2', '#2f9e44', '#f08c00', '#8346c0', '#0c8599', '#d6336c', '#5c940d', '#495057', '#c2255c', '#3b5bdb', '#a0522d'];
+
 /** Překážky, za kterými se dá schovat (stromy a kameny ne – jsou úzké nebo nízké). */
 const COVER = new Set(['wall', 'crate', 'log', 'fountain', 'bench', 'igloo', 'drift', 'bush', 'snowman']);
 
@@ -503,7 +508,8 @@ export class SnowScene {
 
     // Základny týmů: barevný kruh a vlajka
     this.flags = [];
-    (BASES[this.teams] || BASES[2]).forEach(([x, z], t) => {
+    // Všichni proti všem (teams = 0) nemá základny.
+    (this.teams ? BASES[this.teams] || BASES[2] : []).forEach(([x, z], t) => {
       const color = TEAMS[t]?.color || '#888';
       const ring = new THREE.Mesh(new THREE.RingGeometry(2.6, 3.2, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75 }));
       ring.rotation.x = -Math.PI / 2;
@@ -563,7 +569,8 @@ export class SnowScene {
   }
 
   makePlayer(info, old) {
-    const color = TEAMS[info.team]?.color || '#888';
+    // Bez týmů má každý hráč vlastní barvu bundy (podle pořadového čísla).
+    const color = TEAMS[info.team]?.color || FFA_COLORS[(info.n - 1) % FFA_COLORS.length];
     const g = new THREE.Group();
     // Tělo je v „pantu“ u nohou – při vyčerpání života se celé překlopí naznak do sněhu (andělíček).
     const pivot = new THREE.Group();
@@ -690,7 +697,7 @@ export class SnowScene {
   amHidden() {
     const me = this.local, mine = this.players.get(this.me);
     if (!me || !mine) return false;
-    const near = [...this.players].filter(([n, p]) => n !== this.me && p.info.team !== mine.info.team && !(p.flags & 1))
+    const near = [...this.players].filter(([n, p]) => n !== this.me && foe(p.info.team, mine.info.team) && !(p.flags & 1))
       .map(([n]) => this.posOf(n)).filter((q) => q && Math.hypot(q.x - me.x, q.z - me.z) < 25);
     return near.length > 0 && near.every((q) => this.hiddenBehind(q.x, q.z, me.x, me.z));
   }
@@ -744,7 +751,7 @@ export class SnowScene {
   findTarget(x, z, yaw, myTeam, { cone = 1.1, range = 24 } = {}) {
     let best = null;
     for (const [n, p] of this.players) {
-      if (n === this.me || p.info.team === myTeam || (p.flags & 1) || p.hidden || performance.now() - (p.seen || 0) > 1500) continue;
+      if (n === this.me || !foe(p.info.team, myTeam) || (p.flags & 1) || p.hidden || performance.now() - (p.seen || 0) > 1500) continue;
       const pos = this.posOf(n);
       if (!pos) continue;
       const dx = pos.x - x, dz = pos.z - z;
@@ -868,7 +875,7 @@ export class SnowScene {
 
       // Úkryt: na telefonu soupeř schovaný těsně za překážkou zmizí (a nejde na něj zamířit). Projektor vidí všechny.
       const meP = this.me != null && this.local;
-      p.hidden = Boolean(!this.overview && meP && n !== this.me && !frozen && p.info.team !== this.players.get(this.me)?.info.team
+      p.hidden = Boolean(!this.overview && meP && n !== this.me && !frozen && foe(p.info.team, this.players.get(this.me)?.info.team)
         && this.hiddenBehind(this.local.x, this.local.z, x, z));
       p.hiddenK += ((p.hidden ? 1 : 0) - p.hiddenK) * Math.min(1, dt * 6);
       p.group.visible = (n === this.me || nowT - (p.seen || 0) < 3000) && p.hiddenK < 0.97;

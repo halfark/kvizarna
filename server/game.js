@@ -569,7 +569,9 @@ export function createGameServer(io) {
           return q;
         });
         const questions = prepareQuestions(all, opts);
-        const teams = mode === 'snow' ? Math.min(TEAM_MAX, Math.max(2, Number(opts.teams) || 2)) : Math.min(TEAM_MAX, Math.max(0, Number(opts.teams) || 0));
+        // Koulovaná je týmová (2–4 týmy), nebo všichni proti všem (opts.ffa) – pak bez týmů.
+        const teams = mode === 'snow' ? (opts.ffa ? 0 : Math.min(TEAM_MAX, Math.max(2, Number(opts.teams) || 2)))
+          : Math.min(TEAM_MAX, Math.max(0, Number(opts.teams) || 0));
         const game = {
           pin, dbId: Number(res.lastInsertRowid), quizId: row.id, quizIds: [row.id, ...extra.map((r) => r.id)], hostId: user.id, mode,
           // Body a stupně vítězů: v kvízu vždy, v prezentaci jen když obsahuje bodované otázky.

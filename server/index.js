@@ -18,6 +18,7 @@ import { availableProviders, generateQuestions, extractJson } from './ai.js';
 import { mcpRouter, issueToken, revokeToken, hasToken, mcpUrl } from './mcp.js';
 import { manualPrompt } from './format.js';
 import { createGameServer } from './game.js';
+import { searchCommons, importCommons } from './commons.js';
 import { PRESENTATION_EXT, findSoffice, convertToPdf, parsePptx, keepPdf, takePdf, dropPdf, looksLikePresentation } from './slides.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -216,6 +217,22 @@ const upload = multer({
   }),
   limits: { fileSize: config.maxUploadMb * 1024 * 1024 },
   fileFilter: (req, file, cb) => cb(null, Boolean(ALLOWED[file.mimetype])),
+});
+
+// Obrázky z Wikimedia Commons: hledání a stažení vybraného na náš server i s údaji o autorovi a licenci.
+api.get('/images/commons', requireTeacher, async (req, res) => {
+  try {
+    res.json(await searchCommons(req.query.q, Math.max(0, Math.min(1000, Number(req.query.offset) || 0))));
+  } catch (e) {
+    res.status(502).json({ error: `Hledání na Wikimedia Commons selhalo: ${e.message}` });
+  }
+});
+api.post('/images/commons', requireTeacher, async (req, res) => {
+  try {
+    res.json(await importCommons(req.body?.title, uploadDir, config.maxUploadMb * 1024 * 1024));
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
 });
 
 api.post('/upload', requireTeacher, upload.single('file'), (req, res) => {

@@ -32,7 +32,13 @@ function media(m) {
   const url = str(m.url, 1000);
   // Povolujeme jen vlastní uploady, obrázky dodávané s aplikací (/img/) nebo http(s) – žádné javascript: apod.
   if (!(/^\/(uploads|img)\/[\w./-]+$/.test(url) && !url.includes('..')) && !/^https?:\/\//i.test(url)) return null;
-  return { kind, url };
+  // Uvedení autora u obrázků z fotobanky (Wikimedia Commons) – licence CC BY / BY-SA ho vyžadují.
+  const c = m.credit;
+  const credit = c && typeof c === 'object' && c.author ? {
+    author: str(c.author, 120), license: str(c.license, 40), source: str(c.source, 40),
+    link: /^https:\/\//.test(String(c.link || '')) ? str(c.link, 400) : '',
+  } : null;
+  return credit ? { kind, url, credit } : { kind, url };
 }
 
 export function normalizeQuestion(q) {

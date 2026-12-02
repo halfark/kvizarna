@@ -1,5 +1,15 @@
 # Změny
 
+## 1.7.0 – 2026-12-03
+
+- **Koulovaná – všichni proti všem**: v dialogu „Spustit“ u Týmy volba 👤 Všichni proti všem. Každý hraje sám za sebe,
+  zasáhnout jde kohokoli, hráči se objevují na volném místě co nejdál od ostatních (žádné základny), každý má vlastní
+  barvu bundy. Telefon ukazuje vlastní body a pořadí („2. z 25“), projektor vedoucího hráče a nejlepší házeče.
+- **Obrázky z Wikimedia Commons** přímo v editoru (tlačítko 🔍 Wikimedia Commons u obrázku otázky či snímku): hledání
+  fotografií i kreseb s náhledy, po kliknutí se obrázek stáhne na školní server (šířka do 1280 px) a uloží se k němu
+  autor a licence. Ty se zobrazují pod obrázkem na projektoru, na telefonech i v editoru („📷 autor · CC BY-SA 4.0 ·
+  Wikimedia Commons“), jak licence CC BY / BY-SA vyžadují. Bez API klíče; výsledky hledání si server 24 h pamatuje.
+
 ## 1.6.1 – 2026-12-03
 
 - Aktualizované knihovny: opravy zranitelností `ws` (WebSockety pod Socket.IO, engine.io 6.6.13) a `cross-spawn`,

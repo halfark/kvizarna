@@ -7,6 +7,8 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
 
 - **Připojení studentů** přes QR kód / PIN s přezdívkou, nebo povinně přes **školní Microsoft účet** (volí učitel u každé hry).
 - **Učitelé** se přihlašují účtem Microsoft 365 (Entra ID) vaší školy.
+- **Obrázky z Wikimedia Commons**: v editoru tlačítko 🔍 Wikimedia Commons – vyhledá volně použitelné fotografie a kresby,
+  stáhne vybranou na server a pod obrázkem uvádí autora a licenci. Nepotřebuje klíč, jen přístup serveru do internetu.
 - **Typy otázek**: výběr odpovědi (i více správných), pravda/nepravda, seřazení, spojování dvojic (texty i obrázky,
   body poměrně za správné dvojice), špendlík na obrázku,
   odhalování obrázku (dlaždice mizí s časem), napsaná odpověď (tolerance diakritiky a překlepu), word cloud, anketa, snímek.
@@ -162,6 +164,7 @@ a odhalování obrázku s možnostmi.
 - Telefon ukazuje arénu z nadhledu kolem vlastní postavičky (sever je vždy nahoře). Palcem v levé polovině
   obrazovky se objeví joystick, klepnutí do hřiště hodí kouli přesně tam, tlačítko ❄️ hodí na soupeře v červeném
   kroužku (podržením opakovaně), 📚 otevře otázky. Na počítači WASD/šipky, kliknutí myší hází, mezerník hází na cíl, E otázky.
+- Hraje se v týmech (2–4), nebo **všichni proti všem** – každý sám za sebe, objevuje se na volném místě daleko od ostatních.
 - Za hráči zůstávají ve sněhu stopy. Kdo přijde o všechny životy, spadne do sněhu a dělá andělíčka. Kdo stojí těsně
   za hradbou, bednou, kládou, kašnou, iglú, závějí, keřem či sněhulákem, toho soupeři na telefonu nevidí (🙈 Schovaný).
 - Postavičky jsou malé, ale zásahová zóna je větší než postavička, takže se dá trefit i na malém displeji.
@@ -236,5 +239,5 @@ Pro věrný import PowerPointu nainstalujte LibreOffice (najde se sám, jinak `S
 
 ## Verze a licence
 
-Aktuální verze je **1.6.1**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
+Aktuální verze je **1.7.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
 Projekt je pod licencí [MIT](LICENSE).

@@ -1,4 +1,4 @@
-import { $, el, toast, SHAPES, clock, renderMedia, revealImage, renderWordcloud, keepAwake, preloadImage, motionSetting, setMotion, applyTheme, TEAMS, teamName } from './common.js';
+import { $, el, toast, SHAPES, clock, renderMedia, revealImage, renderWordcloud, keepAwake, preloadImage, motionSetting, setMotion, applyTheme, TEAMS, teamName, creditLine } from './common.js';
 import * as audio from './audio.js';
 import { t, setLang, lang, optionText } from './i18n.js';
 import { avatarEl } from './avatar.js';
@@ -29,6 +29,7 @@ socket.on('connect', () => {
       feedback: params.get('feedback') !== '0',
       theme: params.get('theme') || undefined,
       teams: Number(params.get('teams') || 0),
+      ffa: params.get('ffa') === '1',
       teamPick: params.get('teamPick') || 'auto',
       qa: params.get('qa') === '1',
       qaMode: params.get('qaMode') || 'visible',
@@ -213,7 +214,7 @@ function lobby() {
         el('div', { style: { fontSize: '1.3em', marginTop: '.5em' } }, t('h.enterPin')),
         el('div', { class: 'pin-big' }, formatPin(s.pin)),
         s.requireLogin ? el('div', { class: 'pill', style: { display: 'inline-block', marginTop: '.6em' } }, t('h.login')) : null,
-        s.mode === 'snow' ? el('div', { style: { marginTop: '.8em', maxWidth: '36em', fontSize: '1.05em' } }, t('h.snowRules', { m: s.snow?.minutes ?? 5 }),
+        s.mode === 'snow' ? el('div', { style: { marginTop: '.8em', maxWidth: '36em', fontSize: '1.05em' } }, t('h.snowRules', { m: s.snow?.minutes ?? 5 }), s.teams ? '' : ` ${t('h.snowFfa')}`,
           s.snow?.arenaLabel ? el('div', { style: { marginTop: '.4em', fontWeight: 800 } }, `🗺️ ${t('h.arena')}: ${s.snow.arenaLabel}`) : null) : null)),
     el('div', { style: { marginTop: '1.2em', fontSize: '1.2em', fontWeight: 700 } },
       s.players.length ? t('h.joined', { n: s.players.length }) : t('h.waiting'),
@@ -369,6 +370,12 @@ function drawSnowClock() {
 function drawSnowScores() {
   const box = snowView?.hud.querySelector('.snow-big-scores');
   if (!box) return;
+  if (!s.teams) {
+    // Všichni proti všem: nahoře vede nejlepší hráč.
+    const lead = s.snow?.top?.[0];
+    box.replaceChildren(lead ? el('span', { class: 'snow-score', style: '--tc:#5b3df5' }, avatarEl(lead.avatar, 30), ` ${lead.nick} · ${lead.score} b.`) : '');
+    return;
+  }
   box.replaceChildren(...(snowView.scores || []).map((v, i) => el('span', { class: 'snow-score', style: `--tc:${TEAMS[i].color}` }, `${TEAMS[i].emoji} ${v}`)));
 }
 function drawSnowFeed() {
@@ -379,7 +386,7 @@ function drawSnowHud() {
   const v = snowView;
   const info = s.snow || {};
   const top = (info.top || []).map((p, i) => el('div', { class: 'snow-top-row' }, `${i + 1}.`, avatarEl(p.avatar, 26), el('span', { style: { color: '#fff' } }, p.nick),
-    el('span', { class: 'team-tag', style: `--tc:${TEAMS[p.team]?.color};font-size:.7em` }, TEAMS[p.team]?.emoji), el('span', { class: 's' }, `🎯 ${p.hits} · ${p.score} b.`)));
+    p.team != null ? el('span', { class: 'team-tag', style: `--tc:${TEAMS[p.team]?.color};font-size:.7em` }, TEAMS[p.team]?.emoji) : '', el('span', { class: 's' }, `🎯 ${p.hits} · ${p.score} b.`)));
   v.hud.replaceChildren(
     el('div', { class: 'snow-host-timer' }),
     el('div', { class: 'snow-big-scores' }),
@@ -513,6 +520,8 @@ function renderQuestion(q, fresh) {
   } else {
     parts.push(el('div', { class: 'big-msg', style: { fontSize: '1.2em' } }, t('h.doType')));
   }
+  // Špendlík a odkrývání mají vlastní obrázek bez popisku – autora fotky z fotobanky uvedeme pod otázkou.
+  if (['pin', 'reveal'].includes(q.type) && q.media?.credit) parts.push(creditLine(q.media.credit));
   if (s.phase === 'question' && q.type !== 'open') parts.push(answerStrip());
   setMain(...parts);
 }

@@ -226,7 +226,14 @@ export function renderMedia(media, { autoplay = false, controls = true } = {}) {
   } else {
     box.append(el('img', { src: media.url, alt: '' }));
   }
+  if (media.credit) box.append(creditLine(media.credit));
   return box;
+}
+
+/** Popisek autora a licence pod obrázkem z fotobanky (např. „Foto: Jan Novák · CC BY-SA 4.0 · Wikimedia Commons“). */
+export function creditLine(c) {
+  return el('div', { class: 'media-credit', title: c.link || '' },
+    `📷 ${c.author}${c.license ? ` · ${c.license}` : ''}${c.source ? ` · ${c.source}` : ''}`);
 }
 
 /** Deterministické pořadí dlaždic (stejné na projektoru i na telefonech). */

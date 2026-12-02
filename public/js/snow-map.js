@@ -293,6 +293,22 @@ export function aimPitch(dist) {
   return 0.7;
 }
 
+/**
+ * Všichni proti všem: volné místo v aréně co nejdál od ostatních hráčů (z několika náhodných kandidátů),
+ * mimo překážky a ne úplně u okraje. others = [{ x, z }].
+ */
+export function freeSpawn(map, others = []) {
+  let best = null;
+  for (let k = 0; k < 24; k++) {
+    const x = (Math.random() - 0.5) * (ARENA.w - 8), z = (Math.random() - 0.5) * (ARENA.d - 6);
+    const [cx, cz] = collide(map, x, z, PLAYER_R + 0.4);
+    if (Math.hypot(cx - x, cz - z) > 0.01) continue; // kandidát v překážce
+    const d = others.length ? Math.min(...others.map((o) => Math.hypot(o.x - x, o.z - z))) : 99;
+    if (!best || d > best.d) best = { x, z, d };
+  }
+  return best ? [best.x, best.z] : collide(map, 0, 0);
+}
+
 export const spawnPoint = (map, teams, team) => {
   const [bx, bz] = (BASES[teams] || BASES[2])[team] || [0, 0];
   return collide(map, bx + (Math.random() - 0.5) * 5, bz + (Math.random() - 0.5) * 5);
