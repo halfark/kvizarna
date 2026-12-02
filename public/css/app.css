@@ -420,6 +420,15 @@ html[data-dark="1"] .pastel-tint {
 }
 html[data-dark="1"] .quiz-card.pastel-tint::before { color: oklch(70% 0.1 var(--ph)); opacity: .35; }
 html[data-dark="1"] .quiz-card.pastel-tint .badge { background: oklch(20% 0.03 var(--ph) / .7); color: oklch(88% 0.05 var(--ph)); }
+/* Vedlejší tlačítka a „⋯“ na barevné kartě: vlastní podklad a rámeček, jinak by s pastelovým pozadím splývala. */
+.quiz-card.pastel-tint .card-actions .btn.secondary, .quiz-card.pastel-tint .menu > summary {
+  background: rgba(255, 255, 255, .9); color: var(--brand-dark); border: 1px solid oklch(78% 0.07 var(--ph));
+}
+.quiz-card.pastel-tint .card-actions .btn.secondary:hover, .quiz-card.pastel-tint .menu > summary:hover { background: #fff; }
+.quiz-card.pastel-tint .menu > summary { font-weight: 800; min-width: 2.4em; }
+html[data-dark="1"] .quiz-card.pastel-tint .card-actions .btn.secondary, html[data-dark="1"] .quiz-card.pastel-tint .menu > summary {
+  background: #2e2948; color: #d6ceff; border-color: oklch(48% 0.06 var(--ph));
+}
 .look-row { display: flex; gap: 1em; align-items: center; flex-wrap: wrap; }
 .look-preview { width: 11em; min-height: 5.2em; border-radius: 12px; padding: .6em .8em; display: flex; flex-direction: column; justify-content: space-between; }
 .look-preview b { color: oklch(29% 0.07 var(--ph)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

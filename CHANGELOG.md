@@ -1,5 +1,10 @@
 # Změny
 
+## 1.5.5 – 2026-12-02
+
+- Lépe viditelná tlačítka „Kopie“ a „⋯“ na barevných kartách kvízů (vlastní podklad a rámeček, ve světlém i tmavém režimu).
+- Když se stránka nespojí se serverem, chyba říká, který dotaz selhal, místo holého „Failed to fetch“.
+
 ## 1.5.4 – 2026-12-02
 
 - Otisk hesla z `scripts/heslo.mjs` má tvar `scrypt.sůl.otisk` (tečky místo `$`). Docker Compose a Coolify braly

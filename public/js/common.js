@@ -22,11 +22,17 @@ export function el(tag, attrs = {}, ...children) {
 }
 
 export async function api(path, opts = {}) {
-  const res = await fetch(`/api${path}`, {
-    method: opts.method || (opts.body ? 'POST' : 'GET'),
-    headers: opts.body && !(opts.body instanceof FormData) ? { 'content-type': 'application/json' } : {},
-    body: opts.body instanceof FormData ? opts.body : opts.body ? JSON.stringify(opts.body) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(`/api${path}`, {
+      method: opts.method || (opts.body ? 'POST' : 'GET'),
+      headers: opts.body && !(opts.body instanceof FormData) ? { 'content-type': 'application/json' } : {},
+      body: opts.body instanceof FormData ? opts.body : opts.body ? JSON.stringify(opts.body) : undefined,
+    });
+  } catch (e) {
+    // Žádná odpověď ze serveru (výpadek, proxy, certifikát) – původní hlášku prohlížeče necháme v závorce pro diagnostiku.
+    throw new Error(`Nepodařilo se spojit se serverem (/api${path}: ${e.message}). Zkuste stránku obnovit.`);
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Chyba ${res.status}`);
   return data;
