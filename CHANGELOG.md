@@ -1,5 +1,11 @@
 # Změny
 
+## 1.5.4 – 2026-12-02
+
+- Otisk hesla z `scripts/heslo.mjs` má tvar `scrypt.sůl.otisk` (tečky místo `$`). Docker Compose a Coolify braly
+  `$` v `LOCAL_ACCOUNTS` jako proměnnou („variable is not set“) a otisk poškodily, takže se nešlo přihlásit.
+  Starší otisky se `$` aplikace přijímá dál.
+
 ## 1.5.3 – 2026-12-02
 
 - `docker-compose.yml` připravený pro Coolify: všechny proměnné prostředí, doména přes `SERVICE_URL_KVIZARNA_3000`,

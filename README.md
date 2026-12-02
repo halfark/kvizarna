@@ -230,5 +230,5 @@ Pro věrný import PowerPointu nainstalujte LibreOffice (najde se sám, jinak `S
 
 ## Verze a licence
 
-Aktuální verze je **1.5.3**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
+Aktuální verze je **1.5.4**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
 Projekt je pod licencí [MIT](LICENSE).

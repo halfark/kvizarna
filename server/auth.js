@@ -61,13 +61,16 @@ export function devLoginAllowed(req) {
 /* ---------- Přihlášení e-mailem a heslem (LOCAL_ACCOUNTS) ---------- */
 export const passwordLoginEnabled = () => Object.keys(config.localAccounts).length > 0;
 
-/** Hash hesla: scrypt$sůl$hash (base64). */
+/**
+ * Hash hesla: scrypt.sůl.hash (base64). Starší tvar scrypt$sůl$hash platí dál, ale Docker Compose a Coolify
+ * berou $ v hodnotě proměnné jako další proměnnou a hash poškodí – proto se teď vytváří s tečkami.
+ */
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16);
-  return `scrypt$${salt.toString('base64')}$${crypto.scryptSync(password, salt, 32).toString('base64')}`;
+  return `scrypt.${salt.toString('base64')}.${crypto.scryptSync(password, salt, 32).toString('base64')}`;
 }
 function checkPassword(password, stored) {
-  const [kind, salt, hash] = String(stored || 'scrypt$AAAAAAAAAAAAAAAAAAAAAA==$').split('$');
+  const [kind, salt, hash] = String(stored || 'scrypt.AAAAAAAAAAAAAAAAAAAAAA==.').split(/[$.]/);
   const got = crypto.scryptSync(String(password), Buffer.from(salt || '', 'base64'), 32);
   const want = Buffer.from(hash || '', 'base64');
   return kind === 'scrypt' && want.length === got.length && crypto.timingSafeEqual(got, want);
