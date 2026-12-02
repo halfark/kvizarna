@@ -1,5 +1,21 @@
 # Změny
 
+## 1.6.0 – 2026-12-02
+
+- **Nový typ otázky Spojování** 🔗: 2–6 dvojic, každá strana může být text, obrázek nebo obojí. Žák na telefonu klepne
+  vlevo a pak na dvojici vpravo (barevně označené páry), body dostane poměrně za správně spojené dvojice. Obě strany se
+  vždy zamíchají (žádná dvojice nestojí vedle sebe) a projektor ukáže stejné pořadí jako telefony a po otázce správné dvojice s počtem žáků, kteří je spojili. Funguje i v koulované,
+  v CSV a v zadání pro AI (MCP konektor).
+- **Zpětná vazba žáků je anonymní a vzkazy schvaluje učitel**: přezdívky se neukládají ani nezobrazují, vzkazy čekají
+  na schválení (smajlík bez vzkazu se schválí sám), zamítnuté se nepočítají do hodnocení. Projektor ukazuje jen souhrn.
+- **Na kartě kvízu** počet spuštění, datum vytvoření a poslední úpravy a odkaz na zpětnou vazbu s počtem vzkazů ke schválení.
+- **Koulovaná – stopy, andělíček a úkryty**: za hráči zůstávají ve sněhu stopy (pomalu zapadají), kdo přijde o všechny
+  životy, spadne naznak do sněhu a dělá andělíčka (zůstane po něm otisk), a kdo stojí těsně za hradbou, bednou, kládou,
+  kašnou, lavičkou, iglú, závějí, keřem nebo sněhulákem, toho soupeři na telefonu nevidí a nemohou na něj zamířit
+  (žák vidí „🙈 Schovaný“; stopy ho ale mohou prozradit, projektor ukazuje všechny).
+- Oprava: nabídka „⋯“ u karty kvízu byla oříznutá a nebyla vidět.
+- Testy v `test/` (`npm test`).
+
 ## 1.5.5 – 2026-12-02
 
 - Lépe viditelná tlačítka „Kopie“ a „⋯“ na barevných kartách kvízů (vlastní podklad a rámeček, ve světlém i tmavém režimu).

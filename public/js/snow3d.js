@@ -9,6 +9,29 @@ import { TEAMS } from './common.js';
 
 const INTERP_DELAY = 110; // ms – ostatní hráče kreslíme trochu „v minulosti“, aby se hýbali plynule
 
+/** Překážky, za kterými se dá schovat (stromy a kameny ne – jsou úzké nebo nízké). */
+const COVER = new Set(['wall', 'crate', 'log', 'fountain', 'bench', 'igloo', 'drift', 'bush', 'snowman']);
+
+/** Protíná úsečka (ax, az)–(bx, bz) obdélník? (metoda slabů) */
+function segmentHitsBox(ax, az, bx, bz, x0, z0, x1, z1) {
+  let t0 = 0, t1 = 1;
+  const dx = bx - ax, dz = bz - az;
+  for (const [p, d, lo, hi] of [[ax, dx, x0, x1], [az, dz, z0, z1]]) {
+    if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) return false; continue; }
+    let a = (lo - p) / d, b = (hi - p) / d;
+    if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+    if (t0 > t1) return false;
+  }
+  return true;
+}
+/** Vzdálenost bodu (px, pz) od úsečky (ax, az)–(bx, bz). */
+function segmentDist(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az, len = dx * dx + dz * dz || 1;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / len));
+  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+}
+
 const matCache = new Map();
 /** Sdílený materiál podle barvy (stejné barvy = jeden materiál = slučitelné sítě). */
 const lambert = (color, extra = null) => {
@@ -151,6 +174,7 @@ export class SnowScene {
     this.raycaster = new THREE.Raycaster();
     this.ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     this.buildWorld(phone);
+    this.initTracks();
     this.resize = this.resize.bind(this);
     window.addEventListener('resize', this.resize);
     this.resize();
@@ -541,22 +565,37 @@ export class SnowScene {
   makePlayer(info, old) {
     const color = TEAMS[info.team]?.color || '#888';
     const g = new THREE.Group();
+    // Tělo je v „pantu“ u nohou – při vyčerpání života se celé překlopí naznak do sněhu (andělíček).
+    const pivot = new THREE.Group();
+    g.add(pivot);
     const jacket = new THREE.MeshLambertMaterial({ color });
     const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 0.38, 4, 10), jacket);
     body.position.y = 0.55;
-    g.add(body);
+    pivot.add(body);
     const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.07, 6, 14), lambert('#ffffff'));
     scarf.rotation.x = Math.PI / 2;
     scarf.position.y = 0.9;
-    g.add(scarf);
+    pivot.add(scarf);
+    // Ruce a nohy: ve stoje skoro schované, při andělíčkovi se rozmachují po sněhu.
+    const limbGeo = new THREE.CapsuleGeometry(0.075, 0.32, 3, 6);
+    const limbs = [[-1, 0.82, 'arm'], [1, 0.82, 'arm'], [-1, 0.2, 'leg'], [1, 0.2, 'leg']].map(([side, y, kind]) => {
+      const joint = new THREE.Group();
+      joint.position.set(side * (kind === 'arm' ? 0.27 : 0.12), y, 0);
+      const m = new THREE.Mesh(limbGeo, kind === 'arm' ? jacket : lambert('#3b3f4a'));
+      m.position.y = -0.2;
+      joint.add(m);
+      joint.userData = { side, kind };
+      pivot.add(joint);
+      return joint;
+    });
     const hand = new THREE.Mesh(this.ballGeo, this.ballMat);
     hand.scale.setScalar(0.8);
     hand.position.set(0.28, 0.7, 0.3);
-    g.add(hand);
+    pivot.add(hand);
     const head = new THREE.Sprite(new THREE.SpriteMaterial({ map: avatarTexture(info.avatar), transparent: true }));
     head.scale.set(1.05, 1.05, 1);
     head.position.y = 1.35;
-    g.add(head);
+    pivot.add(head);
     const label = textSprite(info.nick, color, { scale: this.overview ? 1.15 : 0.95 });
     label.position.y = 2.15;
     g.add(label);
@@ -564,15 +603,114 @@ export class SnowScene {
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = 0.04;
     g.add(shadow);
-    const ice = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.85, 0.95), new THREE.MeshLambertMaterial({ color: '#bfe6ff', transparent: true, opacity: 0.6 }));
-    ice.position.y = 0.92;
-    ice.visible = false;
-    g.add(ice);
     // Na projektoru trochu větší, aby byly vidět i ze zadní lavice.
-    if (this.overview) g.scale.setScalar(1.8);
-    else g.scale.setScalar(1.25);
+    const scale = this.overview ? 1.8 : 1.25;
+    g.scale.setScalar(scale);
     this.scene.add(g);
-    return { group: g, info, buf: old?.buf || [], hp: old?.hp ?? 3, flags: 0, label, ice, body, hand, bump: 0, seen: old?.seen };
+    return { group: g, info, buf: old?.buf || [], hp: old?.hp ?? 3, flags: 0, label, body, hand, head, pivot, limbs, scale, bump: 0, seen: old?.seen,
+      down: 0, stepDist: 0, foot: 1, hiddenK: 0 };
+  }
+
+  /* ---------- Stopy ve sněhu a otisk andělíčka ---------- */
+  initTracks() {
+    const n = this.overview ? 700 : 360;
+    const geo = new THREE.CircleGeometry(0.5, 10);
+    geo.rotateX(-Math.PI / 2);
+    this.prints = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: '#ffffff', depthWrite: false }), n);
+    this.prints.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.printLife = new Float32Array(n);   // čas vzniku (ms), 0 = volné místo
+    this.printNext = 0;
+    const hide = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let k = 0; k < n; k++) { this.prints.setMatrixAt(k, hide); this.prints.setColorAt(k, new THREE.Color('#e4edf7')); }
+    this.prints.renderOrder = 1;
+    this.prints.frustumCulled = false; // stopy jsou po celé aréně, výchozí ořez podle prázdných instancí by je skryl
+    this.scene.add(this.prints);
+    this.angels = [];
+    this.tmpM = new THREE.Matrix4();
+    this.tmpQ = new THREE.Quaternion();
+    this.tmpC = new THREE.Color();
+  }
+
+  /** Otisk boty: protáhlá šlápota natočená ve směru chůze, střídavě vlevo a vpravo. */
+  addPrint(x, z, r, side, scale) {
+    const k = this.printNext;
+    this.printNext = (k + 1) % this.printLife.length;
+    const off = 0.13 * scale * side;
+    this.tmpQ.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r);
+    this.tmpM.compose(new THREE.Vector3(x + Math.cos(r) * off, 0.045 + (k % 7) * 0.001, z - Math.sin(r) * off), this.tmpQ,
+      new THREE.Vector3(0.17 * scale, 1, 0.3 * scale));
+    this.prints.setMatrixAt(k, this.tmpM);
+    this.printLife[k] = performance.now();
+    this.prints.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Stopy blednou (zapadávají sněhem) – barva se slévá s barvou dlažby. */
+  fadePrints(nowT) {
+    if (nowT - (this.lastFade || 0) < 120) return;
+    this.lastFade = nowT;
+    const fresh = new THREE.Color('#8fa5bd'), snow = new THREE.Color('#e4edf7');
+    const hide = new THREE.Matrix4().makeScale(0, 0, 0);
+    let moved = false;
+    for (let k = 0; k < this.printLife.length; k++) {
+      const born = this.printLife[k];
+      if (!born) continue;
+      const age = (nowT - born) / 9000;
+      if (age >= 1) { this.printLife[k] = 0; this.prints.setMatrixAt(k, hide); moved = true; continue; }
+      this.prints.setColorAt(k, this.tmpC.copy(fresh).lerp(snow, age * age));
+    }
+    this.prints.instanceColor.needsUpdate = true;
+    if (moved) this.prints.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Otisk andělíčka ve sněhu (kreslený na plátno), pomalu zapadá. */
+  addAngel(x, z, r, scale) {
+    if (!this.angelTex) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = 'rgba(120,150,185,.55)';
+      ctx.beginPath(); ctx.ellipse(64, 30, 15, 15, 0, 0, Math.PI * 2); ctx.fill();          // hlava
+      ctx.beginPath(); ctx.moveTo(40, 52); ctx.quadraticCurveTo(64, 40, 88, 52); ctx.lineTo(104, 118); ctx.lineTo(24, 118); ctx.closePath(); ctx.fill(); // sukně z nohou
+      for (const s of [-1, 1]) {                                                              // křídla z rukou
+        ctx.beginPath(); ctx.moveTo(64 + s * 14, 54); ctx.quadraticCurveTo(64 + s * 60, 20, 64 + s * 56, 70); ctx.quadraticCurveTo(64 + s * 40, 66, 64 + s * 14, 70); ctx.fill();
+      }
+      this.angelTex = new THREE.CanvasTexture(c);
+    }
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.9 * scale, 1.9 * scale),
+      new THREE.MeshBasicMaterial({ map: this.angelTex, transparent: true, opacity: 0.9, depthWrite: false }));
+    m.rotation.set(-Math.PI / 2, 0, r);
+    // Hlava andělíčka leží za nohama (postava padá naznak).
+    m.position.set(x - Math.sin(r) * 0.7 * scale, 0.035, z - Math.cos(r) * 0.7 * scale);
+    m.renderOrder = 1;
+    this.scene.add(m);
+    this.angels.push({ m, born: performance.now() });
+  }
+
+  /** Jsem schovaný před všemi soupeři do 25 m? (nápověda pro žáka na telefonu) */
+  amHidden() {
+    const me = this.local, mine = this.players.get(this.me);
+    if (!me || !mine) return false;
+    const near = [...this.players].filter(([n, p]) => n !== this.me && p.info.team !== mine.info.team && !(p.flags & 1))
+      .map(([n]) => this.posOf(n)).filter((q) => q && Math.hypot(q.x - me.x, q.z - me.z) < 25);
+    return near.length > 0 && near.every((q) => this.hiddenBehind(q.x, q.z, me.x, me.z));
+  }
+
+  /* ---------- Úkryt za překážkou ---------- */
+  /** Je hráč v (tx, tz) schovaný před pozorovatelem v (vx, vz)? Musí stát těsně za překážkou, která je mezi nimi. */
+  hiddenBehind(vx, vz, tx, tz) {
+    const NEAR = 2.2;
+    for (const b of this.map.boxes) {
+      if (!COVER.has(b.kind)) continue;
+      const gx = Math.max(0, Math.abs(tx - b.x) - b.w / 2), gz = Math.max(0, Math.abs(tz - b.z) - b.d / 2);
+      if (Math.hypot(gx, gz) > NEAR) continue;
+      if (segmentHitsBox(vx, vz, tx, tz, b.x - b.w / 2, b.z - b.d / 2, b.x + b.w / 2, b.z + b.d / 2)) return true;
+    }
+    for (const [cx, cz, cr, kind] of this.map.rounds) {
+      if (!COVER.has(kind)) continue;
+      if (Math.hypot(tx - cx, tz - cz) - cr > NEAR) continue;
+      if (segmentDist(cx, cz, vx, vz, tx, tz) < cr * 0.9) return true;
+    }
+    return false;
   }
 
   setMe(n) { this.me = n; }
@@ -606,7 +744,7 @@ export class SnowScene {
   findTarget(x, z, yaw, myTeam, { cone = 1.1, range = 24 } = {}) {
     let best = null;
     for (const [n, p] of this.players) {
-      if (n === this.me || p.info.team === myTeam || (p.flags & 1) || performance.now() - (p.seen || 0) > 1500) continue;
+      if (n === this.me || p.info.team === myTeam || (p.flags & 1) || p.hidden || performance.now() - (p.seen || 0) > 1500) continue;
       const pos = this.posOf(n);
       if (!pos) continue;
       const dx = pos.x - x, dz = pos.z - z;
@@ -695,22 +833,66 @@ export class SnowScene {
         const dr = Math.atan2(Math.sin(c[3] - a[3]), Math.cos(c[3] - a[3]));
         r = a[3] + dr * k;
       }
-      p.group.visible = n === this.me || nowT - (p.seen || 0) < 3000;
-      const moving = Math.hypot(x - p.group.position.x, z - p.group.position.z) > 0.002;
+      const step = Math.hypot(x - p.group.position.x, z - p.group.position.z);
+      const moving = step > 0.002;
+      const frozen = Boolean(p.flags & 1);
+      // Přemístění (respawn na základně) není chůze – nedělá stopy.
+      if (moving && step < 1.5 && !frozen) {
+        p.stepDist += step;
+        if (p.stepDist > 0.42 * p.scale) { p.stepDist = 0; p.foot = -p.foot; this.addPrint(x, z, r, p.foot, p.scale); }
+      }
       p.group.position.set(x, 0, z);
       p.group.rotation.y = r;
       p.walk = (p.walk || 0) + (moving ? dt * 14 : 0);
       p.body.position.y = 0.55 + (moving ? Math.abs(Math.sin(p.walk)) * 0.07 : 0);
-      p.ice.visible = Boolean(p.flags & 1);
-      p.body.material.transparent = Boolean(p.flags & 2);
-      p.body.material.opacity = p.flags & 2 ? 0.5 + 0.35 * Math.abs(Math.sin(nowT / 120)) : 1;
-      p.hand.visible = !(p.flags & 1);
+
+      // Vyčerpaný život: pád naznak do sněhu (0,45 s) a pak andělíček rukama i nohama.
+      if (frozen && !p.downT) p.downT = nowT;
+      if (!frozen) p.downT = 0;
+      const fall = p.downT ? Math.min(1, (nowT - p.downT) / 450) : 0;
+      p.down += (fall - p.down) * Math.min(1, dt * (frozen ? 30 : 8));
+      const ease = p.down * p.down * (3 - 2 * p.down);
+      p.pivot.rotation.x = -ease * Math.PI / 2;
+      p.pivot.position.y = ease * 0.3;
+      if (fall >= 1 && !p.angelDone) { p.angelDone = true; this.addAngel(x, z, r, p.scale); }
+      if (!frozen) p.angelDone = false;
+      const flap = fall >= 1 ? (Math.sin((nowT - p.downT) / 170) + 1) / 2 : 0;
+      for (const j of p.limbs) {
+        const { side, kind } = j.userData;
+        // Ve stoje ruce mírně od těla a při chůzi kmitají; v andělíčkovi se rozmachují po sněhu.
+        const swing = moving && !frozen ? Math.sin(p.walk) * 0.5 * (kind === 'arm' ? 1 : -1) * side : 0;
+        j.rotation.z = side * (kind === 'arm' ? 0.18 + flap * 2.2 : flap * 0.55);
+        j.rotation.x = swing;
+      }
+      p.body.material.emissive.setRGB(0, frozen ? 0.12 : 0, frozen ? 0.25 : 0);
+
+      // Úkryt: na telefonu soupeř schovaný těsně za překážkou zmizí (a nejde na něj zamířit). Projektor vidí všechny.
+      const meP = this.me != null && this.local;
+      p.hidden = Boolean(!this.overview && meP && n !== this.me && !frozen && p.info.team !== this.players.get(this.me)?.info.team
+        && this.hiddenBehind(this.local.x, this.local.z, x, z));
+      p.hiddenK += ((p.hidden ? 1 : 0) - p.hiddenK) * Math.min(1, dt * 6);
+      p.group.visible = (n === this.me || nowT - (p.seen || 0) < 3000) && p.hiddenK < 0.97;
+      const fade = 1 - p.hiddenK;
+      p.body.material.transparent = Boolean(p.flags & 2) || fade < 1;
+      p.body.material.opacity = (p.flags & 2 ? 0.5 + 0.35 * Math.abs(Math.sin(nowT / 120)) : 1) * fade;
+      p.head.material.opacity = fade;
+      p.label.material.opacity = fade;
+      p.hand.visible = !frozen;
       if (p.bump > 0) { p.bump = Math.max(0, p.bump - dt * 4); p.hand.position.z = 0.3 + p.bump * 0.35; }
       if (p.hitFlash > 0) {
         p.hitFlash = Math.max(0, p.hitFlash - dt * 3);
         p.body.material.emissive.setRGB(p.hitFlash, p.hitFlash, p.hitFlash);
       }
     }
+    this.fadePrints(nowT);
+    this.angels = this.angels.filter((a) => {
+      const age = (nowT - a.born) / 14000;
+      a.m.material.opacity = 0.9 * (1 - age);
+      if (age < 1) return true;
+      this.scene.remove(a.m);
+      a.m.material.dispose();
+      return false;
+    });
     const me = this.me != null ? this.players.get(this.me) : null;
     this.meRing.visible = Boolean(me && !this.overview);
     if (this.meRing.visible) this.meRing.position.set(me.group.position.x, 0.05, me.group.position.z);

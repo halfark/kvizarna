@@ -9,7 +9,7 @@ import {
 } from '../public/js/snow-map.js';
 
 // Typy otázek, na které jde v rychlé hře odpovědět bez projektoru.
-const SNOW_TYPES = new Set(['choice', 'truefalse', 'text', 'order', 'pin', 'reveal']);
+const SNOW_TYPES = new Set(['choice', 'truefalse', 'text', 'order', 'match', 'pin', 'reveal']);
 const TICK_MS = 50;          // simulace koulí
 const SEND_EVERY = 2;        // polohy hráčům každý 2. krok = 10× za sekundu
 const THROW_COOLDOWN = 380;

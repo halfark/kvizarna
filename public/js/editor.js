@@ -12,6 +12,7 @@ const DEFAULTS = {
   choice: () => ({ options: [{ text: '', correct: true }, { text: '', correct: false }, { text: '', correct: false }, { text: '', correct: false }], multi: false }),
   truefalse: () => ({ options: [{ text: 'Pravda', correct: true }, { text: 'Nepravda', correct: false }] }),
   order: () => ({ items: ['', '', '', ''], time: 30 }),
+  match: () => ({ pairs: [1, 2, 3].map(() => ({ left: { text: '', img: '' }, right: { text: '', img: '' } })), time: 40 }),
   pin: () => ({ pin: { x: 50, y: 50, r: 8, aspect: 1 }, time: 30 }),
   reveal: () => ({ options: [{ text: '', correct: true }, { text: '', correct: false }, { text: '', correct: false }, { text: '', correct: false }], reveal: { cols: 6, rows: 4 }, accepted: [], time: 30 }),
   text: () => ({ accepted: [''], time: 30 }),
@@ -219,6 +220,39 @@ function listEditor(arr, label, placeholder, { min = 1, max = 8, numbered = fals
   return box;
 }
 
+/** Spojování: dvojice levá ↔ pravá strana, každá s textem a/nebo obrázkem (2–6 dvojic). */
+function pairsEditor(q) {
+  const box = el('div');
+  const side = (s, ph) => {
+    const file = el('input', { type: 'file', accept: 'image/*', class: 'hidden' });
+    file.onchange = async () => {
+      if (!file.files[0]) return;
+      try {
+        toast('Nahrávám…');
+        const fd = new FormData();
+        fd.append('file', await shrinkImage(file.files[0]));
+        s.img = (await api('/upload', { body: fd })).url;
+        changed(); draw();
+      } catch (err) { toast(err.message, true); }
+    };
+    return el('div', { class: 'pair-side' },
+      s.img ? el('div', { class: 'pair-img' }, el('img', { src: s.img, alt: '' }),
+        el('button', { class: 'btn ghost small', title: 'Odebrat obrázek', onclick: () => { s.img = ''; changed(); draw(); } }, '✕')) : null,
+      el('div', { class: 'row', style: { gap: '.3em', flexWrap: 'nowrap' } },
+        el('input', { type: 'text', value: s.text, maxlength: 80, placeholder: s.img ? 'popisek (nepovinné)' : ph, oninput: (ev) => { s.text = ev.target.value; changed(); } }),
+        el('button', { class: 'btn secondary small', title: 'Nahrát obrázek', onclick: () => file.click() }, s.img ? 'Změnit' : '+ Obrázek')),
+      file);
+  };
+  const draw = () => box.replaceChildren(
+    el('label', {}, 'Správné dvojice (pravá strana se žákům zamíchá) – text, obrázek, nebo obojí'),
+    ...q.pairs.map((p, i) => el('div', { class: 'pair-row' },
+      el('b', { class: 'pair-n' }, `${i + 1}.`), side(p.left, 'Levá strana'), el('span', { class: 'pair-link' }, '↔'), side(p.right, 'Pravá strana'),
+      q.pairs.length > 2 ? el('button', { class: 'btn ghost small', title: 'Odebrat dvojici', onclick: () => { q.pairs.splice(i, 1); changed(); draw(); } }, '✕') : null)),
+    q.pairs.length < 6 ? el('button', { class: 'btn ghost small', onclick: () => { q.pairs.push({ left: { text: '', img: '' }, right: { text: '', img: '' } }); changed(); draw(); } }, '+ Přidat dvojici') : null);
+  draw();
+  return box;
+}
+
 function pinEditor(q) {
   const box = el('div');
   const draw = () => {
@@ -304,6 +338,9 @@ function renderEdit() {
     case 'poll':
       parts.push(optionsEditor(q, { correctToggle: false }));
       break;
+    case 'match':
+      parts.push(pairsEditor(q));
+      break;
     case 'order':
       parts.push(listEditor(q.items, 'Položky ve SPRÁVNÉM pořadí (studentům se zamíchají)', 'Položka', { min: 2, numbered: true }));
       break;
@@ -387,7 +424,7 @@ $('#aiForm').onsubmit = async (e) => {
   try {
     const gen = await api('/ai/generate', { body: {
       topic: $('#aiTopic').value, sourceText: $('#aiText').value, count: Number($('#aiCount').value),
-      provider: $('#aiProvider').value, types: ['choice', 'truefalse', 'order', 'text'],
+      provider: $('#aiProvider').value, types: ['choice', 'truefalse', 'order', 'match', 'text'],
       grade: quiz.grade ? gradeLabel(quiz.grade, quiz.gradeTo) : '', subject: quiz.subject,
     } });
     quiz.questions.push(...gen.questions);

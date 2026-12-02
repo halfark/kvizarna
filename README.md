@@ -7,7 +7,8 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
 
 - **Připojení studentů** přes QR kód / PIN s přezdívkou, nebo povinně přes **školní Microsoft účet** (volí učitel u každé hry).
 - **Učitelé** se přihlašují účtem Microsoft 365 (Entra ID) vaší školy.
-- **Typy otázek**: výběr odpovědi (i více správných), pravda/nepravda, seřazení, špendlík na obrázku,
+- **Typy otázek**: výběr odpovědi (i více správných), pravda/nepravda, seřazení, spojování dvojic (texty i obrázky,
+  body poměrně za správné dvojice), špendlík na obrázku,
   odhalování obrázku (dlaždice mizí s časem), napsaná odpověď (tolerance diakritiky a překlepu), word cloud, anketa, snímek.
 - **Otevřená otázka** na delší odpovědi: odpovědi se zobrazují na projektoru v barevných boxech, učitel je může
   zobrazovat hned, nejdřív schvalovat, nebo sbírat skrytě a odkrýt později; jednotlivé odpovědi jde skrýt.
@@ -28,8 +29,9 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
   nadpisy a poznámky řečníka se převezmou, skryté snímky se vynechají. Mezi snímky pak vložíte otázky.
   Poznámky vidí jen učitel – na projektoru je ukáže klávesa N. Převod PowerPointu dělá LibreOffice (v Docker obrazu je);
   bez něj se z .pptx převezmou jen texty a obrázky a pro přesný vzhled stačí prezentaci uložit jako PDF.
-- **Zpětná vazba žáků** na konci kvízu i prezentace: smajlík 1–5 a nepovinný vzkaz učiteli. Projektor ukazuje průměr,
-  učitel vidí vzkazy u výsledků her, u kvízu a v CSV.
+- **Zpětná vazba žáků** na konci kvízu i prezentace: smajlík 1–5 a nepovinný vzkaz učiteli. Je **anonymní**, proto vzkazy
+  učitel nejdřív schválí (na kartě kvízu „💬 Zpětná vazba · N ke schválení“); projektor ukazuje jen průměr a počet vzkazů,
+  kolegové u sdíleného kvízu vidí jen schválené vzkazy. Na kartě kvízu je i počet spuštění.
 - **Berounská koulovaná** (❄️): 3D týmová sněhová bitva na telefonech. Žáci běhají po zasněžené aréně, koule získávají
   správnými odpověďmi a koulují soupeře; projektor ukazuje celou arénu a skóre týmů. **Arény**: Zasněžené náměstí,
   Lesní mýtina, Zamrzlý rybník, Školní dvůr, Sněhové bludiště, Sněhové závěje a pokaždé jiná náhodně vygenerovaná –
@@ -160,6 +162,8 @@ a odhalování obrázku s možnostmi.
 - Telefon ukazuje arénu z nadhledu kolem vlastní postavičky (sever je vždy nahoře). Palcem v levé polovině
   obrazovky se objeví joystick, klepnutí do hřiště hodí kouli přesně tam, tlačítko ❄️ hodí na soupeře v červeném
   kroužku (podržením opakovaně), 📚 otevře otázky. Na počítači WASD/šipky, kliknutí myší hází, mezerník hází na cíl, E otázky.
+- Za hráči zůstávají ve sněhu stopy. Kdo přijde o všechny životy, spadne do sněhu a dělá andělíčka. Kdo stojí těsně
+  za hradbou, bednou, kládou, kašnou, iglú, závějí, keřem či sněhulákem, toho soupeři na telefonu nevidí (🙈 Schovaný).
 - Postavičky jsou malé, ale zásahová zóna je větší než postavička, takže se dá trefit i na malém displeji.
 - Na slabším telefonu se samo sníží rozlišení scény; statické objekty jsou sloučené, aby se kreslilo co nejméně.
 - Server hlídá rychlost pohybu, překážky i počet koulí, takže podvádění úpravou stránky nepomůže.
@@ -225,10 +229,12 @@ public/js/slides-import.js  vykreslení PDF po snímcích (pdf.js) a nahrání j
 public/js/snow3d.js  3D scéna koulované (three.js), public/js/snow-map.js mapa sdílená se serverem
 ```
 
+Testy (běžící server s `DEV_LOGIN=true` na localhost:3000): `npm test`.
+
 Požadavky mimo Docker: Node.js 22.13+ (používá vestavěné `node:sqlite`, žádné nativní moduly).
 Pro věrný import PowerPointu nainstalujte LibreOffice (najde se sám, jinak `SOFFICE_PATH`).
 
 ## Verze a licence
 
-Aktuální verze je **1.5.5**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
+Aktuální verze je **1.6.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
 Projekt je pod licencí [MIT](LICENSE).

@@ -11,6 +11,8 @@ Typy otázek:
 - "choice": výběr odpovědi. "options": [{"text": "...", "correct": true|false}] (2–6 možností, max 80 znaků).
   "multi": true, pokud je správných víc.
 - "truefalse": tvrzení, "answer": true|false.
+- "match": spojování dvojic. "pairs": [{"left": {"text": "..."}, "right": {"text": "..."}}] (2–6 dvojic, max 80 znaků;
+  místo textu nebo k němu může být "img": "https://..." s obrázkem). Pravá strana se studentům zamíchá.
 - "order": seřazení. "items": položky ve SPRÁVNÉM pořadí (2–8), studentům se zamíchají. V "text" uveď kritérium.
 - "text": krátká napsaná odpověď. "accepted": všechny přijatelné varianty (velikost písmen a diakritika nevadí).
 - "poll": anketa bez správné odpovědi. "options": [{"text": "..."}].

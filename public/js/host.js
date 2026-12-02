@@ -506,6 +506,8 @@ function renderQuestion(q, fresh) {
     parts.push(openBoardEl(q));
   } else if (q.type === 'order') {
     parts.push(el('div', { class: 'big-msg' }, t('h.doOrder')));
+  } else if (q.type === 'match') {
+    parts.push(matchBoard(q), el('div', { class: 'center', style: { fontSize: '1.1em', fontWeight: 700 } }, t('h.doMatch')));
   } else if (q.type === 'pin') {
     parts.push(el('div', { class: 'big-msg', style: { fontSize: '1.2em' } }, t('h.doPin')));
   } else {
@@ -513,6 +515,16 @@ function renderQuestion(q, fresh) {
   }
   if (s.phase === 'question' && q.type !== 'open') parts.push(answerStrip());
   setMain(...parts);
+}
+
+/* ---------- Spojování ---------- */
+const matchFace = (it) => [it.img ? el('img', { src: it.img, alt: '' }) : null, it.text ? el('span', {}, it.text) : null];
+/** Projektor během otázky: obě strany ve stejném zamíchaném pořadí, jaké vidí žáci na telefonech. */
+function matchBoard(q) {
+  const order = s.matchOrder || { left: q.pairs.map((_, i) => i), right: q.pairs.map((_, i) => i).reverse() };
+  return el('div', { class: 'match-grid match-board' },
+    el('div', { class: 'match-col' }, order.left.map((i) => el('div', { class: 'match-item' }, matchFace(q.pairs[i].left)))),
+    el('div', { class: 'match-col' }, order.right.map((i) => el('div', { class: 'match-item' }, matchFace(q.pairs[i].right)))));
 }
 
 /* ---------- Word cloud: skrytí celého mraku nebo jednotlivých slov ---------- */
@@ -625,6 +637,15 @@ function results(q) {
     return [head, el('div', { class: 'order-list', style: { maxWidth: '700px', margin: '0 auto', width: '100%' } },
       q.items.map((t, i) => el('div', { class: 'order-item', style: { fontSize: '1.3em' } }, el('span', { class: 'n' }, i + 1), t))),
     el('div', { class: 'center', style: { fontSize: '1.3em', fontWeight: 700 } }, t('h.fully', { a: st.fullyCorrect ?? 0, b: st.answered ?? 0 }))];
+  }
+
+  if (q.type === 'match') {
+    const n = st.answered ?? 0;
+    return [head, el('div', { class: 'match-solution' }, q.pairs.map((p, i) => el('div', { class: `match-pair m-${i}` },
+      el('div', { class: 'match-item linked' }, matchFace(p.left)), el('span', { class: 'pair-link' }, '↔'),
+      el('div', { class: 'match-item linked' }, matchFace(p.right)),
+      el('span', { class: 'match-hits', title: t('h.pairHits') }, `✔ ${st.pairCorrect?.[i] ?? 0}/${n}`)))),
+    el('div', { class: 'center', style: { fontSize: '1.3em', fontWeight: 700 } }, t('h.fully', { a: st.fullyCorrect ?? 0, b: n }))];
   }
 
   if (q.type === 'pin') {
@@ -886,18 +907,10 @@ function feedbackPanel() {
   if (!f) return null;
   if (!f.count) return el('div', { class: 'fb-panel' }, `💬 ${t('h.fbWaiting')}`);
   const avg = f.avg.toFixed(1).replace('.', lang() === 'cs' ? ',' : '.');
+  // Vzkazy jsou anonymní – na projektoru jen jejich počet, číst a schvalovat je učitel může v seznamu kvízů.
   return el('div', { class: 'fb-panel' }, `💬 ${t('h.feedback')}: ${avg} / 5 (${f.count})`,
     el('span', { class: 'fb-dist' }, [...f.dist.keys()].reverse().filter((i) => f.dist[i]).map((i) => el('span', {}, `${FACES[i]} ${f.dist[i]}`))),
-    f.comments.length ? el('button', { class: 'btn small secondary', onclick: openFeedback }, t('h.fbComments', { n: f.comments.length })) : null);
-}
-function openFeedback() {
-  const dlg = el('dialog', { class: 'host-dlg' }, el('h2', {}, `💬 ${t('h.feedback')}`),
-    el('div', { class: 'fb-list' }, s.feedback.comments.map((c) => el('div', { class: 'fb-item' },
-      el('div', { class: 'muted' }, `${FACES[c.rating - 1]} ${c.nick}`), c.text))),
-    el('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '1em' } }, el('button', { class: 'btn', autofocus: true, onclick: () => dlg.close() }, t('h.closeQr'))));
-  dlg.addEventListener('close', () => dlg.remove());
-  document.body.append(dlg);
-  dlg.showModal();
+    f.messages ? el('span', { class: 'fb-note' }, t('h.fbMessages', { n: f.messages })) : null);
 }
 
 /* ---------- Správa hráčů: přejmenování, nová přezdívka, odebrání ---------- */

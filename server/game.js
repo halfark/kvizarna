@@ -104,6 +104,10 @@ function stats(game, q, { forPlayer = false } = {}) {
     }
     case 'order':
       return { ...base, fullyCorrect: answers.filter((a) => a.correct).length };
+    case 'match':
+      // Kolik žáků spojilo správně celou otázku a kolik spojilo správně jednotlivé dvojice.
+      return { ...base, fullyCorrect: answers.filter((a) => a.correct).length,
+        pairCorrect: q.pairs.map((_, i) => answers.filter((a) => a.answer?.[i] === i).length) };
     case 'pin':
       return { ...base, pins: answers.map((a) => ({ ...a.answer, correct: a.correct })) };
     case 'open':
@@ -135,6 +139,7 @@ function solution(q) {
       return q.options?.length ? { correct: q.options.map((o) => o.correct) } : { accepted: q.accepted };
     case 'text': return { accepted: q.accepted };
     case 'order': return { items: q.items };
+    case 'match': return { pairs: q.pairs };
     case 'pin': return { pin: q.pin };
     default: return null;
   }
@@ -296,6 +301,8 @@ export function createGameServer(io) {
       index: game.index,
       total: game.quiz.questions.length,
       question: q,                               // host vidí i správné odpovědi
+      // Spojování: projektor ukáže stejné zamíchané pořadí jako telefony žáků.
+      matchOrder: q?.type === 'match' && game.qPublic?.id === q.id ? { left: game.qPublic.left.map((x) => x.i), right: game.qPublic.right.map((x) => x.i) } : null,
       startedAt: game.qStartedAt,
       endsAt: game.qEndsAt,
       serverNow: now(),
@@ -354,12 +361,13 @@ export function createGameServer(io) {
 
   /** Souhrn zpětné vazby pro projektor (komentáře vidí jen učitel). */
   function feedbackSummary(game) {
-    const list = [...game.players.values()].filter((p) => p.feedback && !p.kicked).map((p) => ({ nick: p.nick, ...p.feedback }));
+    // Projektor ukáže jen souhrn – vzkazy jsou anonymní a učitel je nejdřív schválí v seznamu kvízů.
+    const list = [...game.players.values()].filter((p) => p.feedback && !p.kicked).map((p) => p.feedback);
     return {
       count: list.length,
       avg: list.length ? list.reduce((a, x) => a + x.rating, 0) / list.length : null,
       dist: [1, 2, 3, 4, 5].map((r) => list.filter((x) => x.rating === r).length),
-      comments: list.filter((x) => x.text).sort((a, b) => a.at - b.at).map(({ nick, text, rating }) => ({ nick, text, rating })),
+      messages: list.filter((x) => x.text).length,
     };
   }
 
@@ -476,7 +484,7 @@ export function createGameServer(io) {
     if (game.saved) return;
     game.saved = true;
     const results = {
-      questions: game.quiz.questions.map((q) => ({ id: q.id, type: q.type, text: q.text, options: q.options?.map((o) => o.text), items: q.items })),
+      questions: game.quiz.questions.map((q) => ({ id: q.id, type: q.type, text: q.text, options: q.options?.map((o) => o.text), items: q.items, pairs: q.pairs })),
       // Nástěnky otevřených otázek včetně počtu hlasů (pro pozdější rozbor).
       open: Object.fromEntries([...game.open].map(([qid, b]) => [qid, b.posts.map((x) => ({ nick: x.nick, text: x.text, votes: x.votes.size, status: x.status }))])),
       players: ranking(game).map((r) => {
@@ -491,7 +499,7 @@ export function createGameServer(io) {
     // Koulovaná: otázky se berou z balíku, do výsledků dáme jen ty, na které někdo odpovídal.
     if (game.snow) {
       const used = new Set(results.players.flatMap((p) => Object.keys(p.answers)));
-      results.questions = game.snow.pool.filter((q) => used.has(q.id)).map((q) => ({ id: q.id, type: q.type, text: q.text, options: q.options?.map((o) => o.text), items: q.items }));
+      results.questions = game.snow.pool.filter((q) => used.has(q.id)).map((q) => ({ id: q.id, type: q.type, text: q.text, options: q.options?.map((o) => o.text), items: q.items, pairs: q.pairs }));
     }
     db.prepare('UPDATE games SET ended_at = ?, results = ? WHERE id = ?').run(now(), JSON.stringify(results), game.dbId);
   }
@@ -772,8 +780,9 @@ export function createGameServer(io) {
       const r = Math.round(Number(rating));
       if (!g.feedback || g.phase !== 'end' || p.kicked || p.feedback || !(r >= 1 && r <= 5)) return ack?.({ error: 'Zpětnou vazbu teď nelze poslat.' });
       p.feedback = { rating: r, text: String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 500), at: now() };
-      db.prepare('INSERT INTO feedback (game_id, quiz_id, nick, rating, text, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(g.dbId, g.quizId, p.nick, r, p.feedback.text, now());
+      // Anonymně (bez přezdívky). Vzkaz čeká na schválení učitelem, samotný smajlík se schválí rovnou.
+      db.prepare('INSERT INTO feedback (game_id, quiz_id, nick, rating, text, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(g.dbId, g.quizId, '', r, p.feedback.text, p.feedback.text ? 'pending' : 'approved', now());
       ack?.({ ok: true });
       socket.emit('game:state', playerSnapshot(g, p));
       broadcastSoon(g);

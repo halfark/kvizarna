@@ -188,6 +188,7 @@ export const TYPE_INFO = {
   choice: { label: 'Výběr odpovědi', ico: '🔘', desc: 'Jedna nebo více správných možností' },
   truefalse: { label: 'Pravda / nepravda', ico: '⚖️', desc: 'Rozhodni o tvrzení' },
   order: { label: 'Seřazení', ico: '🔢', desc: 'Seřaď položky do správného pořadí' },
+  match: { label: 'Spojování', ico: '🔗', desc: 'Spoj dvojice – texty i obrázky' },
   pin: { label: 'Špendlík na obrázku', ico: '📍', desc: 'Označ správné místo na obrázku' },
   reveal: { label: 'Odhalování obrázku', ico: '🧩', desc: 'Obrázek se postupně odkrývá – kdo pozná dřív' },
   text: { label: 'Napiš odpověď', ico: '⌨️', desc: 'Krátká textová odpověď' },
@@ -282,6 +283,8 @@ export function renderWordcloud(words, { onClick, seen } = {}) {
   return box;
 }
 
+/** Jen datum bez času (např. „1. 12. 2026“). */
+export const fmtDay = (ts) => new Date(ts).toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric' });
 export function fmtDate(ts) {
   return new Date(ts).toLocaleString('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }

@@ -72,17 +72,22 @@ api.get('/me', (req, res) => {
 const quizRow = (r) => ({
   id: r.id, title: r.title, description: r.description, shared: Boolean(r.shared),
   subject: r.subject || '', grade: r.grade ?? null, gradeTo: r.grade_to ?? r.grade ?? null, lang: r.lang || 'auto', look: quizLook(r),
-  ownerId: r.owner_id, ownerName: r.owner_name, updatedAt: r.updated_at,
+  ownerId: r.owner_id, ownerName: r.owner_name, createdAt: r.created_at, updatedAt: r.updated_at,
   questionCount: r.question_count ?? JSON.parse(r.questions).length,
   slideCount: r.slide_count ?? JSON.parse(r.questions).filter((q) => q.type === 'slide').length,
   rating: r.rating ?? null, ratingCount: r.rating_count ?? 0,
+  runs: r.runs ?? 0, messages: r.messages ?? 0, pending: r.pending ?? 0,
 });
 
 // Seznam kvízů bez samotných otázek – počty spočítá SQLite, ať se nemusí parsovat JSON každého kvízu.
-const LIST_COLS = `q.id, q.title, q.description, q.shared, q.subject, q.grade, q.grade_to, q.lang, q.look, q.owner_id, q.updated_at, u.name owner_name,
+const LIST_COLS = `q.id, q.title, q.description, q.shared, q.subject, q.grade, q.grade_to, q.lang, q.look, q.owner_id, q.created_at, q.updated_at, u.name owner_name,
   json_array_length(q.questions) question_count,
   (SELECT count(*) FROM json_each(q.questions) WHERE json_extract(value, '$.type') = 'slide') slide_count,
-  (SELECT avg(rating) FROM feedback f WHERE f.quiz_id = q.id) rating, (SELECT count(*) FROM feedback f WHERE f.quiz_id = q.id) rating_count`;
+  (SELECT avg(rating) FROM feedback f WHERE f.quiz_id = q.id AND f.status != 'rejected') rating,
+  (SELECT count(*) FROM feedback f WHERE f.quiz_id = q.id AND f.status != 'rejected') rating_count,
+  (SELECT count(*) FROM feedback f WHERE f.quiz_id = q.id AND f.text != '' AND f.status = 'approved') messages,
+  (SELECT count(*) FROM feedback f WHERE f.quiz_id = q.id AND f.status = 'pending') pending,
+  (SELECT count(*) FROM games g WHERE g.quiz_id = q.id AND g.ended_at IS NOT NULL) runs`;
 api.get('/quizzes', requireTeacher, (req, res) => {
   const mine = db.prepare(`SELECT ${LIST_COLS} FROM quizzes q JOIN users u ON u.id = q.owner_id
     WHERE q.owner_id = ? ORDER BY q.updated_at DESC`).all(req.user.id).map(quizRow);
@@ -284,7 +289,8 @@ api.get('/presentations/pdf/:id', requireTeacher, (req, res) => {
 api.get('/games', requireTeacher, (req, res) => {
   const rows = db.prepare(`SELECT id, quiz_title, mode, started_at, ended_at, json_array_length(results, '$.players') players,
     coalesce(json_array_length(results, '$.qa'), 0) qa,
-    (SELECT avg(rating) FROM feedback f WHERE f.game_id = g.id) rating, (SELECT count(*) FROM feedback f WHERE f.game_id = g.id) rating_count
+    (SELECT avg(rating) FROM feedback f WHERE f.game_id = g.id AND f.status != 'rejected') rating,
+    (SELECT count(*) FROM feedback f WHERE f.game_id = g.id AND f.status != 'rejected') rating_count
     FROM games g WHERE host_id = ? AND ended_at IS NOT NULL ORDER BY started_at DESC LIMIT 100`).all(req.user.id);
   res.json(rows.map((r) => ({
     id: r.id, title: r.quiz_title, mode: r.mode, startedAt: r.started_at, endedAt: r.ended_at,
@@ -292,17 +298,33 @@ api.get('/games', requireTeacher, (req, res) => {
   })));
 });
 
-// Zpětná vazba žáků – k jedné hře (kdo ji vedl) nebo ke kvízu ze všech her (autor kvízu).
-const FEEDBACK_COLS = 'f.nick, f.rating, f.text, f.created_at createdAt, g.started_at gameAt, g.quiz_title title';
+// Zpětná vazba žáků je anonymní (bez přezdívky) a vzkazy schvaluje učitel. Kdo vedl hru nebo vlastní kvíz, vidí vše
+// včetně čekajících a může schvalovat; kolegové u sdíleného kvízu vidí jen schválené vzkazy.
+const FEEDBACK_COLS = "f.id, f.rating, f.text, f.status, f.created_at createdAt, g.started_at gameAt, g.quiz_title title";
+const canModerate = (user, f) => user.role === 'admin'
+  || db.prepare('SELECT 1 FROM games WHERE id = ? AND host_id = ?').get(f.game_id, user.id)
+  || (f.quiz_id != null && db.prepare('SELECT 1 FROM quizzes WHERE id = ? AND owner_id = ?').get(f.quiz_id, user.id));
 api.get('/games/:id/feedback', requireTeacher, (req, res) => {
   const g = db.prepare('SELECT host_id FROM games WHERE id = ?').get(Number(req.params.id));
   if (!g || (g.host_id !== req.user.id && req.user.role !== 'admin')) return res.status(404).json({ error: 'Hra nenalezena' });
-  res.json(db.prepare(`SELECT ${FEEDBACK_COLS} FROM feedback f JOIN games g ON g.id = f.game_id WHERE f.game_id = ? ORDER BY f.created_at`).all(Number(req.params.id)));
+  res.json({ canModerate: true, items: db.prepare(`SELECT ${FEEDBACK_COLS} FROM feedback f JOIN games g ON g.id = f.game_id
+    WHERE f.game_id = ? AND f.status != 'rejected' ORDER BY f.status = 'pending' DESC, f.created_at`).all(Number(req.params.id)) });
 });
 api.get('/quizzes/:id/feedback', requireTeacher, (req, res) => {
-  const row = loadQuiz(req, res, { write: true });
+  const row = loadQuiz(req, res);
   if (!row) return;
-  res.json(db.prepare(`SELECT ${FEEDBACK_COLS} FROM feedback f JOIN games g ON g.id = f.game_id WHERE f.quiz_id = ? ORDER BY f.created_at DESC LIMIT 500`).all(row.id));
+  const mod = row.owner_id === req.user.id || req.user.role === 'admin';
+  res.json({ canModerate: mod, items: db.prepare(`SELECT ${FEEDBACK_COLS} FROM feedback f JOIN games g ON g.id = f.game_id
+    WHERE f.quiz_id = ? AND ${mod ? "f.status != 'rejected'" : "f.status = 'approved' AND f.text != ''"}
+    ORDER BY f.status = 'pending' DESC, f.created_at DESC LIMIT 500`).all(row.id) });
+});
+api.put('/feedback/:id', requireTeacher, (req, res) => {
+  const f = db.prepare('SELECT id, game_id, quiz_id FROM feedback WHERE id = ?').get(Number(req.params.id));
+  if (!f || !canModerate(req.user, f)) return res.status(404).json({ error: 'Zpětná vazba nenalezena' });
+  const status = String(req.body?.status);
+  if (!['approved', 'rejected', 'pending'].includes(status)) return res.status(400).json({ error: 'Neplatný stav' });
+  db.prepare('UPDATE feedback SET status = ? WHERE id = ?').run(status, f.id);
+  res.json({ ok: true });
 });
 
 api.get('/games/:id/csv', requireTeacher, (req, res) => {
@@ -315,22 +337,24 @@ api.get('/games/:id/csv', requireTeacher, (req, res) => {
     if (a == null) return '';
     const v = a.answer;
     if (q.type === 'order' && q.items) return v.map((i) => q.items[i]).join(' → ');
+    if (q.type === 'match' && q.pairs) {
+      const label = (s) => s?.text || (s?.img ? '[obrázek]' : '?');
+      return v.map((j, i) => `${label(q.pairs[i]?.left)} – ${j >= 0 ? label(q.pairs[j]?.right) : '?'}`).join('; ');
+    }
     if (q.type === 'pin') return `${Math.round(v.x)} %, ${Math.round(v.y)} %`;
     if (q.options?.length && typeof v !== 'string') return [].concat(v).map((i) => q.options[i]).join(', ');
     return Array.isArray(v) ? v.join(', ') : v;
   };
-  const fb = new Map(db.prepare('SELECT nick, rating, text FROM feedback WHERE game_id = ?').all(r.id).map((x) => [x.nick, x]));
+  // Zpětná vazba je anonymní – v tabulce výsledků u jednotlivých žáků není (souhrn je u kvízu a ve Výsledcích her).
   const TEAM_NAMES = ['Sněhuláci', 'Lišky', 'Sovy', 'Žáby'];
   const hasTeams = players.some((p) => p.team != null);
   const snow = r.mode === 'snow';
   const head = ['Pořadí', 'Přezdívka', 'Jméno', 'E-mail', 'Body', ...(hasTeams ? ['Tým'] : []),
     ...(snow ? ['Zásahy', 'Zmražení', 'Správné odpovědi', 'Špatné odpovědi'] : []),
-    ...questions.flatMap((q, i) => [`${i + 1}. ${q.text}`, `${i + 1}. správně`]),
-    'Hodnocení (1–5)', 'Zpětná vazba'];
+    ...questions.flatMap((q, i) => [`${i + 1}. ${q.text}`, `${i + 1}. správně`])];
   const lines = players.map((p) => [p.rank, p.nick, p.name, p.email, p.score, ...(hasTeams ? [TEAM_NAMES[p.team] ?? ''] : []),
     ...(snow ? [p.snow?.hits ?? 0, p.snow?.freezes ?? 0, p.snow?.correct ?? 0, p.snow?.wrong ?? 0] : []),
-    ...questions.flatMap((q) => [fmt(q, p.answers[q.id]), p.answers[q.id]?.correct == null ? '' : p.answers[q.id].correct ? 'ano' : 'ne']),
-    fb.get(p.nick)?.rating, fb.get(p.nick)?.text]);
+    ...questions.flatMap((q) => [fmt(q, p.answers[q.id]), p.answers[q.id]?.correct == null ? '' : p.answers[q.id].correct ? 'ano' : 'ne'])]);
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="vysledky-${r.id}.csv"`);
   // BOM + středník, aby se CSV správně otevřelo v českém Excelu.
@@ -380,7 +404,7 @@ api.get('/stats', requireTeacher, (req, res) => {
   const quizWhere = school ? '1 = 1' : 'owner_id = ?';
   const quizCount = db.prepare(`SELECT count(*) n FROM quizzes WHERE ${quizWhere}`).get(...args).n;
   const types = db.prepare(`SELECT json_extract(value, '$.type') type, count(*) n FROM quizzes, json_each(quizzes.questions) WHERE ${quizWhere} GROUP BY 1 ORDER BY 2 DESC`).all(...args);
-  const fb = db.prepare(`SELECT avg(f.rating) avg, count(*) n FROM feedback f JOIN games g ON g.id = f.game_id WHERE ${where}`).get(...args);
+  const fb = db.prepare(`SELECT avg(f.rating) avg, count(*) n FROM feedback f JOIN games g ON g.id = f.game_id WHERE ${where} AND f.status != 'rejected'`).get(...args);
   res.json({
     scope: school ? 'school' : 'me',
     totals: {

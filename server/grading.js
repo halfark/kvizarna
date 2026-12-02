@@ -57,6 +57,13 @@ export function evaluate(q, ans) {
       const hits = arr.filter((v, i) => v === i).length;
       return { correct: hits === arr.length, fraction: hits / arr.length };
     }
+    case 'match': {
+      // ans[i] = index pravé položky přiřazené k levé položce i; body poměrně podle správných dvojic.
+      const arr = Array.isArray(ans) ? ans : [];
+      const n = q.pairs.length;
+      const hits = q.pairs.filter((_, i) => arr[i] === i).length;
+      return { correct: n > 0 && hits === n, fraction: n ? hits / n : 0 };
+    }
     case 'pin': {
       const x = Number(ans?.x), y = Number(ans?.y);
       if (!Number.isFinite(x) || !Number.isFinite(y)) return { correct: false, fraction: 0 };
@@ -85,6 +92,11 @@ export function sanitizeAnswer(q, ans) {
       return String(ans ?? '').slice(0, 100).trim() || null;
     case 'order':
       return Array.isArray(ans) ? ans.slice(0, q.items.length).map(Number) : null;
+    case 'match': {
+      if (!Array.isArray(ans)) return null;
+      const n = q.pairs.length;
+      return Array.from({ length: n }, (_, i) => { const v = Number(ans[i]); return Number.isInteger(v) && v >= 0 && v < n ? v : -1; });
+    }
     case 'pin':
       return ans && Number.isFinite(Number(ans.x)) && Number.isFinite(Number(ans.y))
         ? { x: Math.min(100, Math.max(0, Number(ans.x))), y: Math.min(100, Math.max(0, Number(ans.y))) } : null;

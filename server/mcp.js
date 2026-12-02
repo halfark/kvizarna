@@ -42,6 +42,10 @@ const Question = z.object({
   multi: z.boolean().optional(),
   answer: z.boolean().optional().describe('Jen truefalse'),
   items: z.array(z.string()).optional().describe('Jen order – ve správném pořadí'),
+  pairs: z.array(z.object({
+    left: z.object({ text: z.string().optional(), img: z.string().optional() }),
+    right: z.object({ text: z.string().optional(), img: z.string().optional() }),
+  })).optional().describe('Jen match – správné dvojice (2–6), pravá strana se žákům zamíchá; img = https adresa obrázku'),
   accepted: z.array(z.string()).optional().describe('Jen text/reveal – přijatelné odpovědi'),
   body: z.string().optional().describe('Jen slide – obsah snímku'),
   maxWords: z.number().optional(),

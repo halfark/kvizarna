@@ -17,8 +17,8 @@ import crypto from 'node:crypto';
  }
 */
 
-export const TYPES = ['choice', 'truefalse', 'order', 'pin', 'reveal', 'wordcloud', 'open', 'poll', 'text', 'slide'];
-export const SCORED = new Set(['choice', 'truefalse', 'order', 'pin', 'reveal', 'text']);
+export const TYPES = ['choice', 'truefalse', 'order', 'match', 'pin', 'reveal', 'wordcloud', 'open', 'poll', 'text', 'slide'];
+export const SCORED = new Set(['choice', 'truefalse', 'order', 'match', 'pin', 'reveal', 'text']);
 
 const str = (v, max = 500) => (typeof v === 'string' ? v : v == null ? '' : String(v)).slice(0, max);
 const num = (v, min, max, def) => {
@@ -76,6 +76,14 @@ export function normalizeQuestion(q) {
     case 'order':
       out.items = (Array.isArray(q.items) ? q.items : []).map((i) => str(i, 150)).filter(Boolean).slice(0, 8);
       break;
+    case 'match': {
+      // Spojování: dvojice { left, right }, každá strana má text a/nebo obrázek. Prázdné dvojice vypustíme.
+      const side = (s) => ({ text: str(s?.text, 80).trim(), img: media(s?.img ? { kind: 'image', url: s.img } : null)?.url || '' });
+      out.pairs = (Array.isArray(q.pairs) ? q.pairs : []).slice(0, 6)
+        .map((p) => ({ left: side(p?.left), right: side(p?.right) }))
+        .filter((p) => (p.left.text || p.left.img) && (p.right.text || p.right.img));
+      break;
+    }
     case 'pin':
       out.pin = { x: num(q.pin?.x, 0, 100, 50), y: num(q.pin?.y, 0, 100, 50), r: num(q.pin?.r, 1, 50, 8), aspect: num(q.pin?.aspect, 0.1, 10, 1) };
       break;
@@ -113,6 +121,7 @@ export function publicQuestion(q) {
   if (q.type === 'choice') p.multi = q.multi;
   if (q.type === 'reveal') { p.reveal = q.reveal; p.freeText = !q.options?.length; }
   if (q.type === 'order') p.items = shuffledItems(q);
+  if (q.type === 'match') Object.assign(p, shuffledPairs(q));
   if (q.type === 'slide') Object.assign(p, { body: q.body, full: q.full });
   if (q.type === 'wordcloud') p.maxWords = q.maxWords;
   if (q.type === 'open') Object.assign(p, { maxAnswers: q.maxAnswers, allowVotes: q.allowVotes, showNames: q.showNames });
@@ -128,6 +137,25 @@ function shuffledItems(q) {
   }
   if (idx.length > 1 && idx.every((v, i) => v === i)) idx.push(idx.shift());
   return idx.map((i) => ({ i, text: q.items[i] }));
+}
+
+/**
+ * Spojování: obě strany zamíchané nezávisle a tak, aby žádná správná dvojice nestála v jednom řádku vedle sebe
+ * (i = původní index dvojice, podle něj se odpověď vyhodnotí).
+ */
+function shuffledPairs(q) {
+  const mix = () => {
+    const idx = q.pairs.map((_, i) => i);
+    for (let i = idx.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [idx[i], idx[j]] = [idx[j], idx[i]];
+    }
+    return idx;
+  };
+  const left = mix();
+  let right = mix();
+  for (let t = 0; t < 100 && q.pairs.length > 1 && right.some((v, k) => v === left[k]); t++) right = mix();
+  return { left: left.map((i) => ({ i, ...q.pairs[i].left })), right: right.map((i) => ({ i, ...q.pairs[i].right })) };
 }
 
 export const normText = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')

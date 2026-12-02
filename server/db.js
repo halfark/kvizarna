@@ -106,6 +106,14 @@ if (!quizCols.includes('lang')) db.exec("ALTER TABLE quizzes ADD COLUMN lang TEX
 // Pastelový vzhled kvízu jako JSON { hue, pattern }; NULL = odvodí se z čísla kvízu.
 if (!quizCols.includes('look')) db.exec('ALTER TABLE quizzes ADD COLUMN look TEXT');
 
+// Zpětná vazba je anonymní, vzkazy proto učitel schvaluje: 'pending' | 'approved' | 'rejected'.
+// Dřívější záznamy už učitel viděl – berou se jako schválené; přezdívky se u nich nikde nezobrazují.
+const feedbackCols = db.prepare('PRAGMA table_info(feedback)').all().map((c) => c.name);
+if (!feedbackCols.includes('status')) {
+  db.exec("ALTER TABLE feedback ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'");
+  db.exec("UPDATE feedback SET status = 'approved'");
+}
+
 export const now = () => Date.now();
 export const lookJson = (v) => { const l = cleanLook(v); return l ? JSON.stringify(l) : null; };
 

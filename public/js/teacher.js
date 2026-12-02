@@ -1,4 +1,4 @@
-import { $, el, api, toast, fmtDate, TYPE_INFO, gradeLabel, metaPicker, quizHasGrade, quizGrades, plural, ratingText, FEEDBACK_FACES, THEMES, darkToggle } from './common.js';
+import { $, el, api, toast, fmtDate, fmtDay, TYPE_INFO, gradeLabel, metaPicker, quizHasGrade, quizGrades, plural, ratingText, FEEDBACK_FACES, THEMES, darkToggle } from './common.js';
 import { importPresentation, PRESENTATION_ACCEPT } from './slides-import.js';
 import { installButton } from './install.js';
 import { quizLook, PATTERNS } from './pastel.js';
@@ -143,8 +143,16 @@ function quizCard(q) {
       quizMine ? el('button', { class: 'btn small ghost', onclick: () => openMove(q) }, '📁 Přesunout do složky') : null,
       quizMine ? el('button', { class: 'btn small ghost', onclick: () => copy(q) }, '📄 Vytvořit kopii') : null,
       el('a', { class: 'btn small ghost', href: `/api/quizzes/${q.id}/export` }, '⬇ Export (JSON)'),
-      quizMine && q.ratingCount ? el('button', { class: 'btn small ghost', onclick: () => openFeedback(`/quizzes/${q.id}/feedback`, q.title) }, '💬 Zpětná vazba žáků') : null,
       quizMine ? el('button', { class: 'btn small ghost danger-text', onclick: () => remove(q) }, '🗑 Smazat') : null));
+  // Počet odehraných her a zpětná vazba žáků přímo na kartě; čekající vzkazy autor schvaluje (kolegové vidí jen schválené).
+  const mod = quizMine || me?.user.role === 'admin';
+  const fbCount = mod ? q.ratingCount : q.messages;
+  const stats = el('div', { class: 'quiz-stats' },
+    el('span', { title: 'Kolikrát byl kvíz spuštěn a dohrán' }, `▶ ${q.runs ? `spuštěno ${q.runs}×` : 'zatím nespuštěno'}`),
+    fbCount || (mod && q.pending) ? el('button', { class: 'quiz-fb', title: 'Anonymní zpětná vazba žáků po hře',
+      onclick: () => openFeedback(`/quizzes/${q.id}/feedback`, q.title, () => show(tab)) },
+    `💬 Zpětná vazba${fbCount ? ` (${fbCount})` : ''}`,
+    mod && q.pending ? el('span', { class: 'fb-pending' }, `${q.pending} ke schválení`) : null) : null);
   const look = quizLook(q);
   const card = el('div', { class: 'card quiz-card pastel-tint', style: `--ph:${look.hue}`, 'data-pattern': PATTERNS[look.pattern].glyphs.join(' '), draggable: quizMine ? 'true' : null },
     el('div', { class: 'row', style: { gap: '.3em', marginBottom: '.4em' } },
@@ -152,8 +160,12 @@ function quizCard(q) {
       q.ratingCount ? el('span', { class: 'badge rating', title: 'Průměrné hodnocení žáků (počet hodnocení)' }, ratingText(q.rating, q.ratingCount)) : null),
     el('h3', {}, q.title),
     el('div', { class: 'muted', style: { fontSize: '.9em' } },
-      `${itemCount(q)} • ${fmtDate(q.updatedAt)}`, quizMine ? (q.shared ? ' • sdíleno' : '') : ` • ${q.ownerName}`),
+      itemCount(q), quizMine ? (q.shared ? ' • sdíleno' : '') : ` • ${q.ownerName}`),
+    el('div', { class: 'quiz-dates' },
+      el('span', { title: 'Datum vytvoření kvízu' }, `🆕 vytvořeno ${fmtDay(q.createdAt)}`),
+      el('span', { title: 'Datum poslední úpravy' }, `✏️ upraveno ${fmtDate(q.updatedAt)}`)),
     q.description ? el('p', { style: { fontSize: '.9em' } }, q.description) : null,
+    stats,
     el('div', { class: 'row card-actions' },
       el('button', { class: 'btn small', onclick: () => openStart(q), disabled: !q.questionCount }, '▶ Spustit'),
       quizMine ? el('a', { class: 'btn small secondary', href: `/editor.html?id=${q.id}` }, 'Upravit')
@@ -223,23 +235,53 @@ function renderGames(list) {
       el('td', {}, { present: 'Prezentace', snow: 'Koulovaná' }[g.mode] || 'Kvíz'),
       el('td', {}, fmtDate(g.startedAt)),
       el('td', {}, g.players),
-      el('td', {}, g.ratingCount ? el('button', { class: 'btn small ghost', title: 'Zobrazit zpětnou vazbu', onclick: () => openFeedback(`/games/${g.id}/feedback`, g.title) },
+      el('td', {}, g.ratingCount ? el('button', { class: 'btn small ghost', title: 'Zobrazit zpětnou vazbu', onclick: () => openFeedback(`/games/${g.id}/feedback`, g.title, () => show(tab)) },
         ratingText(g.rating, g.ratingCount)) : el('span', { class: 'muted' }, '—')),
       el('td', {}, el('a', { class: 'btn small secondary', href: `/api/games/${g.id}/csv` }, 'Stáhnout CSV'))))))));
 }
 
-/** Zpětná vazba žáků: hodnocení a vzkazy (ke hře nebo ke kvízu ze všech her). */
-async function openFeedback(path, title) {
-  const list = await api(path);
-  const dist = [5, 4, 3, 2, 1].map((r) => [r, list.filter((x) => x.rating === r).length]).filter(([, n]) => n);
+/**
+ * Zpětná vazba žáků ke hře nebo ke kvízu ze všech her. Je anonymní, proto vzkazy učitel nejdřív schválí
+ * (samotné smajlíky se schválí rovnou). Kolegové u sdíleného kvízu vidí jen schválené vzkazy.
+ * onChange = obnovit seznam po schválení (počty na kartě).
+ */
+async function openFeedback(path, title, onChange = null) {
+  const { canModerate, items } = await api(path);
+  let changed = false;
+  const list = el('div', { class: 'fb-list' });
+  const summary = el('p', { class: 'row' });
+  const setStatus = async (x, status) => {
+    try {
+      await api(`/feedback/${x.id}`, { method: 'PUT', body: { status } });
+      x.status = status;
+      changed = true;
+      draw();
+    } catch (e) { toast(e.message, true); }
+  };
+  const item = (x) => el('div', { class: `fb-item${x.status === 'pending' ? ' fb-wait' : ''}` },
+    el('div', { class: 'muted' }, `${FEEDBACK_FACES[x.rating - 1]} ${fmtDate(x.createdAt)}`,
+      x.status === 'pending' ? el('span', { class: 'fb-pending' }, 'čeká na schválení') : null),
+    x.text || el('i', { class: 'muted' }, 'jen hodnocení, bez vzkazu'),
+    canModerate && x.text ? el('div', { class: 'row fb-actions' },
+      x.status !== 'approved' ? el('button', { class: 'btn small', onclick: () => setStatus(x, 'approved') }, '✓ Schválit') : null,
+      el('button', { class: 'btn small secondary', onclick: () => setStatus(x, 'rejected') }, x.status === 'approved' ? '✕ Skrýt' : '✕ Zamítnout')) : null);
+  const draw = () => {
+    const shown = items.filter((x) => x.status !== 'rejected');
+    const dist = [5, 4, 3, 2, 1].map((r) => [r, shown.filter((x) => x.rating === r).length]).filter(([, n]) => n);
+    const waiting = shown.filter((x) => x.status === 'pending').length;
+    summary.replaceChildren(...dist.map(([r, n]) => el('span', { class: 'badge' }, `${FEEDBACK_FACES[r - 1]} ${n}×`)),
+      waiting ? el('span', { class: 'fb-pending' }, `${waiting} ke schválení`) : '');
+    list.replaceChildren(...(shown.length ? shown.map(item) : [el('p', { class: 'muted' }, 'Zatím žádná zpětná vazba.')]));
+  };
+  draw();
   const dlg = el('dialog', {},
     el('h2', {}, `💬 Zpětná vazba – ${title}`),
-    el('p', { class: 'row' }, dist.map(([r, n]) => el('span', { class: 'badge' }, `${FEEDBACK_FACES[r - 1]} ${n}×`))),
-    el('div', { class: 'fb-list' }, list.length ? list.map((x) => el('div', { class: 'fb-item' },
-      el('div', { class: 'muted' }, `${FEEDBACK_FACES[x.rating - 1]} ${x.nick} • ${fmtDate(x.createdAt)}`), x.text || el('i', { class: 'muted' }, 'bez vzkazu')))
-      : el('p', { class: 'muted' }, 'Zatím žádná zpětná vazba.')),
+    el('p', { class: 'muted', style: { fontSize: '.9em', marginTop: 0 } }, canModerate
+      ? 'Zpětná vazba je anonymní. Vzkazy uvidí kolegové u sdíleného kvízu až po vašem schválení; zamítnuté se skryjí a nepočítají se ani do hodnocení.'
+      : 'Anonymní vzkazy žáků schválené autorem kvízu.'),
+    summary, list,
     el('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '1em' } }, el('button', { class: 'btn', autofocus: true, onclick: () => dlg.close() }, 'Zavřít')));
-  dlg.addEventListener('close', () => dlg.remove());
+  dlg.addEventListener('close', () => { dlg.remove(); if (changed) onChange?.(); });
   document.body.append(dlg);
   dlg.showModal();
 }

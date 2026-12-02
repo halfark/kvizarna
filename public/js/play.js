@@ -283,6 +283,8 @@ function answerUI(s, q, send = sendAnswer) {
       return [deviceImage(s, q), textInput(t('wordPh'), (v) => send(v), q.maxWords || 1)];
     case 'order':
       return orderUI(q, send);
+    case 'match':
+      return matchUI(q, send);
     case 'pin':
       return pinUI(q, send);
   }
@@ -361,6 +363,51 @@ function orderUI(q, send) {
   };
   draw();
   return [list, el('button', { class: 'btn big', onclick: () => send(items.map((i) => i.i)) }, t('order.confirm'))];
+}
+
+/**
+ * Spojování: klepnutím vlevo vyberu položku, klepnutím vpravo ji spojím; každá dvojice má svou barvu a číslo.
+ * Klepnutí na spojenou položku spojení zruší. Odesílá se index pravé položky (původní) pro každou levou.
+ */
+function matchUI(q, send) {
+  const link = q.left.map(() => null);     // link[levá] = pozice v q.right
+  let sel = 0;
+  const grid = el('div', { class: 'match-grid' });
+  // Odpověď: pro každou dvojici (podle původního indexu levé strany) původní index přiřazené pravé strany.
+  const answer = () => { const a = q.left.map(() => -1); link.forEach((j, k) => { a[q.left[k].i] = q.right[j].i; }); return a; };
+  const btn = el('button', { class: 'btn big', disabled: true, onclick: () => send(answer()) }, t('match.confirm'));
+  const face = (it) => [it.img ? el('img', { src: it.img, alt: '' }) : null, it.text ? el('span', {}, it.text) : null];
+  // Popisek pro čtečky obrazovky: text položky, u samotného obrázku „obrázek N“, a číslo dvojice, je-li spojená.
+  const label = (it, n, pair) => `${it.text || t('match.img', { n: n + 1 })}${pair >= 0 ? ` – ${t('match.pair', { n: pair + 1 })}` : ''}`;
+  const draw = () => {
+    const leftOf = (j) => link.indexOf(j);
+    grid.replaceChildren(
+      el('div', { class: 'match-col' }, q.left.map((it, i) => el('button', {
+        class: `match-item${link[i] != null ? ` linked m-${i}` : ''}${sel === i ? ' sel' : ''}`,
+        'aria-label': label(it, i, link[i] != null ? i : -1), 'aria-pressed': String(sel === i),
+        onclick: () => { if (link[i] != null) link[i] = null; sel = i; draw(); },
+      }, link[i] != null ? el('b', { class: 'match-n' }, i + 1) : null, ...face(it)))),
+      el('div', { class: 'match-col' }, q.right.map((it, j) => {
+        const i = leftOf(j);
+        return el('button', {
+          class: `match-item${i >= 0 ? ` linked m-${i}` : ''}`,
+          'aria-label': label(it, j, i),
+          onclick: () => {
+            if (sel != null) {
+              const prev = leftOf(j);
+              if (prev >= 0) link[prev] = null;
+              link[sel] = j;
+              const next = link.findIndex((x, k) => x == null && k !== sel);
+              sel = next >= 0 ? next : null;
+            } else if (i >= 0) { link[i] = null; sel = i; }
+            draw();
+          },
+        }, i >= 0 ? el('b', { class: 'match-n' }, i + 1) : null, ...face(it));
+      })));
+    btn.disabled = link.some((x) => x == null);
+  };
+  draw();
+  return [el('div', { class: 'center' }, t('match.tap')), grid, btn];
 }
 
 function pinUI(q, send) {
@@ -583,13 +630,14 @@ async function enterSnow(s) {
   ui.timer = el('span', { class: 'snow-timer' });
   ui.hp = el('div', { class: 'snow-hp' });
   ui.kill = el('div', { class: 'snow-kill' });
+  ui.hideTag = el('div', { class: 'snow-hidden hidden' }, t('snow.hidden'));
   ui.msg = el('div', { class: 'snow-msg hidden' });
   ui.knob = el('i');
   ui.stick = el('div', { class: 'snow-stick' }, ui.knob);
   ui.throwBtn = el('button', { class: 'snow-throw', type: 'button' });
   ui.ammoBtn = el('button', { class: 'snow-ammo-btn', type: 'button', onclick: () => openSnowQuiz() });
   ui.frost = el('div', { class: 'snow-frozen hidden' });
-  hud.append(ui.top, ui.hp, ui.kill, ui.msg, ui.frost, ui.stick, ui.ammoBtn, ui.throwBtn);
+  hud.append(ui.top, ui.hp, ui.hideTag, ui.kill, ui.msg, ui.frost, ui.stick, ui.ammoBtn, ui.throwBtn);
   setupSnowControls(ui);
   updateSnowHud(s);
   showSnowMsg(t('snow.start'), 3500);
@@ -760,6 +808,11 @@ function snowStep(ui, dt) {
     socket.volatile.emit('snow:move', { x: +p.x.toFixed(2), z: +p.z.toFixed(2), r: +p.r.toFixed(3) });
   }
   if (ui.endsAt) ui.timer.textContent = `⏱ ${fmtClock(ui.endsAt - clock.now())}`;
+  // Nápověda „schovaný“: za překážkou mě soupeři nevidí a nemohou na mě zamířit.
+  if (t0 - (ui.lastHideCheck || 0) > 250) {
+    ui.lastHideCheck = t0;
+    ui.hideTag.classList.toggle('hidden', !(ui.scene.amHidden?.() && !ui.frozen));
+  }
 }
 
 /** Hod: na zadané místo (klepnutí), jinak na soupeře v zaměřovači, jinak dopředu. */
