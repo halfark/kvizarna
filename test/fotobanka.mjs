@@ -28,3 +28,17 @@ const { id } = await j('/api/quizzes', { method: 'POST', body: JSON.stringify({ 
 const q = (await j(`/api/quizzes/${id}`)).questions[0];
 ok(q.media.credit?.author === imp.credit.author && q.media.credit.license === imp.credit.license, `u otázky uložen autor: ${q.media.credit?.author}, ${q.media.credit?.license}`);
 await j(`/api/quizzes/${id}`, { method: 'DELETE' });
+
+// Animované GIFy: hledání jen GIFů, stažení v původní podobě (zůstane animovaný), příliš velký GIF odmítnut.
+const g = await j('/api/images/commons?q=cat&gif=1');
+ok(g.status === 200 && g.items.length > 0 && g.items.every((x) => x.gif), `hledání GIFů „cat“: ${g.items.length}, všechny GIF`);
+const small = g.items.find((x) => x.size < 2 * 1048576);
+const big = g.items.find((x) => x.size > 8 * 1048576) || (await j('/api/images/commons?q=cat&gif=1&offset=24')).items.find((x) => x.size > 8 * 1048576);
+const gi = await j('/api/images/commons', { method: 'POST', body: JSON.stringify({ title: small.title }) });
+const gf = await fetch(L + gi.url);
+const head = Buffer.from(await gf.arrayBuffer());
+ok(gi.url?.endsWith('.gif') && head.subarray(0, 3).toString() === 'GIF' && head.length === small.size, `GIF stažen v původní podobě (${head.length} B, ${small.title})`);
+if (big) {
+  const x = await j('/api/images/commons', { method: 'POST', body: JSON.stringify({ title: big.title }) });
+  ok(x.status === 400 && /příliš velký/.test(x.error), `velký GIF odmítnut: ${x.error}`);
+} else console.log('– velký GIF ve výsledcích nebyl, kontrola limitu přeskočena');

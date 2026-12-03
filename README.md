@@ -8,7 +8,7 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
 - **Připojení studentů** přes QR kód / PIN s přezdívkou, nebo povinně přes **školní Microsoft účet** (volí učitel u každé hry).
 - **Učitelé** se přihlašují účtem Microsoft 365 (Entra ID) vaší školy.
 - **Obrázky z Wikimedia Commons**: v editoru tlačítko 🔍 Wikimedia Commons – vyhledá volně použitelné fotografie a kresby,
-  stáhne vybranou na server a pod obrázkem uvádí autora a licenci. Nepotřebuje klíč, jen přístup serveru do internetu.
+  stáhne vybranou na server a pod obrázkem uvádí autora a licenci. Přepínač „Jen animované GIFy“ hledá GIFy (do 8 MB). Nepotřebuje klíč, jen přístup serveru do internetu.
 - **Typy otázek**: výběr odpovědi (i více správných), pravda/nepravda, seřazení, spojování dvojic (texty i obrázky,
   body poměrně za správné dvojice), špendlík na obrázku,
   odhalování obrázku (dlaždice mizí s časem), napsaná odpověď (tolerance diakritiky a překlepu), word cloud, anketa, snímek.
@@ -239,5 +239,5 @@ Pro věrný import PowerPointu nainstalujte LibreOffice (najde se sám, jinak `S
 
 ## Verze a licence
 
-Aktuální verze je **1.7.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
+Aktuální verze je **1.7.1**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
 Projekt je pod licencí [MIT](LICENSE).

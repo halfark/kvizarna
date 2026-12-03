@@ -222,7 +222,7 @@ const upload = multer({
 // Obrázky z Wikimedia Commons: hledání a stažení vybraného na náš server i s údaji o autorovi a licenci.
 api.get('/images/commons', requireTeacher, async (req, res) => {
   try {
-    res.json(await searchCommons(req.query.q, Math.max(0, Math.min(1000, Number(req.query.offset) || 0))));
+    res.json(await searchCommons(req.query.q, Math.max(0, Math.min(1000, Number(req.query.offset) || 0)), req.query.gif === '1'));
   } catch (e) {
     res.status(502).json({ error: `Hledání na Wikimedia Commons selhalo: ${e.message}` });
   }

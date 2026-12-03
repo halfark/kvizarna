@@ -207,6 +207,7 @@ function pickCommons(initial = '') {
     const more = el('button', { class: 'btn secondary hidden', onclick: () => run(false) }, 'Načíst další');
     const status = el('p', { class: 'muted' }, 'Tip: anglicky najdete víc (např. „owl“ místo „sova“). Kresby najdete se slovem „clipart“ nebo „drawing“.');
     const input = el('input', { type: 'search', value: String(initial).replace(/_+/g, ' ').slice(0, 60), placeholder: 'Co hledáte? (např. owl, apple, Eiffel tower)' });
+    const gif = el('input', { type: 'checkbox', onchange: () => run(true) });
     const finish = (v) => { if (done) return; done = true; dlg.close(); resolve(v); };
     const pick = async (it, btn) => {
       btn.disabled = true;
@@ -220,12 +221,12 @@ function pickCommons(initial = '') {
       status.textContent = 'Hledám…';
       more.classList.add('hidden');
       try {
-        const r = await api(`/images/commons?q=${encodeURIComponent(query)}&offset=${offset}`);
+        const r = await api(`/images/commons?q=${encodeURIComponent(query)}&offset=${offset}${gif.checked ? '&gif=1' : ''}`);
         grid.append(...r.items.map((it) => {
           const b = el('button', { class: 'commons-item', title: `${it.name}
 ${it.credit.author} · ${it.credit.license}`, onclick: () => pick(it, b) },
             el('img', { src: it.thumb, alt: it.name, loading: 'lazy' }),
-            el('span', {}, `${it.credit.author} · ${it.credit.license}`));
+            el('span', {}, `${it.gif ? `🎞️ ${(it.size / 1048576).toFixed(1)} MB · ` : ''}${it.credit.author} · ${it.credit.license}`));
           return b;
         }));
         offset = r.next ?? offset;
@@ -237,6 +238,7 @@ ${it.credit.author} · ${it.credit.license}`, onclick: () => pick(it, b) },
       el('h2', {}, '🔍 Obrázky z Wikimedia Commons'),
       el('form', { class: 'row', style: { flexWrap: 'nowrap' }, onsubmit: (ev) => { ev.preventDefault(); run(true); } },
         el('div', { style: { flex: 1 } }, input), el('button', { class: 'btn' }, 'Hledat')),
+      el('label', { class: 'inline' }, gif, '🎞️ Jen animované GIFy (stáhnou se v původní velikosti, nejvýš 8 MB)'),
       status, grid, el('div', { class: 'center' }, more),
       el('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '.8em' } }, el('button', { class: 'btn secondary', onclick: () => finish(null) }, 'Zavřít')));
     dlg.addEventListener('close', () => { dlg.remove(); finish(null); });

@@ -1,5 +1,10 @@
 # Změny
 
+## 1.7.1 – 2026-12-03
+
+- **Animované GIFy z Wikimedia Commons**: v okně 🔍 Wikimedia Commons přepínač „🎞️ Jen animované GIFy“. GIF se stáhne
+  v původní podobě (zmenšenina z Wikimedie bývá nehybná), nejvýš 8 MB; u náhledů je vidět velikost souboru.
+
 ## 1.7.0 – 2026-12-03
 
 - **Koulovaná – všichni proti všem**: v dialogu „Spustit“ u Týmy volba 👤 Všichni proti všem. Každý hraje sám za sebe,

@@ -9,6 +9,8 @@ const API = 'https://commons.wikimedia.org/w/api.php';
 const UA = 'Kvizarna/1.6 (https://github.com/halfark/kvizarna; school quiz app)';
 const TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/gif': '.gif', 'image/webp': '.webp' };
 const PAGE = 24;
+// Animované GIFy stahujeme v původní velikosti (zmenšenina z Wikimedie bývá u velkých GIFů nehybná) – proto limit.
+export const GIF_MAX = 8 * 1024 * 1024;
 
 /** Text z HTML (autor bývá odkaz na uživatele) – bez značek a entit, zkrácený. */
 const plain = (html, max = 120) => String(html || '').replace(/<[^>]*>/g, ' ')
@@ -30,7 +32,7 @@ function describe(p, width) {
   return {
     title: p.title,
     thumb: i.thumburl,
-    width: i.width, height: i.height,
+    width: i.width, height: i.height, size: i.size, gif: i.mime === 'image/gif',
     name: plain(m.ObjectName?.value || p.title.replace(/^File:/, '').replace(/\.[a-z]+$/i, ''), 100),
     credit: {
       author: plain(m.Artist?.value) || 'neznámý autor',
@@ -38,22 +40,22 @@ function describe(p, width) {
       source: 'Wikimedia Commons',
       link: i.descriptionurl || `https://commons.wikimedia.org/wiki/${encodeURIComponent(p.title)}`,
     },
-    _download: width ? i.thumburl : null,
+    _download: width ? (i.mime === 'image/gif' ? i.url : i.thumburl) : null,
   };
 }
 
 // Výsledky hledání si 24 h pamatujeme – stejný dotaz od více učitelů nejde znovu na Wikimedii.
 const cache = new Map();
 
-/** Vyhledá fotografie a kresby. offset = stránkování (po 24). */
-export async function searchCommons(q, offset = 0) {
+/** Vyhledá fotografie a kresby, nebo jen GIFy (gif = true). offset = stránkování (po 24). */
+export async function searchCommons(q, offset = 0, gif = false) {
   const query = String(q || '').trim().slice(0, 100);
   if (!query) return { items: [], next: null };
-  const key = `${query.toLowerCase()}|${offset}`;
+  const key = `${query.toLowerCase()}|${offset}|${gif ? 'gif' : ''}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < 24 * 3600_000) return hit.data;
   const j = await call({
-    generator: 'search', gsrsearch: `${query} filetype:bitmap|drawing`, gsrnamespace: '6', gsrlimit: String(PAGE), gsroffset: String(offset),
+    generator: 'search', gsrsearch: gif ? `${query} filemime:image/gif` : `${query} filetype:bitmap|drawing`, gsrnamespace: '6', gsrlimit: String(PAGE), gsroffset: String(offset),
     prop: 'imageinfo', iiprop: 'url|mime|size|extmetadata', iiurlwidth: '320', iiextmetadatafilter: 'Artist|LicenseShortName|ObjectName',
   });
   const items = (j.query?.pages || []).sort((a, b) => a.index - b.index).map((p) => describe(p)).filter(Boolean)
@@ -65,7 +67,7 @@ export async function searchCommons(q, offset = 0) {
 }
 
 /**
- * Stáhne vybraný obrázek (zmenšený na šířku nejvýš 1280 px, kresby jako PNG) do složky s nahranými soubory.
+ * Stáhne vybraný obrázek (zmenšený na šířku nejvýš 1280 px, kresby jako PNG, GIF v původní podobě) do složky s nahranými soubory.
  * Adresu pro stažení bereme z Wikimedie podle názvu souboru, ne od prohlížeče – server tak nestahuje nic jiného.
  */
 export async function importCommons(title, uploadDir, maxBytes) {
@@ -77,6 +79,9 @@ export async function importCommons(title, uploadDir, maxBytes) {
   if (!page || page.missing) throw new Error('Obrázek na Wikimedia Commons nebyl nalezen');
   const info = describe(page, 1280);
   if (!info?._download) throw new Error('Tento soubor není obrázek');
+  if (info.gif && info.size > Math.min(maxBytes, GIF_MAX)) {
+    throw new Error(`GIF je příliš velký (${(info.size / 1048576).toFixed(1)} MB, nejvýš ${GIF_MAX / 1048576} MB) – vyberte menší`);
+  }
   const src = new URL(info._download);
   if (src.protocol !== 'https:' || !/(^|\.)wikimedia\.org$/.test(src.hostname)) throw new Error('Neočekávaný zdroj obrázku');
   const res = await fetch(src, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(20000) });
