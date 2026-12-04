@@ -1,0 +1,35 @@
+# Zdroje obrázků (Wikimedia Commons)
+
+- 01-school-science-laboratory-students-exper.jpg – Silviaelzi, CC BY 4.0, https://commons.wikimedia.org/wiki/File:Osserviamo_la_torre_liquida.jpg
+- 02-school-cafeteria-students-lunch.jpg – Harrison Keely, CC BY 4.0, https://commons.wikimedia.org/wiki/File:High_school_students_eat_lunch_at_a_public_school_cafeteria_in_North_Carolina_02.jpg
+- 03-school-library-students-reading.jpg – State Government Photographer, CC0, https://commons.wikimedia.org/wiki/File:Students_Reading_at_Tables_in_School_Library(GN08836).jpg
+- 04-school-gymnasium-interior.jpg – 褒忠國中 雲端網, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Students_in_the_gymnasium_of_Baozhong_Junior_High_School_20120601.jpg
+- 05-globe-world-map.jpg – Histoirefr, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Terrestrial-globe_bonnefont_larochette_naud-evrard_1867.jpg
+- 06-medieval-castle.jpg – Diliff, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Leeds_Castle,_Kent,_England_3_-_May_09.jpg
+- 07-children-painting-art-class.jpg – Sam Hood, Public domain, https://commons.wikimedia.org/wiki/File:Primary_school_art_class,_n.d.,_by_Sam_Hood_(6094300269).jpg
+- 08-children-choir-singing.jpg – Chris Olszewski, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Girls_choir_singing_Christmas_carols,_Brisbane,_2021.jpg
+- 09-youth-baseball-batter.jpg – Kathy, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Pitcher_and_batter_in_youth_league.jpg
+- 10-physical-education-class-children.jpg – Webster & Stevens, Public domain, https://commons.wikimedia.org/wiki/File:Children_doing_exercises_at_East_Seattle_School,_ca_1925_(MOHAI_5133).jpg
+- 11-girl-microscope.jpg – Blue Plover, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Students_use_microscope_LPB_Laos.jpg
+- 12-children-walking-to-school.jpg – Stibej, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Happy_kids_walking_barefoot_to_school_Nigeria.jpg
+- 13-family-watching-television.jpg – Evert F. Baumgardner, Public domain, https://commons.wikimedia.org/wiki/File:Family_watching_television_1958.jpg
+- 14-child-doing-homework.jpg – Shixart1985, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Child_engaged_in_homework_with_glass_of_water_on_table.jpg
+- 15-girl-headphones-listening-music.jpg – Bruce Mars, CC0, https://commons.wikimedia.org/wiki/File:Girl_in_headphones_(cropped).jpg
+- 16-football-stadium-match-crowd.jpg – ticketsluxury, CC0, https://commons.wikimedia.org/wiki/File:Stadium_of_Football_Club_FC_Barcelona_-_Camp_Nou.jpg
+- 17-kids-playing-basketball-outdoor.jpg – The Library of Congress, No restrictions, https://commons.wikimedia.org/wiki/File:Carnegie_playground_5th_Ave._N.Y.C._LOC_2163520908.jpg
+- 18-rain-drops-umbrella.jpg – Vinoth Chandar from Chennai, India, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Rain_is_Mine%5E_,_Explored_-_Flickr_-_VinothChandar.jpg
+- 19-school-lunch-tray.jpg – U.S. Department of Agriculture, Public domain, https://commons.wikimedia.org/wiki/File:School_lunch_tray_MyPlate_20210810-FNS-UNC-0015.jpg
+- 20-picnic-in-the-park.jpg – Stephen Craven, CC BY-SA 2.0, https://commons.wikimedia.org/wiki/File:Picnic_in_Lister_Park_-_geograph.org.uk_-_5794371.jpg
+- 21-basketball-player-shooting.jpg – Gkbediako, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:A_Ghanaian_Basketball_Coach_Shooting_Drills.jpg
+- 22-student-studying-books-desk.jpg – Tulane Public Relations, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Study_Break_-_Reading_at_Tulane_University,_2009.jpg
+- 23-youth-football-soccer-match.jpg – Shane Bailey, CC0, https://commons.wikimedia.org/wiki/File:Youth_soccer_Phoenix_Arizona_20240407.4013.jpg
+- 24-swimmer-freestyle-pool.jpg – Official Navy Page from United States of America, Public domain, https://commons.wikimedia.org/wiki/File:Flickr_-_Official_U.S._Navy_Imagery_-_A_U.S._Navy_officer_swims_the_50-meter_freestyle_during_a_Rim_of_the_Pacific_Exercise..jpg
+- 25-athletics-track-running-race.jpg – 褒忠國中 雲端網, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Relay_race_at_the_Baozhong_Junior_High_School_20191211.jpg
+- 26-baseball-batter-swing.jpg – Georgia National Guard from United States, CC BY 2.0, https://commons.wikimedia.org/wiki/File:Swing_batter!_(5805557460).jpg
+- 27-soccer-player-kicking-ball.jpg – Matteo Brama, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:1alessandromartinelli2015.jpg
+- 28-flag-of-canada.jpg – Dietmar Rabich, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Vancouver_(BC,_Canada),_Canada_Place,_Kanadaflagge_--_2022_--_1896.jpg
+- 29-canada-flag-waving.jpg – Original uploader was Robo at sk.wikipedia, Public domain, https://commons.wikimedia.org/wiki/File:Canada_Flag_Wavy.jpg
+- 30-flag-of-the-united-states-flying-pole.jpg – Noah Wulf, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:American_Flag_on_Flag_Pole_3.jpg
+- 31-sunny-sky-sun.jpg – Tartila Aryani, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Sunny_Sky.jpg
+- 32-runner-drinking-water-marathon.jpg – Peter van der Sluijs, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Standing_drinking_sportswoman_during_Marathon_Rotterdam_2015.jpg
+- 34-glass-of-water-drinking.jpg – Kurt Kaiser, CC0, https://commons.wikimedia.org/wiki/File:Glass_of_water_ouside.jpg
