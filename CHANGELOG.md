@@ -1,5 +1,10 @@
 # Změny
 
+## 1.8.2 – 2026-12-04
+
+- Fotografie z Wikimedia Commons ke kvízu Bloggers New 1 – Unit 0 & 1 v `public/img/kvizy/bloggers1/`
+  (19 obrázků, autoři a licence v `ZDROJE.md` a u každé otázky).
+
 ## 1.8.1 – 2026-12-04
 
 - Fotografie z Wikimedia Commons ke kvízu Bloggers New 2 – Unit 0 & 1 v `public/img/kvizy/bloggers2/`
