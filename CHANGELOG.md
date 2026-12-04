@@ -1,5 +1,17 @@
 # Změny
 
+## 1.8.0 – 2026-12-04
+
+- **Koulovaná – lepší koulování**:
+  - **Míření**: tažením prstu po hřišti se ukáže oblouk dráhy koule a místo dopadu, puštěním se hodí. Automatické
+    míření (❄️) počítá s tím, kam soupeř běží.
+  - **Zásahy**: větší sněhový výbuch, tlaková vlna ve sněhu, zasažený se zapotácí; na telefonu zvuky hodu, zásahu
+    a úhybu a vibrace.
+  - **Speciální koule** za 3 správné odpovědi v řadě (chyba sérii nuluje): 💣 velká (2 životy, větší zásahová plocha),
+    🔱 trojitý hod, 🧊 ledová (zpomalí soupeře na 3 s). Hází se tlačítkem s ikonou (na počítači Q).
+  - **Taktika**: úhyb 🌀 (krátký rychlý skok, znovu za 3,5 s; na počítači Shift), zásah z dálky nad 14 m = bod navíc,
+    kdo stojí na místě déle než 8 s, toho už úkryt neschová.
+
 ## 1.7.1 – 2026-12-03
 
 - **Animované GIFy z Wikimedia Commons**: v okně 🔍 Wikimedia Commons přepínač „🎞️ Jen animované GIFy“. GIF se stáhne

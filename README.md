@@ -165,6 +165,8 @@ a odhalování obrázku s možnostmi.
   obrazovky se objeví joystick, klepnutí do hřiště hodí kouli přesně tam, tlačítko ❄️ hodí na soupeře v červeném
   kroužku (podržením opakovaně), 📚 otevře otázky. Na počítači WASD/šipky, kliknutí myší hází, mezerník hází na cíl, E otázky.
 - Hraje se v týmech (2–4), nebo **všichni proti všem** – každý sám za sebe, objevuje se na volném místě daleko od ostatních.
+- Tažením prstu po hřišti se míří s ukázkou dráhy koule. Za 3 správné odpovědi v řadě dostane žák speciální kouli
+  (💣 velká, 🔱 trojitá, 🧊 ledová), tlačítkem 🌀 uhýbá, zásah z dálky nad 14 m dává bod navíc.
 - Za hráči zůstávají ve sněhu stopy. Kdo přijde o všechny životy, spadne do sněhu a dělá andělíčka. Kdo stojí těsně
   za hradbou, bednou, kládou, kašnou, iglú, závějí, keřem či sněhulákem, toho soupeři na telefonu nevidí (🙈 Schovaný).
 - Postavičky jsou malé, ale zásahová zóna je větší než postavička, takže se dá trefit i na malém displeji.
@@ -239,5 +241,5 @@ Pro věrný import PowerPointu nainstalujte LibreOffice (najde se sám, jinak `S
 
 ## Verze a licence
 
-Aktuální verze je **1.7.1**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
+Aktuální verze je **1.8.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
 Projekt je pod licencí [MIT](LICENSE).

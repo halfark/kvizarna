@@ -1,7 +1,7 @@
 import { $, el, api, toast, SHAPES, clock, revealImage, renderWordcloud, keepAwake, preloadImage, applyTheme, TEAMS, teamName, creditLine } from './common.js';
 import { t, tn, setLang, lang, optionText } from './i18n.js';
 import { ANIMALS, COLORS, EYES, ACCS, NECKS, avatarEl, avatarSvg, randomAvatar, normalizeAvatar } from './avatar.js';
-import { collide, aimPitch, SPEED, getArena } from './snow-map.js';
+import { collide, aimPitch, SPEED, getArena, POWERS, DASH_SPEED, SLOW_FACTOR } from './snow-map.js';
 import './install.js';
 
 const pin = new URLSearchParams(location.search).get('pin')?.trim();
@@ -638,7 +638,10 @@ async function enterSnow(s) {
   ui.throwBtn = el('button', { class: 'snow-throw', type: 'button' });
   ui.ammoBtn = el('button', { class: 'snow-ammo-btn', type: 'button', onclick: () => openSnowQuiz() });
   ui.frost = el('div', { class: 'snow-frozen hidden' });
-  hud.append(ui.top, ui.hp, ui.hideTag, ui.kill, ui.msg, ui.frost, ui.stick, ui.ammoBtn, ui.throwBtn);
+  ui.powerBtn = el('button', { class: 'snow-power', type: 'button' });
+  ui.dashBtn = el('button', { class: 'snow-dash', type: 'button', title: t('snow.dash') }, '🌀');
+  ui.slowTag = el('div', { class: 'snow-slow hidden' }, t('snow.slowed'));
+  hud.append(ui.top, ui.hp, ui.hideTag, ui.slowTag, ui.kill, ui.msg, ui.frost, ui.stick, ui.ammoBtn, ui.powerBtn, ui.dashBtn, ui.throwBtn);
   setupSnowControls(ui);
   updateSnowHud(s);
   showSnowMsg(t('snow.start'), 3500);
@@ -703,6 +706,52 @@ function updateSnowHud(s) {
   ui.ammoBtn.textContent = `📚 ${t('snow.getBalls', { n: info.perAnswer ?? 3 })}`;
   ui.ammoBtn.classList.toggle('pulse', ammo <= 0);
   ui.stick.style.borderColor = TEAMS[s.team]?.color || '';
+  // Speciální koule (za sérii správných odpovědí): ikona k hodu, jinak postup série „🔥 2/3“.
+  ui.powerBtn.classList.toggle('ready', Boolean(info.power));
+  ui.powerBtn.replaceChildren(info.power ? el('b', {}, POWERS[info.power]) : `🔥 ${(info.streak ?? 0) % (info.streakNeed ?? 3)}/${info.streakNeed ?? 3}`);
+  ui.powerBtn.title = info.power ? t(`snow.power.${info.power}`) : t('snow.streakHint', { n: info.streakNeed ?? 3 });
+}
+
+/* ---------- Zvuky koulovaní (krátké syntetické, bez souborů) ---------- */
+let sfxCtx = null;
+function sfx(kind) {
+  try {
+    sfxCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const ctx = sfxCtx, t0 = ctx.currentTime;
+    const gain = ctx.createGain();
+    gain.connect(ctx.destination);
+    if (kind === 'throw' || kind === 'dash') {
+      // Šustnutí: krátký šum s klesajícím filtrem
+      const len = kind === 'dash' ? 0.22 : 0.16;
+      const buf = ctx.createBuffer(1, ctx.sampleRate * len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length);
+      const src = ctx.createBufferSource();
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.setValueAtTime(kind === 'dash' ? 900 : 2400, t0);
+      f.frequency.exponentialRampToValueAtTime(400, t0 + len);
+      src.buffer = buf;
+      src.connect(f).connect(gain);
+      gain.gain.setValueAtTime(0.25, t0);
+      src.start(t0);
+      return;
+    }
+    // Tóny: zásah soupeře (ťuk-cink), zásah mě (tupé buch), speciální koule (fanfárka)
+    const notes = { hit: [[660, 0], [990, 0.07]], hurt: [[140, 0], [90, 0.06]], power: [[523, 0], [659, 0.08], [784, 0.16]], far: [[784, 0], [1047, 0.08], [1319, 0.16]] }[kind] || [];
+    for (const [freq, at] of notes) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = kind === 'hurt' ? 'sine' : 'triangle';
+      o.frequency.setValueAtTime(freq, t0 + at);
+      g.gain.setValueAtTime(0.0001, t0 + at);
+      g.gain.exponentialRampToValueAtTime(kind === 'hurt' ? 0.5 : 0.22, t0 + at + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 0.18);
+      o.connect(g).connect(ctx.destination);
+      o.start(t0 + at);
+      o.stop(t0 + at + 0.2);
+    }
+  } catch { /* zvuk není nutný */ }
 }
 
 function setupSnowControls(ui) {
@@ -742,19 +791,36 @@ function setupSnowControls(ui) {
       e.preventDefault();
       return;
     }
-    tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
+    tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), aiming: false };
+    ui.stage.setPointerCapture(e.pointerId);
   });
-  ui.stage.addEventListener('pointermove', (e) => { if (e.pointerId === stickId) stickMove(e); });
+  // Tažením po hřišti se míří: ukáže se oblouk dráhy koule a místo dopadu, puštěním prstu se hodí.
+  ui.stage.addEventListener('pointermove', (e) => {
+    if (e.pointerId === stickId) return stickMove(e);
+    if (tap?.id !== e.pointerId || !ui.pose) return;
+    if (!tap.aiming && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 14) return;
+    tap.aiming = true;
+    tap.point = ui.scene?.groundPoint(e.clientX, e.clientY);
+    if (tap.point) ui.scene.setAimPreview(ui.pose, tap.point);
+  });
   const up = (e) => {
     if (e.pointerId === stickId) return stickEnd();
-    if (tap?.id === e.pointerId && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 20 && performance.now() - tap.t < 500) {
-      const pt = ui.scene?.groundPoint(e.clientX, e.clientY);
-      if (pt) snowThrow(pt);
+    if (tap?.id === e.pointerId) {
+      ui.scene?.setAimPreview(null);
+      if (tap.aiming && tap.point) snowThrow(tap.point);
+      else if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 20 && performance.now() - tap.t < 500) {
+        const pt = ui.scene?.groundPoint(e.clientX, e.clientY);
+        if (pt) snowThrow(pt);
+      }
     }
     tap = null;
   };
   ui.stage.addEventListener('pointerup', up);
-  ui.stage.addEventListener('pointercancel', (e) => { if (e.pointerId === stickId) stickEnd(); tap = null; });
+  ui.stage.addEventListener('pointercancel', (e) => { if (e.pointerId === stickId) stickEnd(); ui.scene?.setAimPreview(null); tap = null; });
+
+  // Speciální koule: hod na soupeře v zaměřovači (nebo dopředu). Úhyb: tlačítko 🌀 nebo Shift.
+  ui.powerBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); if (ui.info?.power) snowThrow(null, true); });
+  ui.dashBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); snowDash(); });
 
   // Tlačítko ❄️: hod na soupeře v zaměřovači; podržením se hází opakovaně.
   let hold = null;
@@ -773,6 +839,8 @@ function setupSnowControls(ui) {
     if (e.type === 'keydown') {
       if (k === ' ') { e.preventDefault(); if (!e.repeat) snowThrow(); }
       if (k === 'e' && !ui.quizOpen) openSnowQuiz();
+      if (k === 'shift' && !e.repeat) snowDash();
+      if (k === 'q' && !e.repeat && ui.info?.power) snowThrow(null, true);
       ui.keys.add(k);
     } else ui.keys.delete(k);
   };
@@ -799,9 +867,16 @@ function snowStep(ui, dt) {
   const len = Math.hypot(ix, iy);
   if (len > 1) { ix /= len; iy /= len; }
   const p = ui.pose;
+  const nowT = performance.now();
+  // Úhyb: krátký rychlý skok ve směru pohybu (nebo dopředu); ledová koule zpomalí.
+  const dashing = ui.dashUntil > nowT && !ui.frozen;
+  if (dashing) { ix = ui.dashDir.x; iy = ui.dashDir.y; }
+  const slowed = ui.slowUntil > nowT;
+  ui.slowTag.classList.toggle('hidden', !slowed);
+  const speed = SPEED * (dashing ? DASH_SPEED : slowed ? SLOW_FACTOR : 1);
   // Kamera se neotáčí: nahoru na obrazovce = sever (−z), doprava = +x. Postavička se natočí ve směru chůze.
-  if (len > 0.08) {
-    [p.x, p.z] = collide(ui.arena, p.x + ix * SPEED * dt, p.z + iy * SPEED * dt);
+  if (len > 0.08 || dashing) {
+    [p.x, p.z] = collide(ui.arena, p.x + ix * speed * dt, p.z + iy * speed * dt);
     const want = Math.atan2(ix, iy);
     const d = Math.atan2(Math.sin(want - p.r), Math.cos(want - p.r));
     p.r += d * Math.min(1, dt * 14);
@@ -822,8 +897,29 @@ function snowStep(ui, dt) {
   }
 }
 
+/** Úhyb: krátký skok ve směru joysticku (bez pohybu dopředu ve směru postavy). */
+function snowDash() {
+  const ui = snowUi;
+  if (!ui?.pose || ui.frozen || ui.quizOpen) return;
+  if (performance.now() < (ui.dashReady || 0)) return;
+  const { x, y } = ui.input;
+  const len = Math.hypot(x, y);
+  ui.dashDir = len > 0.2 ? { x: x / len, y: y / len } : { x: Math.sin(ui.pose.r), y: Math.cos(ui.pose.r) };
+  socket.emit('snow:dash', null, (res) => {
+    if (!res?.ok) return;
+    const nowT = performance.now();
+    ui.dashUntil = nowT + res.ms;
+    ui.dashReady = nowT + res.cooldown;
+    ui.dashBtn.classList.add('cooldown');
+    ui.dashBtn.style.setProperty('--cd', `${res.cooldown}ms`);
+    setTimeout(() => ui.dashBtn.classList.remove('cooldown'), res.cooldown);
+    sfx('dash');
+    navigator.vibrate?.(20);
+  });
+}
+
 /** Hod: na zadané místo (klepnutí), jinak na soupeře v zaměřovači, jinak dopředu. */
-function snowThrow(point = null) {
+function snowThrow(point = null, power = false) {
   const ui = snowUi;
   if (!ui?.pose || ui.frozen || ui.quizOpen) return;
   if ((ui.info?.ammo ?? 0) <= 0) { showSnowMsg(t('snow.noAmmo')); return; }
@@ -840,10 +936,11 @@ function snowThrow(point = null) {
     dist = ui.target.dist;
   }
   p.r = r; // postavička se otočí směrem hodu
-  socket.emit('snow:throw', { r, p: aimPitch(Math.min(24, dist)) }, (res) => {
-    if (res?.ammo != null && ui.info) { ui.info.ammo = res.ammo; updateSnowHud({ ...state, snow: ui.info }); }
+  socket.emit('snow:throw', { r, p: aimPitch(Math.min(24, dist)), power }, (res) => {
+    if (res?.ammo != null && ui.info) { ui.info.ammo = res.ammo; ui.info.power = res.power ?? null; updateSnowHud({ ...state, snow: ui.info }); }
   });
-  navigator.vibrate?.(15);
+  sfx('throw');
+  navigator.vibrate?.(power ? [20, 30, 40] : 15);
 }
 
 socket.on('snow:roster', setSnowRoster);
@@ -873,16 +970,22 @@ socket.on('snow:x', (x) => {
   if (x.hit == null) return;
   const target = ui.roster.get(x.hit);
   const thrower = ui.roster.get(x.by);
-  if (x.by === state?.snow?.n) navigator.vibrate?.(25);
+  if (x.by === state?.snow?.n) {
+    navigator.vibrate?.(25);
+    sfx(x.far ? 'far' : 'hit');
+    if (x.far) showSnowMsg(t('snow.far'));
+  }
   if (target && x.freeze) {
     ui.feed.unshift(`🥶 ${thrower ? `${thrower.nick} → ` : ''}${target.nick}`);
     ui.feed = ui.feed.slice(0, 3);
     ui.kill.replaceChildren(...ui.feed.map((f) => el('div', {}, f)));
   }
 });
-socket.on('snow:hurt', ({ by, hp, frozen } = {}) => {
+socket.on('snow:hurt', ({ by, hp, frozen, slow } = {}) => {
   const ui = snowUi;
   if (!ui) return;
+  sfx('hurt');
+  if (slow) ui.slowUntil = performance.now() + slow;
   navigator.vibrate?.(frozen ? [80, 40, 120] : 60);
   const flash = el('div', { class: 'snow-hit-flash' });
   ui.hud.append(flash);
@@ -938,8 +1041,9 @@ function loadSnowQuestion() {
       socket.emit('snow:answer', { id: q.id, answer }, (res) => {
         if (!snowUi?.sheet) return;
         if (res?.error) { toast(res.error, true); return loadSnowQuestion(); }
-        if (ui.info) { ui.info.ammo = res.ammo; updateSnowHud({ ...state, snow: ui.info }); }
+        if (ui.info) { Object.assign(ui.info, { ammo: res.ammo, power: res.power ?? null, streak: res.streak ?? 0 }); updateSnowHud({ ...state, snow: ui.info }); }
         navigator.vibrate?.(res.correct ? 30 : [60, 40, 60]);
+        if (res.gained) { sfx('power'); showSnowMsg(t('snow.gotPower', { ico: POWERS[res.gained], name: t(`snow.power.${res.gained}`) }), 3000); }
         ui.sheet.replaceChildren(head, el('div', { class: `snow-feedback ${res.correct ? 'ok' : 'bad'}` },
           res.correct ? `🎉 ${t('snow.correct', { n: ui.info?.perAnswer ?? 3 })}` : `😬 ${t('res.wrong')}`,
           !res.correct && res.solution ? el('small', {}, t('res.solution', { t: res.solution })) : null));

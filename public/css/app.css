@@ -701,6 +701,16 @@ body.snow-on { overflow: hidden; }
 .snow-ammo-btn { position: absolute; right: 1.2em; bottom: 9.4em; border: 0; border-radius: 999px; background: #ffd34d; color: #3c2a00; font: inherit; font-weight: 900; padding: .65em 1em;
   box-shadow: 0 4px 14px rgba(0,0,0,.35); text-shadow: none; }
 .snow-ammo-btn.pulse { animation: pulse 1s infinite; }
+/* Speciální koule a úhyb nad tlačítkem hodu (tlačítko otázek ještě výš) */
+.snow-hud .snow-ammo-btn { bottom: calc(1.6em + 196px); }
+.snow-power { position: absolute; right: calc(1.2em + 22px); bottom: calc(1.6em + 118px); width: 64px; height: 64px; border-radius: 50%; border: 3px solid rgba(255,255,255,.8);
+  background: rgba(10,20,50,.55); color: #fff; font: inherit; font-weight: 800; font-size: .8em; pointer-events: auto; cursor: pointer; }
+.snow-power.ready { background: #ffd34d; color: #3c2a00; border-color: #fff; animation: pulse 1s infinite; font-size: 1em; }
+.snow-power b { font-size: 1.8em; }
+.snow-dash { position: absolute; right: calc(1.2em + 96px); bottom: calc(1.6em + 123px); width: 54px; height: 54px; border-radius: 50%; border: 3px solid rgba(255,255,255,.8);
+  background: #0c8599; color: #fff; font-size: 1.5em; pointer-events: auto; cursor: pointer; }
+.snow-dash.cooldown { opacity: .45; }
+.snow-slow { position: absolute; left: .6em; top: 6.3em; background: rgba(25,113,194,.75); border-radius: 999px; padding: .2em .75em; font-size: .9em; }
 .snow-msg { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); text-align: center; font-size: 1.6em; background: rgba(10,30,70,.6); border-radius: 18px; padding: .6em 1em; pointer-events: none; }
 .snow-hit-flash { position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 90px 30px rgba(255,255,255,.95); animation: fx-fade .7s forwards; }
 .snow-frozen { position: absolute; inset: 0; pointer-events: none; background: rgba(160,210,255,.45); backdrop-filter: blur(2px); display: grid; place-items: center; text-align: center; font-size: 1.5em; }

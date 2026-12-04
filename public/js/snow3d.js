@@ -3,7 +3,7 @@
 // Vše je z jednoduchých tvarů – žádné modely ke stažení. Statické objekty se slučují do pár velkých
 // sítí (málo vykreslovacích volání), na slabém telefonu se samo sníží rozlišení.
 import * as THREE from '/vendor/three/three.module.js';
-import { ARENA, BASES, GRAVITY, getArena } from './snow-map.js';
+import { ARENA, BASES, GRAVITY, getArena, ballVelocity, aimPitch, BALL_SPEED } from './snow-map.js';
 import { avatarSvg } from './avatar.js';
 import { TEAMS } from './common.js';
 
@@ -15,6 +15,8 @@ const foe = (a, b) => a == null || b == null || a !== b;
 const FFA_COLORS = ['#e5484d', '#1971c2', '#2f9e44', '#f08c00', '#8346c0', '#0c8599', '#d6336c', '#5c940d', '#495057', '#c2255c', '#3b5bdb', '#a0522d'];
 
 /** Překážky, za kterými se dá schovat (stromy a kameny ne – jsou úzké nebo nízké). */
+/** Kdo stojí na místě déle (ms), toho už úkryt neschová – proti „kempení“ za překážkou. */
+const CAMP_MS = 8000;
 const COVER = new Set(['wall', 'crate', 'log', 'fountain', 'bench', 'igloo', 'drift', 'bush', 'snowman']);
 
 /** Protíná úsečka (ax, az)–(bx, bz) obdélník? (metoda slabů) */
@@ -540,6 +542,16 @@ export class SnowScene {
     this.ballGeo = new THREE.SphereGeometry(0.26, 10, 8);
     this.ballMat = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#41536b', emissiveIntensity: 0.25 });
     this.puffGeo = new THREE.SphereGeometry(0.1, 6, 4);
+    this.iceMat = new THREE.MeshLambertMaterial({ color: '#9fdcff', emissive: '#2f7fd0', emissiveIntensity: 0.45 });
+    // Náhled dráhy při míření tažením: oblouk z teček a kroužek v místě dopadu.
+    this.aimDots = new THREE.InstancedMesh(new THREE.SphereGeometry(0.09, 6, 4), new THREE.MeshBasicMaterial({ color: '#1d3f72', transparent: true, opacity: 0.75, depthTest: false }), 28);
+    this.aimDots.frustumCulled = false;
+    this.aimDots.renderOrder = 9;
+    this.aimDots.visible = false;
+    this.aimLand = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.65, 24), new THREE.MeshBasicMaterial({ color: '#ffd34d', transparent: true, opacity: 0.95, depthWrite: false }));
+    this.aimLand.rotation.x = -Math.PI / 2;
+    this.aimLand.visible = false;
+    this.scene.add(this.aimDots, this.aimLand);
     this.ballShadowGeo = new THREE.CircleGeometry(0.28, 12);
     this.ballShadowMat = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.22, depthWrite: false });
 
@@ -615,7 +627,7 @@ export class SnowScene {
     g.scale.setScalar(scale);
     this.scene.add(g);
     return { group: g, info, buf: old?.buf || [], hp: old?.hp ?? 3, flags: 0, label, body, hand, head, pivot, limbs, scale, bump: 0, seen: old?.seen,
-      down: 0, stepDist: 0, foot: 1, hiddenK: 0 };
+      down: 0, stepDist: 0, foot: 1, hiddenK: 0, lastMoveT: performance.now() };
   }
 
   /* ---------- Stopy ve sněhu a otisk andělíčka ---------- */
@@ -699,6 +711,7 @@ export class SnowScene {
     if (!me || !mine) return false;
     const near = [...this.players].filter(([n, p]) => n !== this.me && foe(p.info.team, mine.info.team) && !(p.flags & 1))
       .map(([n]) => this.posOf(n)).filter((q) => q && Math.hypot(q.x - me.x, q.z - me.z) < 25);
+    if (performance.now() - (mine.lastMoveT || performance.now()) >= CAMP_MS) return false;
     return near.length > 0 && near.every((q) => this.hiddenBehind(q.x, q.z, me.x, me.z));
   }
 
@@ -754,7 +767,12 @@ export class SnowScene {
       if (n === this.me || !foe(p.info.team, myTeam) || (p.flags & 1) || p.hidden || performance.now() - (p.seen || 0) > 1500) continue;
       const pos = this.posOf(n);
       if (!pos) continue;
-      const dx = pos.x - x, dz = pos.z - z;
+      // Předsazení: kam soupeř doběhne, než k němu koule doletí (rychlost z posledních poloh ze serveru).
+      const b = p.buf, last = b[b.length - 1], prev = b[b.length - 4] || b[0];
+      let vx = 0, vz = 0;
+      if (n !== this.me && last && prev && last[0] - prev[0] > 50) { vx = (last[1] - prev[1]) / ((last[0] - prev[0]) / 1000); vz = (last[2] - prev[2]) / ((last[0] - prev[0]) / 1000); }
+      const flight = Math.hypot(pos.x - x, pos.z - z) / (BALL_SPEED * 0.95);
+      const dx = pos.x + vx * flight - x, dz = pos.z + vz * flight - z;
       const dist = Math.hypot(dx, dz);
       if (dist > range || dist < 0.8) continue;
       const a = Math.atan2(dx, dz);
@@ -777,9 +795,32 @@ export class SnowScene {
     return this.raycaster.ray.intersectPlane(this.ground, hit) ? { x: hit.x, z: hit.z } : null;
   }
 
+  /** Náhled dráhy koule z hráče (from) do bodu dopadu (to); null = skrýt. Stejná fyzika jako na serveru. */
+  setAimPreview(from, to) {
+    if (!from || !to) { this.aimDots.visible = false; this.aimLand.visible = false; return; }
+    const yaw = Math.atan2(to.x - from.x, to.z - from.z);
+    const dist = Math.min(24, Math.hypot(to.x - from.x, to.z - from.z));
+    const [vx, vy, vz] = ballVelocity(yaw, aimPitch(dist));
+    const x0 = from.x + Math.sin(yaw) * 0.5, z0 = from.z + Math.cos(yaw) * 0.5;
+    const m = new THREE.Matrix4();
+    let k = 0, lx = x0, lz = z0;
+    for (let t = 0.04; k < 28; t += 0.045) {
+      const y = 1.0 + vy * t - 0.5 * GRAVITY * t * t;
+      if (y < 0) break;
+      lx = x0 + vx * t; lz = z0 + vz * t;
+      this.aimDots.setMatrixAt(k++, m.makeTranslation(lx, y, lz));
+    }
+    for (let i = k; i < 28; i++) this.aimDots.setMatrixAt(i, m.makeScale(0, 0, 0));
+    this.aimDots.instanceMatrix.needsUpdate = true;
+    this.aimDots.visible = true;
+    this.aimLand.position.set(lx, 0.07, lz);
+    this.aimLand.visible = true;
+  }
+
   /* ---------- Koule ---------- */
   spawnBall(b) {
-    const mesh = new THREE.Mesh(this.ballGeo, this.ballMat);
+    const mesh = new THREE.Mesh(this.ballGeo, b.kind === 'ice' ? this.iceMat : this.ballMat);
+    if (b.kind === 'big') mesh.scale.setScalar(1.9);
     mesh.position.set(b.x, b.y, b.z);
     const shadow = new THREE.Mesh(this.ballShadowGeo, this.ballShadowMat);
     shadow.rotation.x = -Math.PI / 2;
@@ -798,9 +839,20 @@ export class SnowScene {
 
   endBall(x) {
     this.removeBall(x.id);
-    // Sněhový „prášek“ v místě dopadu
-    for (let k = 0; k < (this.overview ? 10 : 7); k++) {
-      const m = new THREE.Mesh(this.puffGeo, this.ballMat);
+    // Sněhový „prášek“ v místě dopadu – při zásahu výrazně větší, s tlakovou vlnou a zatočením zasaženého
+    const hit = x.hit != null;
+    const n = (this.overview ? 10 : 7) * (hit ? 2.4 : 1) * (x.kind === 'big' ? 1.6 : 1);
+    if (hit) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.55, 28), new THREE.MeshBasicMaterial({ color: x.kind === 'ice' ? '#7cc8ff' : '#ffffff', transparent: true, opacity: 0.9, depthWrite: false }));
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(x.x, 0.08, x.z);
+      this.scene.add(ring);
+      this.fx.push({ m: ring, ring: true, life: 0.55 });
+      const hp = this.players.get(x.hit);
+      if (hp) hp.spin = 1;
+    }
+    for (let k = 0; k < n; k++) {
+      const m = new THREE.Mesh(this.puffGeo, x.kind === 'ice' ? this.iceMat : this.ballMat);
       m.position.set(x.x, Math.max(0.15, x.y), x.z);
       this.scene.add(m);
       this.fx.push({ m, vx: (Math.random() - 0.5) * 5, vy: Math.random() * 4 + 1, vz: (Math.random() - 0.5) * 5, life: 0.6 });
@@ -810,7 +862,8 @@ export class SnowScene {
     if (p) p.hitFlash = 1;
     // Vlastní zásah: velké „🎯 +1“ nad soupeřem
     if (x.by != null && x.by === this.me && p) {
-      const s = textSprite(x.freeze ? '🥶 +3' : '🎯 +1', null, { w: 200, h: 80, font: 44, scale: 1.4 });
+      const pts = (x.far ? 2 : 1) + (x.freeze ? 2 : 0);
+      const s = textSprite(`${x.freeze ? '🥶' : x.far ? '🎯🔭' : '🎯'} +${pts}`, null, { w: 220, h: 80, font: 44, scale: 1.4 });
       s.position.set(p.group.position.x, 2.8, p.group.position.z);
       this.scene.add(s);
       this.fx.push({ m: s, vx: 0, vy: 2.2, vz: 0, life: 1, sprite: true });
@@ -849,7 +902,10 @@ export class SnowScene {
         if (p.stepDist > 0.42 * p.scale) { p.stepDist = 0; p.foot = -p.foot; this.addPrint(x, z, r, p.foot, p.scale); }
       }
       p.group.position.set(x, 0, z);
-      p.group.rotation.y = r;
+      // Zásah: postavička se zapotácí (rychlá otočka, která dozní).
+      if (p.spin > 0) p.spin = Math.max(0, p.spin - dt * 2.2);
+      p.group.rotation.y = r + (p.spin ? Math.sin(p.spin * 9) * p.spin * 0.9 : 0);
+      if (moving && step > 0.01) p.lastMoveT = nowT;
       p.walk = (p.walk || 0) + (moving ? dt * 14 : 0);
       p.body.position.y = 0.55 + (moving ? Math.abs(Math.sin(p.walk)) * 0.07 : 0);
 
@@ -871,11 +927,13 @@ export class SnowScene {
         j.rotation.z = side * (kind === 'arm' ? 0.18 + flap * 2.2 : flap * 0.55);
         j.rotation.x = swing;
       }
-      p.body.material.emissive.setRGB(0, frozen ? 0.12 : 0, frozen ? 0.25 : 0);
+      const slowed = Boolean(p.flags & 4);
+      p.body.material.emissive.setRGB(0, frozen || slowed ? 0.12 : 0, frozen ? 0.25 : slowed ? 0.4 : 0);
 
       // Úkryt: na telefonu soupeř schovaný těsně za překážkou zmizí (a nejde na něj zamířit). Projektor vidí všechny.
       const meP = this.me != null && this.local;
       p.hidden = Boolean(!this.overview && meP && n !== this.me && !frozen && foe(p.info.team, this.players.get(this.me)?.info.team)
+        && nowT - (p.lastMoveT || nowT) < CAMP_MS
         && this.hiddenBehind(this.local.x, this.local.z, x, z));
       p.hiddenK += ((p.hidden ? 1 : 0) - p.hiddenK) * Math.min(1, dt * 6);
       p.group.visible = (n === this.me || nowT - (p.seen || 0) < 3000) && p.hiddenK < 0.97;
@@ -920,6 +978,14 @@ export class SnowScene {
     }
     this.fx = this.fx.filter((f) => {
       f.life -= dt;
+      if (f.ring) {
+        f.m.scale.setScalar(1 + (0.55 - f.life) * 7);
+        f.m.material.opacity = Math.max(0, f.life * 1.6);
+        if (f.life > 0) return true;
+        this.scene.remove(f.m);
+        f.m.material.dispose();
+        return false;
+      }
       f.m.position.y += f.vy * dt;
       if (f.sprite) {
         f.m.material.opacity = Math.min(1, f.life * 2);

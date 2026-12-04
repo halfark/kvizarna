@@ -14,6 +14,17 @@ export const MAX_AMMO = 12;
 export const AMMO_PER_ANSWER = 3;
 export const FREEZE_MS = 4000;
 export const SPAWN_SHIELD_MS = 2000;
+// Taktika a bonusy
+export const DASH_MS = 280;            // úhyb: krátký rychlý skok
+export const DASH_SPEED = 3.4;         // násobek rychlosti při úhybu
+export const DASH_COOLDOWN = 3500;
+export const SLOW_MS = 3000;           // ledová koule zpomalí zasaženého
+export const SLOW_FACTOR = 0.5;
+export const FAR_DIST = 14;            // zásah z dálky (m) = bod navíc
+export const STREAK_POWER = 3;         // tolik správných odpovědí v řadě = speciální koule
+export const BIG_HIT_EXTRA = 0.45;     // velká koule má větší zásahovou plochu
+/** Speciální koule: velká (2 zásahy), trojitý hod, ledová (zpomalí). */
+export const POWERS = { big: '💣', triple: '🔱', ice: '🧊' };
 
 /** Základny týmů podle počtu týmů – tam se hráči objevují a po zmrznutí rozmrazí. */
 export const BASES = {

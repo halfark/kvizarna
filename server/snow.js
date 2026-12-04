@@ -5,6 +5,7 @@ import { publicQuestion } from './questions.js';
 import { evaluate, sanitizeAnswer } from './grading.js';
 import {
   HIT_R, PLAYER_H, SPEED, GRAVITY, BALL_R, MAX_HP, MAX_AMMO, AMMO_PER_ANSWER, FREEZE_MS, SPAWN_SHIELD_MS,
+  DASH_MS, DASH_SPEED, DASH_COOLDOWN, SLOW_MS, SLOW_FACTOR, FAR_DIST, STREAK_POWER, BIG_HIT_EXTRA, POWERS,
   collide, ballBlocked, ballVelocity, spawnPoint, spawnYaw, freeSpawn, chooseArena, getArena,
 } from '../public/js/snow-map.js';
 
@@ -104,7 +105,8 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
         for (const body of s.bodies.values()) {
           const target = body.p;
           if (target === b.by || (g.teams && target.team === b.by.team) || body.frozenUntil > t || body.shieldUntil > t || target.kicked) continue;
-          if (b.y > 0 && b.y < PLAYER_H + BALL_R && Math.hypot(b.x - body.x, b.z - body.z) < HIT_R + BALL_R) { done = { hit: body }; break; }
+          const reach = HIT_R + BALL_R + (b.kind === 'big' ? BIG_HIT_EXTRA : 0);
+          if (b.y > 0 && b.y < PLAYER_H + BALL_R && Math.hypot(b.x - body.x, b.z - body.z) < reach) { done = { hit: body }; break; }
         }
         if (!done && ballBlocked(map, b.x, b.y, b.z)) done = { hit: null };
       }
@@ -115,12 +117,18 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
       if (done.hit) {
         const body = done.hit;
         const thrower = b.by;
-        body.hp--;
+        // Velká koule bere 2 životy; zásah z dálky (nad FAR_DIST m od místa hodu) dá bod navíc.
+        body.hp -= b.kind === 'big' ? 2 : 1;
+        const far = Math.hypot(body.x - b.x0, body.z - b.z0) > FAR_DIST;
+        const pts = far ? 2 : 1;
         thrower.snow.hits++;
-        thrower.score += 1;
-        if (g.teams) s.teamScore[thrower.team] += 1;
+        thrower.score += pts;
+        if (g.teams) s.teamScore[thrower.team] += pts;
         s.totals.hits++;
         msg.hit = body.p.snow.n;
+        if (far) msg.far = true;
+        if (b.kind) msg.kind = b.kind;
+        if (b.kind === 'ice') body.slowUntil = t + SLOW_MS;
         if (body.hp <= 0) {
           // Zmrzlý hráč chvíli leží ve sněhu, pak se objeví na základně svého týmu (bez týmů na volném místě).
           body.frozenUntil = t + FREEZE_MS;
@@ -131,7 +139,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
           body.p.snow.frozenBy = thrower.nick;
         }
         changed = true;
-        for (const sid of body.p.sockets) io.to(sid).emit('snow:hurt', { by: thrower.nick, hp: Math.max(0, body.hp), frozen: body.hp <= 0 });
+        for (const sid of body.p.sockets) io.to(sid).emit('snow:hurt', { by: thrower.nick, hp: Math.max(0, body.hp), frozen: body.hp <= 0, slow: b.kind === 'ice' && body.hp > 0 ? SLOW_MS : 0, kind: b.kind || null });
       }
       toAll(g, 'snow:x', msg);
     }
@@ -150,7 +158,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
       for (const body of s.bodies.values()) {
         if (!body.p.sockets.size && t - body.lastMove > 15000) continue;
         list.push([body.p.snow.n, +body.x.toFixed(2), +body.z.toFixed(2), +body.r.toFixed(2), body.hp,
-          (body.frozenUntil > t ? 1 : 0) | (body.shieldUntil > t ? 2 : 0)]);
+          (body.frozenUntil > t ? 1 : 0) | (body.shieldUntil > t ? 2 : 0) | (body.slowUntil > t ? 4 : 0)]);
       }
       toAll(g, 'snow:w', { s: s.teamScore, p: list }, true);
     }
@@ -183,7 +191,9 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
       const x = Number(data?.x), z = Number(data?.z), r = Number(data?.r);
       if (!Number.isFinite(x) || !Number.isFinite(z)) return;
       const t = now();
-      const maxStep = SPEED * Math.min(1, (t - body.lastMove) / 1000) * 1.5 + 0.4;
+      // Úhyb dovolí krátce rychlejší pohyb, ledová koule zpomalí.
+      const factor = body.dashUntil > t - 150 ? DASH_SPEED : body.slowUntil > t ? SLOW_FACTOR : 1;
+      const maxStep = SPEED * factor * Math.min(1, (t - body.lastMove) / 1000) * 1.5 + 0.4;
       let dx = x - body.x, dz = z - body.z;
       const d = Math.hypot(dx, dz);
       if (d > maxStep) { dx *= maxStep / d; dz *= maxStep / d; }
@@ -202,13 +212,28 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
       g.snow.totals.throws++;
       body.shieldUntil = 0; // kdo útočí, ztrácí ochranu po oživení
       const yaw = Number.isFinite(Number(data?.r)) ? Number(data.r) : body.r;
-      const [vx, vy, vz] = ballVelocity(yaw, data?.p);
-      const id = g.snow.nextBall++;
-      const ball = { id, by: p, at: t, x: body.x + Math.sin(yaw) * 0.5, y: 1.0, z: body.z + Math.cos(yaw) * 0.5, vx, vy, vz };
-      g.snow.balls.set(id, ball);
-      toAll(g, 'snow:b', { id, by: p.snow.n, x: +ball.x.toFixed(2), y: ball.y, z: +ball.z.toFixed(2), vx: +vx.toFixed(3), vy: +vy.toFixed(3), vz: +vz.toFixed(3) });
-      ack?.({ ok: true, ammo: p.snow.ammo });
+      // Speciální koule (za sérii správných odpovědí) – použije se jen ta, kterou hráč opravdu má.
+      const kind = data?.power && p.snow.power ? p.snow.power : null;
+      if (kind) p.snow.power = null;
+      for (const off of kind === 'triple' ? [-0.17, 0, 0.17] : [0]) {
+        const [vx, vy, vz] = ballVelocity(yaw + off, data?.p);
+        const id = g.snow.nextBall++;
+        const x0 = body.x + Math.sin(yaw + off) * 0.5, z0 = body.z + Math.cos(yaw + off) * 0.5;
+        const ball = { id, by: p, at: t, x: x0, y: 1.0, z: z0, x0: body.x, z0: body.z, vx, vy, vz, kind: kind === 'triple' ? null : kind };
+        g.snow.balls.set(id, ball);
+        toAll(g, 'snow:b', { id, by: p.snow.n, x: +x0.toFixed(2), y: ball.y, z: +z0.toFixed(2), vx: +vx.toFixed(3), vy: +vy.toFixed(3), vz: +vz.toFixed(3), kind: ball.kind });
+      }
+      ack?.({ ok: true, ammo: p.snow.ammo, power: p.snow.power });
       broadcastSoon(g);
+    },
+    // Úhyb: krátký rychlý skok, pak chvíli nejde znovu.
+    'snow:dash': (g, p, data, ack) => {
+      const body = bodyOf(g, p);
+      const t = now();
+      if (!body || g.phase !== 'play' || body.frozenUntil > t || t - (p.snow.lastDash || 0) < DASH_COOLDOWN) return ack?.({ ok: false });
+      p.snow.lastDash = t;
+      body.dashUntil = t + DASH_MS;
+      ack?.({ ok: true, ms: DASH_MS, cooldown: DASH_COOLDOWN });
     },
     'snow:question': (g, p, data, ack) => {
       if (g.phase !== 'play') return ack?.({ error: 'Hra neběží' });
@@ -230,11 +255,21 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
         p.snow.correct++;
         g.snow.totals.correct++;
         p.snow.ammo = Math.min(MAX_AMMO, p.snow.ammo + AMMO_PER_ANSWER);
+        // Série správných odpovědí = speciální koule (jedna v zásobě).
+        p.snow.streak = (p.snow.streak || 0) + 1;
+        if (p.snow.streak % STREAK_POWER === 0 && !p.snow.power) {
+          const kinds = Object.keys(POWERS);
+          p.snow.power = kinds[Math.floor(Math.random() * kinds.length)];
+          p.snow.newPower = true;
+        }
       } else {
+        p.snow.streak = 0;
         p.snow.wrong++;
         p.snow.waitUntil = now() + WRONG_WAIT;
       }
-      ack?.({ correct, ammo: p.snow.ammo, wait: correct ? 0 : WRONG_WAIT, solution: correct ? null : solutionText(q) });
+      const gained = p.snow.newPower ? p.snow.power : null;
+      p.snow.newPower = false;
+      ack?.({ correct, ammo: p.snow.ammo, wait: correct ? 0 : WRONG_WAIT, solution: correct ? null : solutionText(q), power: p.snow.power, gained, streak: p.snow.streak });
       broadcastSoon(g);
     },
     // Klient po načtení 3D scény požádá o seznam hráčů (jména, avatary, týmy).
@@ -268,7 +303,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
     return {
       n: p.snow?.n ?? null, endsAt: s.endsAt, arena: s.arena, ammo: p.snow?.ammo ?? START_AMMO, maxAmmo: MAX_AMMO, perAnswer: AMMO_PER_ANSWER,
       hp: body?.hp ?? MAX_HP, maxHp: MAX_HP, hits: p.snow?.hits ?? 0, freezes: p.snow?.freezes ?? 0,
-      correct: p.snow?.correct ?? 0, wrong: p.snow?.wrong ?? 0,
+      correct: p.snow?.correct ?? 0, wrong: p.snow?.wrong ?? 0, power: p.snow?.power ?? null, streak: p.snow?.streak ?? 0, streakNeed: STREAK_POWER,
       // Všichni proti všem: vlastní pořadí mezi hráči (při shodě bodů sdílené místo).
       rank: g.teams ? null : 1 + [...g.players.values()].filter((o) => !o.kicked && o.snow && o.score > p.score).length,
       players: g.teams ? null : [...g.players.values()].filter((o) => !o.kicked && o.snow).length,
