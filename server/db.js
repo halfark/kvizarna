@@ -57,6 +57,17 @@ CREATE TABLE IF NOT EXISTS feedback (
 CREATE INDEX IF NOT EXISTS feedback_quiz ON feedback(quiz_id);
 CREATE INDEX IF NOT EXISTS feedback_game ON feedback(game_id);
 
+-- Poděkování kolegovi za sdílený kvíz (od každého učitele nejvýš jedno, s nepovinným vzkazem).
+-- seen = autor už poděkování viděl.
+CREATE TABLE IF NOT EXISTS thanks (
+  quiz_id    INTEGER NOT NULL REFERENCES quizzes(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  text       TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  seen       INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (quiz_id, user_id)
+);
+
 CREATE TABLE IF NOT EXISTS sessions (
   sid     TEXT PRIMARY KEY,
   data    TEXT NOT NULL,

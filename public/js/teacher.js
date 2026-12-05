@@ -152,7 +152,8 @@ function quizCard(q) {
     fbCount || (mod && q.pending) ? el('button', { class: 'quiz-fb', title: 'Anonymní zpětná vazba žáků po hře',
       onclick: () => openFeedback(`/quizzes/${q.id}/feedback`, q.title, () => show(tab)) },
     `💬 Zpětná vazba${fbCount ? ` (${fbCount})` : ''}`,
-    mod && q.pending ? el('span', { class: 'fb-pending' }, `${q.pending} ke schválení`) : null) : null);
+    mod && q.pending ? el('span', { class: 'fb-pending' }, `${q.pending} ke schválení`) : null) : null,
+    thanksButton(q));
   const look = quizLook(q);
   const card = el('div', { class: 'card quiz-card pastel-tint', style: `--ph:${look.hue}`, 'data-pattern': PATTERNS[look.pattern].glyphs.join(' '), draggable: quizMine ? 'true' : null },
     el('div', { class: 'row', style: { gap: '.3em', marginBottom: '.4em' } },
@@ -175,7 +176,65 @@ function quizCard(q) {
   return card;
 }
 
+/** Poděkování kolegovi: u cizího sdíleného kvízu tlačítko „Poděkovat“, u vlastního přehled, kdo poděkoval. */
+function thanksButton(q) {
+  if (quizMine) {
+    if (!q.thanks) return null;
+    return el('button', { class: 'quiz-fb', title: 'Kdo z kolegů vám za kvíz poděkoval', onclick: () => openThanks(q) },
+      `💐 Poděkování (${q.thanks})`, q.thanksNew ? el('span', { class: 'fb-pending thanks-new' }, plural(q.thanksNew, 'nové', 'nová', 'nových')) : null);
+  }
+  return el('button', { class: `quiz-fb${q.thanked ? ' thanked' : ''}`, title: q.thanked ? 'Už jste poděkovali – můžete upravit vzkaz' : `Poděkovat za kvíz – ${q.ownerName}`,
+    onclick: () => openThank(q) }, q.thanked ? '💐 Poděkováno' : '💐 Poděkovat', q.thanks ? ` · ${q.thanks}` : '');
+}
+
+async function openThank(q) {
+  let mine = null;
+  try { ({ mine } = await api(`/quizzes/${q.id}/thanks`)); } catch { /* nevadí, jen bez předvyplnění */ }
+  const text = el('textarea', { rows: 3, maxlength: 300, placeholder: 'Např. Díky, žáci si to užili! (nepovinné)', style: { width: '100%' } });
+  text.value = mine || '';
+  const send = async () => {
+    try {
+      await api(`/quizzes/${q.id}/thanks`, { method: 'POST', body: { text: text.value } });
+      dlg.close(); toast(`💐 Poděkování odesláno – ${q.ownerName} ho uvidí u svého kvízu`); show(tab);
+    } catch (e) { toast(e.message, true); }
+  };
+  const undo = async () => {
+    try { await api(`/quizzes/${q.id}/thanks`, { method: 'DELETE' }); dlg.close(); toast('Poděkování vzato zpět'); show(tab); } catch (e) { toast(e.message, true); }
+  };
+  const dlg = el('dialog', {},
+    el('h2', {}, `💐 Poděkovat za „${q.title}“`),
+    el('p', { class: 'muted', style: { marginTop: 0 } }, `${q.ownerName} uvidí vaše poděkování i vzkaz. Ostatní kolegové vidí jen počet poděkování.`),
+    el('label', {}, 'Vzkaz (nepovinný)', text),
+    el('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '1em', gap: '.5em' } },
+      q.thanked ? el('button', { class: 'btn ghost danger-text', onclick: undo }, 'Vzít zpět') : null,
+      el('span', { style: { flex: 1 } }),
+      el('button', { class: 'btn ghost', onclick: () => dlg.close() }, 'Zrušit'),
+      el('button', { class: 'btn', onclick: send }, q.thanked ? 'Uložit vzkaz' : '💐 Poděkovat')));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+  text.focus();
+}
+
+async function openThanks(q) {
+  let items;
+  try { ({ items } = await api(`/quizzes/${q.id}/thanks`)); } catch (e) { return toast(e.message, true); }
+  const dlg = el('dialog', {},
+    el('h2', {}, `💐 Poděkování – ${q.title}`),
+    el('div', { class: 'fb-list' }, ...(items.length ? items.map((t) => el('div', { class: `fb-item${t.isNew ? ' thanks-item-new' : ''}` },
+      el('div', { class: 'muted' }, el('b', {}, t.name || 'Kolega'), ` • ${fmtDate(t.createdAt)}`, t.isNew ? el('span', { class: 'fb-pending thanks-new' }, 'nové') : null),
+      t.text || el('i', { class: 'muted' }, 'poděkování bez vzkazu'))) : [el('p', { class: 'muted' }, 'Zatím žádné poděkování.')])),
+    el('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '1em' } }, el('button', { class: 'btn', autofocus: true, onclick: () => dlg.close() }, 'Zavřít')));
+  // Po otevření jsou poděkování přečtená – obnovit kartu, ať zmizí „nové“.
+  dlg.addEventListener('close', () => { dlg.remove(); if (q.thanksNew) show(tab); });
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+let thanksToastShown = false;
 function renderQuizzes(list, mine) {
+  const fresh = mine ? list.reduce((n, q) => n + (q.thanksNew || 0), 0) : 0;
+  if (fresh && !thanksToastShown) { thanksToastShown = true; toast(`💐 Kolegové vám poděkovali za kvíz (${fresh}×) – podívejte se na kartu kvízu`); }
   quizList = list;
   quizMine = mine;
   if (!list.length) {

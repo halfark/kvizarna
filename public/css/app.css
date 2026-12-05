@@ -262,6 +262,11 @@ body.host { background: var(--stage); background-attachment: fixed; color: #fff;
 .quiz-fb { border: 0; background: none; padding: 0; font: inherit; color: var(--brand-dark); font-weight: 700; cursor: pointer; }
 .quiz-fb:hover { text-decoration: underline; }
 .quiz-fb .fb-pending { margin-left: .4em; }
+.quiz-fb.thanked { color: #c2185b; }
+.fb-pending.thanks-new { background: #ffd6e7; color: #8a0f45; }
+.fb-item.thanks-item-new { border-color: #f48fb1; }
+html[data-dark="1"] .quiz-fb.thanked { color: #f8a5c8; }
+html[data-dark="1"] .fb-pending.thanks-new { background: #6b1238; color: #ffd6e7; }
 html[data-dark="1"] .fb-item.fb-wait { background: #3a2c0c; border-color: #a07a10; }
 html[data-dark="1"] .fb-pending { background: #5c4300; color: #ffe08a; }
 html[data-dark="1"] .quiz-fb { color: #d6ceff; }

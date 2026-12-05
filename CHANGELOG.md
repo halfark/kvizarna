@@ -1,5 +1,11 @@
 # Změny
 
+## 1.9.0 – 2026-12-05
+
+- **Poděkování kolegovi** za sdílený kvíz: tlačítko 💐 Poděkovat s nepovinným vzkazem (od jednoho učitele
+  jedno poděkování, lze upravit i vzít zpět). Autor vidí, kdo poděkoval a s jakým vzkazem, a odznak „nové“;
+  ostatní vidí jen počet. Nová tabulka `thanks`, test `test/podekovani.mjs`.
+
 ## 1.8.2 – 2026-12-04
 
 - Fotografie z Wikimedia Commons ke kvízu Bloggers New 1 – Unit 0 & 1 v `public/img/kvizy/bloggers1/`

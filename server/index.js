@@ -78,6 +78,7 @@ const quizRow = (r) => ({
   slideCount: r.slide_count ?? JSON.parse(r.questions).filter((q) => q.type === 'slide').length,
   rating: r.rating ?? null, ratingCount: r.rating_count ?? 0,
   runs: r.runs ?? 0, messages: r.messages ?? 0, pending: r.pending ?? 0,
+  thanks: r.thanks ?? 0, thanksNew: r.thanks_new ?? 0,
 });
 
 // Seznam kvízů bez samotných otázek – počty spočítá SQLite, ať se nemusí parsovat JSON každého kvízu.
@@ -88,12 +89,17 @@ const LIST_COLS = `q.id, q.title, q.description, q.shared, q.subject, q.grade, q
   (SELECT count(*) FROM feedback f WHERE f.quiz_id = q.id AND f.status != 'rejected') rating_count,
   (SELECT count(*) FROM feedback f WHERE f.quiz_id = q.id AND f.text != '' AND f.status = 'approved') messages,
   (SELECT count(*) FROM feedback f WHERE f.quiz_id = q.id AND f.status = 'pending') pending,
-  (SELECT count(*) FROM games g WHERE g.quiz_id = q.id AND g.ended_at IS NOT NULL) runs`;
+  (SELECT count(*) FROM games g WHERE g.quiz_id = q.id AND g.ended_at IS NOT NULL) runs,
+  (SELECT count(*) FROM thanks t WHERE t.quiz_id = q.id) thanks,
+  (SELECT count(*) FROM thanks t WHERE t.quiz_id = q.id AND t.seen = 0) thanks_new`;
 api.get('/quizzes', requireTeacher, (req, res) => {
   const mine = db.prepare(`SELECT ${LIST_COLS} FROM quizzes q JOIN users u ON u.id = q.owner_id
     WHERE q.owner_id = ? ORDER BY q.updated_at DESC`).all(req.user.id).map(quizRow);
   const shared = db.prepare(`SELECT ${LIST_COLS} FROM quizzes q JOIN users u ON u.id = q.owner_id
     WHERE q.shared = 1 AND q.owner_id != ? ORDER BY q.updated_at DESC`).all(req.user.id).map(quizRow);
+  // U cizích kvízů jen to, zda jsem už poděkoval(a); kdo a jak děkoval, vidí jen autor.
+  const thanked = new Set(db.prepare('SELECT quiz_id FROM thanks WHERE user_id = ?').all(req.user.id).map((t) => t.quiz_id));
+  for (const q of shared) { q.thanked = thanked.has(q.id); delete q.thanksNew; }
   res.json({ mine, shared });
 });
 
@@ -335,6 +341,34 @@ api.get('/quizzes/:id/feedback', requireTeacher, (req, res) => {
     WHERE f.quiz_id = ? AND ${mod ? "f.status != 'rejected'" : "f.status = 'approved' AND f.text != ''"}
     ORDER BY f.status = 'pending' DESC, f.created_at DESC LIMIT 500`).all(row.id) });
 });
+// Poděkování autorovi sdíleného kvízu: kolega může poděkovat jednou (opakováním jen změní vzkaz) a může ho vzít zpět.
+api.post('/quizzes/:id/thanks', requireTeacher, (req, res) => {
+  const row = db.prepare('SELECT id, owner_id, shared FROM quizzes WHERE id = ?').get(Number(req.params.id));
+  if (!row || !row.shared) return res.status(404).json({ error: 'Kvíz nenalezen' });
+  if (row.owner_id === req.user.id) return res.status(400).json({ error: 'Sám sobě poděkovat nejde 🙂' });
+  const text = String(req.body?.text || '').trim().slice(0, 300);
+  db.prepare(`INSERT INTO thanks (quiz_id, user_id, text, created_at) VALUES (?, ?, ?, ?)
+    ON CONFLICT (quiz_id, user_id) DO UPDATE SET text = excluded.text, created_at = excluded.created_at, seen = 0`).run(row.id, req.user.id, text, now());
+  res.json({ ok: true, thanks: db.prepare('SELECT count(*) n FROM thanks WHERE quiz_id = ?').get(row.id).n });
+});
+api.delete('/quizzes/:id/thanks', requireTeacher, (req, res) => {
+  db.prepare('DELETE FROM thanks WHERE quiz_id = ? AND user_id = ?').run(Number(req.params.id), req.user.id);
+  res.json({ ok: true });
+});
+api.get('/quizzes/:id/thanks', requireTeacher, (req, res) => {
+  const row = db.prepare('SELECT id, owner_id FROM quizzes WHERE id = ?').get(Number(req.params.id));
+  const owner = row && row.owner_id === req.user.id;
+  if (!row || (!owner && req.user.role !== 'admin')) {
+    // Kolega vidí jen svůj vlastní vzkaz (aby ho mohl upravit).
+    const mineT = row && db.prepare('SELECT text FROM thanks WHERE quiz_id = ? AND user_id = ?').get(row.id, req.user.id);
+    return res.json({ items: [], mine: mineT ? mineT.text : null });
+  }
+  const items = db.prepare(`SELECT u.name, t.text, t.created_at createdAt, t.seen FROM thanks t JOIN users u ON u.id = t.user_id
+    WHERE t.quiz_id = ? ORDER BY t.created_at DESC`).all(row.id).map((t) => ({ ...t, isNew: !t.seen, seen: undefined }));
+  if (owner) db.prepare('UPDATE thanks SET seen = 1 WHERE quiz_id = ? AND seen = 0').run(row.id);
+  res.json({ items, mine: null });
+});
+
 api.put('/feedback/:id', requireTeacher, (req, res) => {
   const f = db.prepare('SELECT id, game_id, quiz_id FROM feedback WHERE id = ?').get(Number(req.params.id));
   if (!f || !canModerate(req.user, f)) return res.status(404).json({ error: 'Zpětná vazba nenalezena' });
