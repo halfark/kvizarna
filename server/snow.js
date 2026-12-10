@@ -6,7 +6,7 @@ import { evaluate, sanitizeAnswer } from './grading.js';
 import {
   HIT_R, PLAYER_H, SPEED, GRAVITY, BALL_R, MAX_HP, MAX_AMMO, AMMO_PER_ANSWER, FREEZE_MS, SPAWN_SHIELD_MS,
   DASH_MS, DASH_SPEED, DASH_COOLDOWN, SLOW_MS, SLOW_FACTOR, FAR_DIST, STREAK_POWER, BIG_HIT_EXTRA, POWERS,
-  collide, ballBlocked, ballVelocity, spawnPoint, spawnYaw, freeSpawn, chooseArena, getArena,
+  collide, ballBlocked, ballVelocity, spawnPoint, spawnYaw, freeSpawn, chooseArena, getArena, BASES,
 } from '../public/js/snow-map.js';
 
 // Typy otázek, na které jde v rychlé hře odpovědět bez projektoru.
@@ -16,6 +16,12 @@ const SEND_EVERY = 2;        // polohy hráčům každý 2. krok = 10× za sekun
 const THROW_COOLDOWN = 380;
 const WRONG_WAIT = 3000;     // po špatné odpovědi chvíli počkat (hádání nahodilými odpověďmi se nevyplatí)
 const START_AMMO = 3;
+// Ukořisti vlajku: vlajku soupeře sebereš dotykem, doneseš ji na svou základnu (+10 bodů týmu).
+const FLAG_R = 1.8;          // jak blízko k vlajce musí hráč doběhnout
+const CAPTURE_R = 3;         // základna = barevný kruh
+const CAPTURE_TEAM = 10;     // body pro tým za donesenou vlajku
+const CAPTURE_PLAYER = 5;    // body pro nosiče
+const FLAG_RETURN_MS = 15000; // upuštěná vlajka se sama vrátí domů
 
 const now = () => Date.now();
 const shuffled = (arr) => {
@@ -37,7 +43,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
   const sendRoster = (g) => { g.snow.rosterDirty = false; toAll(g, 'snow:roster', roster(g)); };
 
   /** Připraví hru: balík otázek ze všech vybraných sad. Vrací text chyby, nebo null. */
-  function snowSetup(g, { minutes, arena }) {
+  function snowSetup(g, { minutes, arena, ctf }) {
     const pool = g.quiz.questions.filter((q) => SNOW_TYPES.has(q.type) && (q.type !== 'reveal' || q.options?.length) && (q.type !== 'pin' || q.media?.url));
     if (!pool.length) return 'Vybrané kvízy neobsahují otázky, které jde použít v koulované (výběr odpovědi, pravda/nepravda, napsaná odpověď, seřazení, špendlík).';
     g.snow = {
@@ -45,10 +51,20 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
       // Aréna: zvolená učitelem, jinak náhodná; klienti si ji postaví podle { id, seed }.
       arena: chooseArena(arena),
       endsAt: null, teamScore: Array.from({ length: g.teams }, () => 0),
-      balls: new Map(), nextBall: 1, nextN: 1, loop: null, tick: 0, rosterDirty: false, bodies: new Map(), totals: { hits: 0, correct: 0, throws: 0 },
+      balls: new Map(), nextBall: 1, nextN: 1, loop: null, tick: 0, rosterDirty: false, bodies: new Map(), totals: { hits: 0, correct: 0, throws: 0, caps: 0 },
+      // Ukořisti vlajku jen s týmy: každý tým má vlajku na své základně.
+      ctf: Boolean(ctf) && g.teams >= 2,
     };
+    setCtf(g, g.snow.ctf);
     g.scored = true;
     return null;
+  }
+
+  /** Zapne/vypne „ukořisti vlajku“ (jen s týmy); vlajky stojí na základnách. */
+  function setCtf(g, on) {
+    const s = g.snow;
+    s.ctf = Boolean(on) && g.teams >= 2;
+    s.flags = s.ctf ? (BASES[g.teams] || BASES[2]).map(([x, z]) => ({ hx: x, hz: z, x, z, carrier: null, droppedAt: 0 })) : null;
   }
 
   /** Kam hráče postavit: na základnu týmu, ve hře všichni proti všem na volné místo co nejdál od ostatních. */
@@ -151,6 +167,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
         changed = true;
       }
     }
+    if (s.ctf && flagStep(g, t)) changed = true;
     if (s.rosterDirty) sendRoster(g);
     if (++s.tick % SEND_EVERY === 0) {
       // Odpojení hráči po 15 s z mapy zmizí (aby po náměstí nestály „sochy“).
@@ -160,12 +177,61 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
         list.push([body.p.snow.n, +body.x.toFixed(2), +body.z.toFixed(2), +body.r.toFixed(2), body.hp,
           (body.frozenUntil > t ? 1 : 0) | (body.shieldUntil > t ? 2 : 0) | (body.slowUntil > t ? 4 : 0)]);
       }
-      toAll(g, 'snow:w', { s: s.teamScore, p: list }, true);
+      const w = { s: s.teamScore, p: list };
+      if (s.ctf) w.f = s.flags.map((f) => [+f.x.toFixed(2), +f.z.toFixed(2), f.carrier ? s.bodies.get(f.carrier)?.p.snow.n ?? 0 : 0]);
+      toAll(g, 'snow:w', w, true);
     }
     if (changed) broadcastSoon(g);
   }
 
   const bodyOf = (g, p) => g.snow.bodies.get(p.id);
+
+  /** Ukořisti vlajku: sebrání, upuštění (zmrznutí, odpojení), vrácení a donesení na základnu. Vrací true, když se něco změnilo. */
+  function flagStep(g, t) {
+    const s = g.snow;
+    let changed = false;
+    const event = (ev, team, p) => { changed = true; toAll(g, 'snow:flag', { ev, team, n: p?.snow.n ?? null, nick: p?.nick ?? null, by: p?.team ?? null }); };
+    const goHome = (f) => Object.assign(f, { x: f.hx, z: f.hz, carrier: null, droppedAt: 0 });
+    s.flags.forEach((f, team) => {
+      if (f.carrier) {
+        const body = s.bodies.get(f.carrier);
+        if (!body || body.frozenUntil > t || body.p.kicked || !body.p.sockets.size) {
+          // Nosič zmrzl nebo odešel – vlajka zůstane ležet, kde byl.
+          if (body) { f.x = body.x; f.z = body.z; }
+          f.carrier = null;
+          f.droppedAt = t;
+          event('drop', team, body?.p);
+          return;
+        }
+        f.x = body.x; f.z = body.z;
+        const [bx, bz] = (BASES[g.teams] || BASES[2])[body.p.team] || [0, 0];
+        if (Math.hypot(body.x - bx, body.z - bz) < CAPTURE_R) {
+          goHome(f);
+          s.teamScore[body.p.team] += CAPTURE_TEAM;
+          body.p.score += CAPTURE_PLAYER;
+          body.p.snow.caps = (body.p.snow.caps || 0) + 1;
+          s.totals.caps++;
+          event('cap', team, body.p);
+        }
+        return;
+      }
+      const home = f.x === f.hx && f.z === f.hz;
+      if (!home && t - f.droppedAt > FLAG_RETURN_MS) { goHome(f); event('ret', team, null); return; }
+      for (const body of s.bodies.values()) {
+        const p = body.p;
+        if (body.frozenUntil > t || p.kicked || !p.sockets.size || Math.hypot(body.x - f.x, body.z - f.z) > FLAG_R) continue;
+        if (p.team !== team) {
+          if (s.flags.some((o) => o.carrier === p.id)) continue; // nese už jinou vlajku
+          f.carrier = p.id;
+          f.droppedAt = 0;
+          event('take', team, p);
+          break;
+        }
+        if (!home) { goHome(f); p.score += 1; event('ret', team, p); break; }
+      }
+    });
+    return changed;
+  }
 
   /** Další otázka pro hráče – každý má vlastní zamíchaný balík, opakuje se až po vyčerpání. */
   function nextQuestion(g, p) {
@@ -231,6 +297,8 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
       const body = bodyOf(g, p);
       const t = now();
       if (!body || g.phase !== 'play' || body.frozenUntil > t || t - (p.snow.lastDash || 0) < DASH_COOLDOWN) return ack?.({ ok: false });
+      // Nosič vlajky nemůže uhýbat – musí ho chránit tým.
+      if (g.snow.ctf && g.snow.flags.some((f) => f.carrier === p.id)) return ack?.({ ok: false, flag: true });
       p.snow.lastDash = t;
       body.dashUntil = t + DASH_MS;
       ack?.({ ok: true, ms: DASH_MS, cooldown: DASH_COOLDOWN });
@@ -275,6 +343,13 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
     // Klient po načtení 3D scény požádá o seznam hráčů (jména, avatary, týmy).
     'snow:hello': (g, p, data, ack) => ack?.({ roster: roster(g) }),
     'host:snowHello': (g, p, data, ack) => ack?.({ roster: roster(g) }),
+    // Učitel může vlajky zapnout/vypnout ještě v čekárně (před startem hry).
+    'host:snowCtf': (g, p, on, ack) => {
+      if (g.phase !== 'lobby' || !g.teams) return ack?.({ ok: false });
+      setCtf(g, on);
+      ack?.({ ok: true, ctf: g.snow.ctf });
+      broadcast(g);
+    },
     'host:snowTime': (g, p, minutes) => {
       if (g.phase !== 'play') return;
       const add = Math.min(5, Math.max(-5, Number(minutes) || 1)) * 60_000;
@@ -292,7 +367,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
       .map((p) => ({ id: p.id, nick: p.nick, avatar: p.avatar, team: p.team, score: p.score, hits: p.snow.hits, freezes: p.snow.freezes, correct: p.snow.correct }));
     const scholar = [...players].sort((a, b) => b.snow.correct - a.snow.correct)[0];
     return {
-      endsAt: s.endsAt, minutes: s.minutes, arena: s.arena, arenaLabel: getArena(s.arena).label, teamScore: s.teamScore, top, totals: s.totals, poolSize: s.pool.length,
+      endsAt: s.endsAt, minutes: s.minutes, arena: s.arena, arenaLabel: getArena(s.arena).label, teamScore: s.teamScore, top, totals: s.totals, poolSize: s.pool.length, ctf: s.ctf,
       scholar: scholar?.snow.correct ? { nick: scholar.nick, avatar: scholar.avatar, correct: scholar.snow.correct } : null,
     };
   }
@@ -301,7 +376,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
     const s = g.snow;
     const body = s.bodies.get(p.id);
     return {
-      n: p.snow?.n ?? null, endsAt: s.endsAt, arena: s.arena, ammo: p.snow?.ammo ?? START_AMMO, maxAmmo: MAX_AMMO, perAnswer: AMMO_PER_ANSWER,
+      n: p.snow?.n ?? null, endsAt: s.endsAt, arena: s.arena, ctf: s.ctf, caps: p.snow?.caps ?? 0, ammo: p.snow?.ammo ?? START_AMMO, maxAmmo: MAX_AMMO, perAnswer: AMMO_PER_ANSWER,
       hp: body?.hp ?? MAX_HP, maxHp: MAX_HP, hits: p.snow?.hits ?? 0, freezes: p.snow?.freezes ?? 0,
       correct: p.snow?.correct ?? 0, wrong: p.snow?.wrong ?? 0, power: p.snow?.power ?? null, streak: p.snow?.streak ?? 0, streakNeed: STREAK_POWER,
       // Všichni proti všem: vlastní pořadí mezi hráči (při shodě bodů sdílené místo).

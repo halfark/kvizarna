@@ -642,14 +642,15 @@ async function enterSnow(s) {
   ui.powerBtn = el('button', { class: 'snow-power', type: 'button' });
   ui.dashBtn = el('button', { class: 'snow-dash', type: 'button', title: t('snow.dash') }, '🌀');
   ui.slowTag = el('div', { class: 'snow-slow hidden' }, t('snow.slowed'));
-  hud.append(ui.top, ui.hp, ui.hideTag, ui.slowTag, ui.kill, ui.msg, ui.frost, ui.stick, ui.ammoBtn, ui.powerBtn, ui.dashBtn, ui.throwBtn);
+  ui.flagTag = el('div', { class: 'snow-flag-tag hidden' }, t('snow.flagCarry'));
+  hud.append(ui.top, ui.hp, ui.hideTag, ui.slowTag, ui.flagTag, ui.kill, ui.msg, ui.frost, ui.stick, ui.ammoBtn, ui.powerBtn, ui.dashBtn, ui.throwBtn);
   setupSnowControls(ui);
   updateSnowHud(s);
-  showSnowMsg(t('snow.start'), 3500);
+  showSnowMsg(s.snow?.ctf ? t('snow.startCtf') : t('snow.start'), s.snow?.ctf ? 5000 : 3500);
 
   const { SnowScene } = await import('./snow3d.js');
   if (snowUi !== ui) return;
-  ui.scene = new SnowScene(stage, { teams: s.teams, arena: ui.arena });
+  ui.scene = new SnowScene(stage, { teams: s.teams, arena: ui.arena, ctf: Boolean(s.snow?.ctf) });
   ui.scene.setMe(s.snow.n);
   socket.emit('snow:hello', null, (r) => r?.roster && setSnowRoster(r.roster));
   let last = performance.now();
@@ -907,6 +908,7 @@ function snowDash() {
   const len = Math.hypot(x, y);
   ui.dashDir = len > 0.2 ? { x: x / len, y: y / len } : { x: Math.sin(ui.pose.r), y: Math.cos(ui.pose.r) };
   socket.emit('snow:dash', null, (res) => {
+    if (res?.flag) showSnowMsg(t('snow.flagNoDash'));
     if (!res?.ok) return;
     const nowT = performance.now();
     ui.dashUntil = nowT + res.ms;
@@ -949,6 +951,11 @@ socket.on('snow:w', (w) => {
   const ui = snowUi;
   if (!ui) return;
   ui.scene?.applyWorld(w.p);
+  if (w.f) {
+    ui.scene?.setFlags(w.f);
+    const carrying = w.f.some((f) => f[2] && f[2] === state?.snow?.n);
+    if (carrying !== Boolean(ui.carrying)) { ui.carrying = carrying; ui.flagTag.classList.toggle('hidden', !carrying); }
+  }
   const me = w.p.find((x) => x[0] === state?.snow?.n);
   if (me) {
     const [, x, z, r, , flags] = me;
@@ -981,6 +988,24 @@ socket.on('snow:x', (x) => {
     ui.feed = ui.feed.slice(0, 3);
     ui.kill.replaceChildren(...ui.feed.map((f) => el('div', {}, f)));
   }
+});
+// Ukořisti vlajku: hlášky do přehledu a zpráva pro toho, koho se to týká.
+socket.on('snow:flag', ({ ev, team, n, nick, by } = {}) => {
+  const ui = snowUi;
+  if (!ui) return;
+  const flag = TEAMS[team]?.emoji || '🚩';
+  const mine = n != null && n === state?.snow?.n;
+  const ours = team === state?.team;
+  const line = { take: t('snow.flagTake', { nick, flag }), cap: t('snow.flagCap', { nick, flag }), drop: t('snow.flagDrop', { flag }), ret: t('snow.flagRet', { flag }) }[ev];
+  if (line) {
+    ui.feed.unshift(line);
+    ui.feed = ui.feed.slice(0, 3);
+    ui.kill.replaceChildren(...ui.feed.map((f) => el('div', {}, f)));
+  }
+  if (mine && ev === 'take') { showSnowMsg(t('snow.flagGot'), 2600); sfx('far'); navigator.vibrate?.([30, 40, 30]); }
+  else if (mine && ev === 'cap') { showSnowMsg(t('snow.flagScored'), 2600); sfx('far'); navigator.vibrate?.([40, 40, 80]); }
+  else if (ours && ev === 'take') showSnowMsg(t('snow.flagStolen'), 2200);
+  else if (!mine && by === state?.team && ev === 'cap') showSnowMsg(t('snow.flagTeamScored'), 2200);
 });
 socket.on('snow:hurt', ({ by, hp, frozen, slow } = {}) => {
   const ui = snowUi;

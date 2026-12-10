@@ -32,6 +32,7 @@ socket.on('connect', () => {
       theme: params.get('theme') || undefined,
       teams: Number(params.get('teams') || 0),
       ffa: params.get('ffa') === '1',
+      ctf: params.get('ctf') === '1',
       teamPick: params.get('teamPick') || 'auto',
       qa: params.get('qa') === '1',
       qaMode: params.get('qaMode') || 'visible',
@@ -170,6 +171,8 @@ function renderControls(q) {
     c.push(btn({ present: t('h.startPresent'), snow: t('h.startSnow') }[s.mode] || t('h.startQuiz'), () => emit('host:next'), 'big'));
     c.push(btn(s.locked ? t('h.unlock') : t('h.lock'), () => emit('host:lock', !s.locked), 'secondary'));
     if (s.teams) c.push(btn('🔀 Rozlosovat týmy', () => emit('host:shuffleTeams'), 'secondary'));
+    // Koulovaná s týmy: „ukořisti vlajku“ jde zapnout/vypnout až do startu hry.
+    if (s.mode === 'snow' && s.teams) c.push(btn(s.snow?.ctf ? t('h.ctfOn') : t('h.ctfOff'), () => emit('host:snowCtf', !s.snow?.ctf), 'secondary'));
   } else if (s.phase === 'play') {
     c.push(btn('🏁 Ukončit koulovanou', () => confirm('Ukončit hru a ukázat výsledky?') && emit('host:end'), 'big'));
   } else if (s.phase === 'preview') {
@@ -227,7 +230,7 @@ function renderNotes(q) {
 // Lobby překreslujeme jen při změně hráčů – jinak by se animace avatarů pořád restartovaly.
 let lobbyKey = '';
 function lobbyChanged() {
-  const key = JSON.stringify([s.locked, s.teams, s.players.map((p) => [p.id, p.nick, p.online, p.needsNick, p.avatar, p.team])]);
+  const key = JSON.stringify([s.locked, s.teams, s.snow?.ctf, s.players.map((p) => [p.id, p.nick, p.online, p.needsNick, p.avatar, p.team])]);
   if (key === lobbyKey) return false;
   lobbyKey = key;
   return true;
@@ -276,7 +279,7 @@ function lobby() {
         el('div', { style: { fontSize: '1.3em', marginTop: '.5em' } }, t('h.enterPin')),
         el('div', { class: 'pin-big' }, formatPin(s.pin)),
         s.requireLogin ? el('div', { class: 'pill', style: { display: 'inline-block', marginTop: '.6em' } }, t('h.login')) : null,
-        s.mode === 'snow' ? el('div', { style: { marginTop: '.8em', maxWidth: '36em', fontSize: '1.05em' } }, t('h.snowRules', { m: s.snow?.minutes ?? 5 }), s.teams ? '' : ` ${t('h.snowFfa')}`,
+        s.mode === 'snow' ? el('div', { style: { marginTop: '.8em', maxWidth: '36em', fontSize: '1.05em' } }, t('h.snowRules', { m: s.snow?.minutes ?? 5 }), s.teams ? '' : ` ${t('h.snowFfa')}`, s.snow?.ctf ? ` ${t('h.snowCtf')}` : '',
           s.snow?.arenaLabel ? el('div', { style: { marginTop: '.4em', fontWeight: 800 } }, `🗺️ ${t('h.arena')}: ${s.snow.arenaLabel}`) : null) : null)),
     el('div', { style: { marginTop: '1.2em', fontSize: '1.2em', fontWeight: 700 } },
       s.players.length ? t('h.joined', { n: s.players.length }) : t('h.waiting'),
@@ -389,7 +392,7 @@ async function renderSnowPlay() {
     const view = snowView;
     const { SnowScene } = await import('./snow3d.js');
     if (snowView !== view) return;
-    view.scene = new SnowScene(stage, { overview: true, teams: s.teams, arena: getArena(s.snow?.arena) });
+    view.scene = new SnowScene(stage, { overview: true, teams: s.teams, arena: getArena(s.snow?.arena), ctf: Boolean(s.snow?.ctf) });
     socket.emit('host:snowHello', null, (r) => r?.roster && setSnowRoster(r.roster));
   }
   drawSnowHud();
@@ -404,8 +407,27 @@ socket.on('snow:roster', setSnowRoster);
 socket.on('snow:w', (w) => {
   if (!snowView) return;
   snowView.scene?.applyWorld(w.p);
+  if (w.f) snowView.scene?.setFlags(w.f);
   if (JSON.stringify(w.s) !== JSON.stringify(snowView.scores)) { snowView.scores = w.s; drawSnowScores(); }
 });
+// Ukořisti vlajku: hlášky do přehledu vpravo.
+socket.on('snow:flag', (f) => {
+  if (!snowView) return;
+  const msg = flagText(f);
+  if (!msg) return;
+  snowView.feed.unshift(msg);
+  snowView.feed = snowView.feed.slice(0, 4);
+  drawSnowFeed();
+  if (f.ev === 'cap') audio.sfx.reveal();
+});
+function flagText({ ev, team, nick }) {
+  const flag = TEAMS[team]?.emoji || '🚩';
+  if (ev === 'take') return t('snow.flagTake', { nick, flag });
+  if (ev === 'cap') return t('snow.flagCap', { nick, flag });
+  if (ev === 'drop') return t('snow.flagDrop', { flag });
+  if (ev === 'ret') return t('snow.flagRet', { flag });
+  return null;
+}
 socket.on('snow:b', (b) => snowView?.scene?.spawnBall(b));
 socket.on('snow:x', (x) => {
   if (!snowView) return;

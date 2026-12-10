@@ -383,6 +383,8 @@ $('#optArena').append(...ARENA_CHOICES.map((a) => el('option', { value: a.id }, 
 function syncStartForm() {
   const mode = document.querySelector('input[name=mode]:checked').value;
   $('#snowOpts').classList.toggle('hidden', mode !== 'snow');
+  // Všichni proti všem nemají základny ani vlajky.
+  $('#optSnowRule').disabled = $('#optSnowTeams').value === '0';
   $('#teamOpts').classList.toggle('hidden', mode === 'snow');
   $('#qaOpts').classList.toggle('hidden', mode === 'snow');
   $('#noTimerOpt').classList.toggle('hidden', mode !== 'quiz');
@@ -396,6 +398,7 @@ for (const r of document.querySelectorAll('input[name=mode]')) r.addEventListene
   syncStartForm();
 });
 $('#optTeams').onchange = syncStartForm;
+$('#optSnowTeams').onchange = syncStartForm;
 $('#optQa').onchange = syncStartForm;
 
 async function drawExtraList() {
@@ -434,6 +437,7 @@ function openStart(q) {
   $('#optTeamPick').value = prefs.teamPick || 'auto';
   $('#optMinutes').value = prefs.minutes || '5';
   $('#optSnowTeams').value = prefs.snowTeams || '2';
+  $('#optSnowRule').value = prefs.snowRule === 'ctf' ? 'ctf' : 'hits';
   $('#optArena').value = ARENA_CHOICES.some((a) => a.id === prefs.arena) ? prefs.arena : '';
   $('#optQa').checked = mode === 'present';
   $('#optQaApprove').checked = Boolean(prefs.qaApprove);
@@ -445,7 +449,7 @@ $('#btnStartGo').onclick = () => {
   const mode = document.querySelector('input[name=mode]:checked').value;
   const prefs = {
     theme: $('#optTheme').value, teams: $('#optTeams').value, teamPick: $('#optTeamPick').value,
-    mode, minutes: $('#optMinutes').value, snowTeams: $('#optSnowTeams').value, arena: $('#optArena').value, qaApprove: $('#optQaApprove').checked, pastel: true,
+    mode, minutes: $('#optMinutes').value, snowTeams: $('#optSnowTeams').value, snowRule: $('#optSnowRule').value, arena: $('#optArena').value, qaApprove: $('#optQaApprove').checked, pastel: true,
   };
   try { localStorage.setItem(START_KEY, JSON.stringify(prefs)); } catch {}
   const p = new URLSearchParams({ quiz: startQuiz.id, mode, login: $('#optLogin').checked ? '1' : '0', devices: $('#optDevices').checked ? '1' : '0',
@@ -454,6 +458,8 @@ $('#btnStartGo').onclick = () => {
     ...(mode === 'snow' && prefs.snowTeams === '0' ? { ffa: '1' } : {}),
     qa: mode !== 'snow' && $('#optQa').checked ? '1' : '0', qaMode: prefs.qaApprove ? 'approve' : 'visible' });
   if (mode === 'snow' && prefs.arena) p.set('arena', prefs.arena);
+  // Ukořisti vlajku jen s týmy (všichni proti všem nemají základny).
+  if (mode === 'snow' && prefs.snowRule === 'ctf' && prefs.snowTeams !== '0') p.set('ctf', '1');
   if (extraIds.size) p.set('extra', [...extraIds].join(','));
   window.open(`/host.html?${p}`, '_blank');
   $('#dlgStart').close();

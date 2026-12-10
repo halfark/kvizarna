@@ -1,5 +1,13 @@
 # Změny
 
+## 1.11.0 – 2026-12-10
+
+- **🚩 Ukořisti vlajku** v Berounské koulované (jen s týmy): vlajku soupeře sebereš dotykem a doneseš do kruhu své
+  základny = +10 bodů týmu (+5 nosiči). Nosič nemůže uhýbat, po zmrazení nebo odpojení vlajku upustí, obránce ji vrátí
+  dotykem (jinak sama po 15 s). Vlajka je vidět na zádech nosiče, hlášky na projektoru i telefonech.
+- Volba *Pravidla* v dialogu Spustit a přepínač 🚩 Vlajky v čekárně projektoru (do startu hry).
+- Test `test/koulovana-vlajka.mjs`.
+
 ## 1.10.1 – 2026-12-10
 
 - Okno **Spustit** si pamatuje naposledy zvolený režim (kvíz / ❄️ koulovaná) – koulovaná se už omylem nespustí jako kvíz na týmy.

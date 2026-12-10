@@ -148,11 +148,13 @@ function mergeStatic(group) {
 export class SnowScene {
   /**
    * @param {HTMLElement} container
-   * @param {{ overview?: boolean, teams?: number, arena?: object }} opts overview = projektor (celá aréna), arena = z getArena()
+   * @param {{ overview?: boolean, teams?: number, arena?: object, ctf?: boolean }} opts overview = projektor (celá aréna), arena = z getArena(), ctf = ukořisti vlajku
    */
-  constructor(container, { overview = false, teams = 2, arena = null } = {}) {
+  constructor(container, { overview = false, teams = 2, arena = null, ctf = false } = {}) {
     this.overview = overview;
     this.teams = teams;
+    this.ctf = ctf;
+    this.flagState = null; // ukořisti vlajku: [[x, z, nosič n | 0], …] ze serveru
     this.map = arena || getArena(null);
     this.container = container;
     this.players = new Map(); // n -> { group, info, buf: [[t, x, z, r]], hp, flags, … }
@@ -517,11 +519,17 @@ export class SnowScene {
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(x, 0.04, z);
       s.add(ring);
-      add(new THREE.CylinderGeometry(0.07, 0.07, 4, 6), lambert('#5d4037'), x, 2, z);
+      // Vlajka je skupina (žerď + látka), aby ji šlo v režimu „ukořisti vlajku“ nosit.
+      const pole = new THREE.Group();
+      pole.position.set(x, 0, z);
+      pole.userData.home = [x, z];
+      add(new THREE.CylinderGeometry(0.07, 0.07, 4, 6), lambert('#5d4037'), 0, 2, 0, 0, pole);
       const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1), new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }));
-      flag.position.set(x + 0.8, 3.45, z);
+      flag.position.set(0.8, 3.45, 0);
       flag.userData.wave = t;
-      s.add(flag);
+      flag.userData.pole = pole;
+      pole.add(flag);
+      s.add(pole);
       this.flags.push(flag);
     });
     s.add(mergeStatic(world));
@@ -750,6 +758,9 @@ export class SnowScene {
       p.seen = t;
     }
   }
+
+  /** Ukořisti vlajku: polohy vlajek ze serveru. */
+  setFlags(list) { this.flagState = list || null; }
 
   /** Poloha hráče teď: vlastní ze vstupu, ostatní z posledních dat. */
   posOf(n) {
@@ -1009,7 +1020,26 @@ export class SnowScene {
     }
     pos.needsUpdate = true;
     this.flakes.position.x = Math.sin(nowT / 2500) * 0.8;
-    for (const f of this.flags) f.rotation.y = Math.sin(nowT / 400 + f.userData.wave) * 0.25;
+    for (const [i, f] of this.flags.entries()) {
+      f.rotation.y = Math.sin(nowT / 400 + f.userData.wave) * 0.25;
+      const pole = f.userData.pole;
+      const st = this.ctf && this.flagState?.[i];
+      if (!pole || !st) continue;
+      const carrier = st[2] ? this.players.get(st[2]) : null;
+      if (carrier?.group.visible) {
+        // Nosič má menší vlajku na zádech.
+        const pos = st[2] === this.me && this.local ? this.local : { x: carrier.group.position.x, z: carrier.group.position.z, r: carrier.group.rotation.y };
+        // Postavičky bývají zvětšené (projektor) – vlajka se zvětší s nimi, aby nezmizela v těle.
+        const ps = carrier.scale || 1;
+        pole.position.set(pos.x - Math.sin(pos.r) * 0.5 * ps, 0.35 * ps, pos.z - Math.cos(pos.r) * 0.5 * ps);
+        pole.scale.setScalar(0.6 * ps);
+      } else {
+        pole.position.x += (st[0] - pole.position.x) * Math.min(1, dt * 12);
+        pole.position.z += (st[1] - pole.position.z) * Math.min(1, dt * 12);
+        pole.position.y = 0;
+        pole.scale.setScalar(1);
+      }
+    }
 
     this.updateCamera(dt, nowT);
     this.renderer.render(this.scene, this.camera);
