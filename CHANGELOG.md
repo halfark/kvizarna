@@ -1,5 +1,17 @@
 # Změny
 
+## 1.14.0 – 2026-12-10
+
+- **Můj pokrok** (`/pokrok`) pro žáky přihlášené školním účtem: výsledky každé hry (body, pořadí, správně/chybně),
+  souhrn, graf úspěšnosti v posledních hrách a tabulka odehraných her. Odkaz na úvodní stránce a na konci hry.
+- **Evidence chyb**: u každé chybné otázky žákova odpověď a správné řešení, počet opakování chyby, filtr podle kvízu.
+- **Procvičování chyb**: otázky jedna po druhé (výběr, pravda/nepravda, napsaná odpověď, odhalování, seřazení);
+  správná odpověď přesune chybu mezi zvládnuté, u spojování a špendlíku „Už to umím“. Správná odpověď v další hře
+  chybu uzavře, nová chyba ji znovu otevře.
+- **Statistiky učitele**: tabulka žáků se školním účtem z vlastních her (správce celá škola) s úspěšností a chybami,
+  přehled žáka jen ke čtení. Anonymní přezdívky se neukládají.
+- Test `test/pokrok.mjs`.
+
 ## 1.13.0 – 2026-12-10
 
 - **Klíčová slova u kvízů** (vedle předmětu a ročníku): zadávají se v editoru, v nabídce ⋯ → *Složka a klíčová slova*

@@ -834,3 +834,33 @@ html.no-zoom, html.no-zoom body { touch-action: pan-x pan-y; }
 .sort-select { width: auto; max-width: 14em; }
 html[data-dark="1"] .tag:not(.active):not(:hover) { background: #2e2a48; color: #d8d2ff; }
 .chip-n { margin-left: .35em; opacity: .55; font-size: .8em; }
+/* Můj pokrok (žák) */
+.progress-login { max-width: 34em; margin: 2em auto; }
+.trend { display: flex; align-items: flex-end; gap: 4px; height: 150px; padding-top: 1.2em; }
+.trend-col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-width: 0; }
+.trend-bar { width: 100%; max-width: 34px; background: var(--brand); border-radius: 4px 4px 0 0; }
+.trend-v { font-size: .7em; color: var(--muted); white-space: nowrap; }
+.trend-axis { display: flex; justify-content: space-between; font-size: .8em; border-top: 1px solid var(--border); padding-top: .3em; }
+.mistakes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: .8em; margin-top: .8em; }
+.mistake { border: 1.5px solid var(--border); border-left: 5px solid var(--bad); border-radius: 12px; padding: .7em .9em; background: var(--surface); }
+.mistake.fixed { border-left-color: var(--ok); opacity: .85; }
+.mistake-head { font-size: .8em; display: flex; flex-wrap: wrap; gap: .3em; align-items: center; }
+.mistake-times { background: #fde8e8; color: #a01d1d; border-radius: 999px; padding: 0 .5em; font-weight: 700; }
+.mistake-q { font-weight: 700; margin: .3em 0; }
+.mistake-img { max-width: 100%; max-height: 140px; border-radius: 8px; display: block; margin: .3em 0; }
+.mistake-a { font-size: .92em; margin-top: .2em; }
+.mistake-a.bad { color: var(--bad); }
+.mistake-a.ok { color: var(--ok); }
+.practice-dlg { width: min(640px, 96vw); }
+.practice-q { margin: .5em 0; }
+.practice-media img, .practice-pin img { max-height: 40vh; max-width: 100%; border-radius: 10px; }
+.practice-answer { display: flex; flex-direction: column; gap: .5em; margin-top: .6em; }
+.practice-opt { text-align: left; justify-content: flex-start; }
+.practice-check { display: flex; gap: .4em; align-items: center; font-weight: 600; }
+.practice-order-row { display: flex; justify-content: space-between; align-items: center; border: 1.5px solid var(--border); border-radius: 10px; padding: .3em .6em; margin-bottom: .3em; background: var(--surface); }
+.practice-res { margin-top: .8em; padding: .7em 1em; border-radius: 10px; font-weight: 700; }
+.practice-res.ok { background: #e6f4ea; color: #1e7a3a; }
+.practice-res.bad { background: #fde8e8; color: #a01d1d; }
+.practice-pin { position: relative; display: inline-block; }
+.practice-pin-mark { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); border: 4px solid #1e9e4a; border-radius: 50%; box-shadow: 0 0 0 3px #fff; }
+.account-tip { font-size: .9em; margin-top: .6em; }

@@ -478,7 +478,9 @@ function endView(s) {
   const me = el('div', { class: 'av-big' }, avatarEl(s.avatar, '100%', { anim: true }));
   // Učitel může pokračovat další aktivitou pod stejným PINem – žák pak rovnou naskočí do čekárny.
   const stay = el('div', { class: 'muted center', style: { fontSize: '.9em', marginTop: '.4em' } }, t('end.stay'));
-  const fb = [s.feedback ? (s.feedback.sent ? el('div', { class: 'card fb-card' }, el('b', {}, t('fb.thanks'))) : feedbackForm()) : null, stay];
+  // Přihlášený školním účtem: výsledek a chyby se uložily do „Můj pokrok“.
+  const progress = s.account ? el('a', { class: 'btn secondary', href: '/pokrok', target: '_blank', style: { marginTop: '.6em' } }, t('end.progress')) : null;
+  const fb = [progress, s.feedback ? (s.feedback.sent ? el('div', { class: 'card fb-card' }, el('b', {}, t('fb.thanks'))) : feedbackForm()) : null, stay];
   if (!s.scored) return el('div', { class: 'lobby-me' }, me, msg('👋', t('end'), t('end.thanks')), fb);
   const mineTeam = s.teamRanking?.find((x) => x.id === s.team);
   const teamBox = mineTeam ? el('div', { class: 'card center', style: { width: '100%', borderTop: `8px solid ${TEAMS[s.team].color}` } },

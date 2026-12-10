@@ -5,6 +5,7 @@ import { getUser } from './auth.js';
 import { publicQuestion, normText, SCORED } from './questions.js';
 import { evaluate, sanitizeAnswer } from './grading.js';
 import { createSnow } from './snow.js';
+import { recordGame } from './progress.js';
 import { quizLook } from '../public/js/pastel.js';
 
 /** Běžící hry jsou v paměti; výsledky se po skončení zapíší do databáze. */
@@ -328,6 +329,7 @@ export function createGameServer(io) {
       scored: game.scored,
       feedback: game.feedback && game.phase === 'end' ? { sent: Boolean(p.feedback) } : null,
       teams: game.teams, teamPick: game.teamPick, team: p.team ?? null,
+      account: Boolean(p.userId),           // přihlášený školním účtem → výsledky se ukládají do „Můj pokrok“
       qa: game.qa ? qaForPlayer(game, p) : null,
     };
     // V lobby žák vidí ostatní (cíle pro sněhové koule) a v týmovém módu obsazenost týmů.
@@ -523,6 +525,8 @@ export function createGameServer(io) {
       results.questions = game.snow.pool.filter((q) => used.has(q.id)).map((q) => ({ id: q.id, type: q.type, text: q.text, options: q.options?.map((o) => o.text), items: q.items, pairs: q.pairs }));
     }
     db.prepare('UPDATE games SET ended_at = ?, results = ? WHERE id = ?').run(now(), JSON.stringify(results), game.dbId);
+    // Žáci přihlášení školním účtem: výsledek do jejich přehledu pokroku a chybné odpovědi do evidence chyb.
+    recordGame(game, ranking(game), game.snow ? game.snow.pool : game.quiz.questions);
   }
 
   function recordAnswer(game, p, raw) {

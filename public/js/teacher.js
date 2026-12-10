@@ -741,7 +741,25 @@ async function renderStats() {
       el('div', { class: 'card' }, el('h3', {}, 'Typy otázek v kvízech'), hbars(st.types.filter((x) => TYPE_INFO[x.type]).map((x) => ({ label: `${TYPE_INFO[x.type].ico} ${TYPE_INFO[x.type].label}`, value: x.n })))),
       st.teachers ? el('div', { class: 'card', style: { gridColumn: '1 / -1' } }, el('h3', {}, 'Učitelé'), el('div', { class: 'table-wrap' }, el('table', { class: 'table' },
         el('thead', {}, el('tr', {}, ['Učitel', 'Her', 'Účastí žáků', 'Naposledy'].map((h) => el('th', {}, h)))),
-        el('tbody', {}, st.teachers.map((x) => el('tr', {}, el('td', {}, x.name), el('td', {}, num(x.games)), el('td', {}, num(x.players)), el('td', {}, fmtDate(x.last)))))))) : null));
+        el('tbody', {}, st.teachers.map((x) => el('tr', {}, el('td', {}, x.name), el('td', {}, num(x.games)), el('td', {}, num(x.players)), el('td', {}, fmtDate(x.last)))))))) : null),
+    studentsCard());
+}
+
+/** Žáci přihlášení školním účtem: úspěšnost, body a chyby k procvičení; klepnutím přehled žáka. */
+function studentsCard() {
+  const box = el('div', { class: 'card', style: { marginTop: '1em' } }, el('h3', {}, '🎓 Žáci se školním účtem'), el('p', { class: 'muted' }, 'Načítám…'));
+  api(`/students?scope=${statsScope}`).then((list) => {
+    const pct = (v) => (v == null ? '—' : `${Math.round(v * 100)} %`);
+    box.replaceChildren(el('h3', {}, '🎓 Žáci se školním účtem'),
+      el('p', { class: 'muted', style: { fontSize: '.9em' } }, 'Výsledky se ukládají žákům, kteří hrají přihlášení školním účtem (při spuštění zaškrtněte „Vyžadovat přihlášení školním účtem Microsoft“). Žák vidí svůj pokrok a chyby na stránce Můj pokrok.'),
+      list.length ? el('div', { class: 'table-wrap' }, el('table', { class: 'table' },
+        el('thead', {}, el('tr', {}, ['Žák', 'Her', 'Bodů', 'Úspěšnost', 'Chyb k procvičení', 'Naposledy', ''].map((h) => el('th', {}, h)))),
+        el('tbody', {}, list.map((x) => el('tr', {}, el('td', {}, x.name, el('div', { class: 'muted', style: { fontSize: '.8em' } }, x.email || '')),
+          el('td', {}, num(x.games)), el('td', {}, num(x.points)), el('td', {}, pct(x.correctRate)), el('td', {}, num(x.open)), el('td', {}, fmtDate(x.last)),
+          el('td', {}, el('a', { class: 'btn small secondary', href: `/pokrok?zak=${x.id}` }, 'Pokrok a chyby')))))))
+        : el('p', { class: 'muted' }, 'Zatím žádný žák nehrál přihlášený školním účtem.'));
+  }).catch((e) => box.replaceChildren(el('h3', {}, '🎓 Žáci se školním účtem'), el('p', { class: 'muted' }, e.message)));
+  return box;
 }
 
 init().catch((e) => toast(e.message, true));

@@ -6,6 +6,10 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
 ## Funkce
 
 - **Připojení studentů** přes QR kód, PIN nebo krátký odkaz (`…/PIN`, s tlačítkem Kopírovat na projektoru) s přezdívkou, nebo povinně přes **školní Microsoft účet** (volí učitel u každé hry).
+- **Můj pokrok pro žáky se školním účtem** (`/pokrok`): kdo hraje přihlášený účtem Microsoft, tomu se ukládají
+  výsledky her (body, pořadí, správně/chybně) a **evidence chyb** – u každé chybné otázky jeho odpověď a správné řešení.
+  Chyby si procvičí přímo na stránce; správná odpověď (i v další hře) je přesune mezi zvládnuté. Učitel vidí
+  ve **Statistikách** žáky ze svých her s úspěšností a chybami (správce celou školu). Anonymní přezdívky se neukládají.
 - **Pokračování se stejnými žáky**: po skončení hry ➡️ *Pokračovat dalším kvízem* – jiný kvíz a libovolná aktivita
   pod stejným PINem, žáci se nemusí znovu připojovat.
 - **Učitelé** se přihlašují účtem Microsoft 365 (Entra ID) vaší školy.
@@ -243,6 +247,7 @@ server/mcp.js        MCP konektor pro AI asistenty učitelů
 server/format.js     popis formátu kvízu pro AI
 server/slides.js     import prezentací: čtení .pptx, převod přes LibreOffice do PDF
 server/snow.js       Berounská koulovaná: pohyb, let koulí, zásahy, otázky za koule
+server/progress.js   pokrok žáků se školním účtem: výsledky her, evidence chyb, procvičování
 server/grading.js    vyhodnocení odpovědí (kvíz i koulovaná)
 public/              stránky: index (vstup PINem), play (student), teacher, editor, host (projektor)
 public/js/slides-import.js  vykreslení PDF po snímcích (pdf.js) a nahrání jako obrázky
