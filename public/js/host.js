@@ -1,4 +1,4 @@
-import { $, el, toast, SHAPES, clock, renderMedia, revealImage, renderWordcloud, keepAwake, preloadImage, motionSetting, setMotion, applyTheme, TEAMS, teamName, creditLine } from './common.js';
+import { $, el, toast, SHAPES, clock, renderMedia, youtubeEmbed, YT_REFERRER, revealImage, renderWordcloud, keepAwake, preloadImage, motionSetting, setMotion, applyTheme, TEAMS, teamName, creditLine } from './common.js';
 import * as audio from './audio.js';
 import { t, setLang, lang, optionText } from './i18n.js';
 import { avatarEl } from './avatar.js';
@@ -26,6 +26,8 @@ socket.on('connect', () => {
       requireLogin: params.get('login') === '1',
       showOnDevices: params.get('devices') !== '0',
       shuffleAnswers: params.get('shuffle') === '1',
+      noTimer: params.get('timer') === '0',
+      manual: params.get('manual') === '1',
       feedback: params.get('feedback') !== '0',
       theme: params.get('theme') || undefined,
       teams: Number(params.get('teams') || 0),
@@ -55,12 +57,59 @@ socket.on('host:state', (state) => {
   if (state.lang && state.lang !== lang()) { setLang(state.lang); lastStructure = ''; $('#tSound').textContent = t('h.soundHint'); }
   s = state;
   applyTheme(s.theme, s.look);
+  document.body.classList.toggle('phase-lobby', s.phase === 'lobby');
   render();
   preloadImage(s.nextImage);
 });
 
 const emit = (ev, arg, ack) => (ack ? socket.emit(ev, arg, ack) : socket.emit(ev, arg));
 const btn = (label, onclick, cls = '') => el('button', { class: `btn ${cls}`, onclick }, label);
+
+/* ---------- YouTube u otázek ----------
+   Přehrávač žije mimo #main: přesun iframu v DOM by ho znovu načetl a píseň by začala od začátku
+   (stalo by se to při každém překreslení, např. otázka → výsledky). Leží jako fixed nad místem .yt-slot.
+   - viditelné video: při otázce je nad .yt-slot, horní lišta s názvem videa je zakrytá (poznej píseň);
+   - media.hidden (jen zvuk): při otázce je neviditelný, místo videa je ekvalizér s ovládáním;
+   s výsledky se video odhalí celé. */
+let jukebox = null; // { key, index, wrap, iframe }
+const ytCmd = (func, args = []) => jukebox?.iframe.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
+
+function jukeboxPanel(m, key) {
+  if (jukebox?.key !== key) {
+    closeJukebox();
+    const iframe = el('iframe', { src: `${youtubeEmbed(m.url)}&autoplay=1&enablejsapi=1&cc_load_policy=0&iv_load_policy=3&origin=${encodeURIComponent(location.origin)}`, allow: 'autoplay; encrypted-media; fullscreen', allowfullscreen: true, referrerPolicy: YT_REFERRER });
+    const wrap = el('div', { class: 'jukebox' }, iframe, el('div', { class: 'yt-title-cover' }, '🎵'));
+    document.body.append(wrap);
+    jukebox = { key, index: s.index, wrap, iframe };
+    // Titulky by prozradily text písně – vypneme je, jakmile se přehrávač rozběhne (YouTube je zapíná podle nastavení prohlížeče).
+    iframe.addEventListener('load', () => { for (const t of [800, 2000, 4000, 8000]) setTimeout(() => ytCmd('unloadModule', ['captions']), t); });
+  }
+  if (!m.hidden) return el('div', { class: 'yt-slot' });
+  return el('div', { class: 'yt-audio' },
+    el('div', { class: 'eq' }, el('span'), el('span'), el('span'), el('span'), el('span')),
+    el('div', { class: 'yt-audio-btns' },
+      el('button', { class: 'btn secondary', title: 'Od začátku', onclick: () => { ytCmd('seekTo', [0, true]); ytCmd('playVideo'); } }, '⏮'),
+      el('button', { class: 'btn secondary', title: 'Přehrát', onclick: () => ytCmd('playVideo') }, '▶'),
+      el('button', { class: 'btn secondary', title: 'Pozastavit', onclick: () => ytCmd('pauseVideo') }, '⏸')));
+}
+
+function closeJukebox() {
+  jukebox?.wrap.remove();
+  jukebox = null;
+}
+
+/** Položí přehrávač nad .yt-slot (je-li na obrazovce), jinak ho drží skrytý; před výsledky zakryje název videa. */
+function placeJukebox() {
+  if (!jukebox) return;
+  const slot = $('.yt-slot', main);
+  jukebox.wrap.classList.toggle('revealed', Boolean(slot));
+  jukebox.wrap.classList.toggle('cover', s.phase !== 'results');
+  if (!slot) return;
+  const r = slot.getBoundingClientRect();
+  Object.assign(jukebox.wrap.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+}
+addEventListener('resize', placeJukebox);
+main.addEventListener('scroll', placeJukebox);
 
 function media(q, index) {
   if (!q.media) return null;
@@ -70,6 +119,7 @@ function media(q, index) {
   if (!mediaCache.has(key)) {
     if (q.type === 'reveal') mediaCache.set(key, revealImage(q.media.url, q.reveal.cols, q.reveal.rows, q.id));
     else if (q.type === 'pin') mediaCache.set(key, { node: el('div', { class: 'pin-wrap' }, el('img', { src: q.media.url, alt: '' })) });
+    else if (q.media.kind === 'youtube' && q.type !== 'slide') mediaCache.set(key, { node: jukeboxPanel(q.media, key) });
     else mediaCache.set(key, { node: renderMedia(q.media, { autoplay: true }) });
   }
   return mediaCache.get(key);
@@ -100,13 +150,14 @@ function render() {
   lastStructure = structure;
   soundForState(fresh);
   if (s.phase !== 'play') disposeSnow();
+  if (jukebox && (jukebox.index !== s.index || !['preview', 'question', 'results'].includes(s.phase))) closeJukebox();
 
   switch (s.phase) {
     case 'lobby': return fresh || lobbyChanged() ? setMain(lobby()) : undefined;
     case 'play': return renderSnowPlay();
     case 'preview':
-    case 'question': return renderQuestion(q, fresh);
-    case 'results': return setMain(...results(q));
+    case 'question': renderQuestion(q, fresh); return placeJukebox();
+    case 'results': setMain(...results(q)); return placeJukebox();
     case 'leaderboard': return fresh ? setMain(leaderboard()) : undefined;
     case 'end': return fresh ? setMain(endScreen()) : $('.fb-panel', main)?.replaceWith(feedbackPanel());
   }
@@ -137,7 +188,18 @@ function renderControls(q) {
   if (q?.notes && s.phase !== 'end' && s.phase !== 'lobby') {
     c.push(el('button', { class: `btn secondary${notesOpen ? ' on' : ''}`, title: t('h.notesKey'), onclick: toggleNotes }, `📝 ${t('h.notes')}`));
   }
-  if (s.phase !== 'end') c.push(btn(t('h.end'), () => confirm(t('h.endConfirm')) && emit('host:end'), 'secondary'));
+  if (s.mode === 'quiz' && ['preview', 'question', 'results', 'leaderboard'].includes(s.phase)) {
+    c.push(el('button', { class: `btn secondary${s.noTimer ? '' : ' on'}`, title: t('h.timerHint'), onclick: () => emit('host:timer', s.noTimer) },
+      s.noTimer ? t('h.timerOff') : t('h.timerOn')));
+    c.push(el('button', { class: `btn secondary${s.manual ? ' on' : ''}`, title: t('h.manualHint'), onclick: () => emit('host:manual', !s.manual) },
+      s.manual ? t('h.manualOn') : t('h.manualOff')));
+  }
+  // Kvíz jde ukončit kdykoli – rovnou se vyhlásí výsledky (stupně vítězů). Body za dosavadní odpovědi zůstávají.
+  const early = s.scored && s.mode === 'quiz' && s.phase !== 'lobby' && s.phase !== 'end';
+  if (early) {
+    const left = s.total - s.index - (['results', 'leaderboard'].includes(s.phase) ? 1 : 0);
+    c.push(btn(t('h.endEarly'), () => confirm(left > 0 ? t('h.endEarlyConfirm', { n: left }) : t('h.endConfirm')) && emit('host:end'), 'secondary'));
+  } else if (s.phase !== 'end') c.push(btn(t('h.end'), () => confirm(t('h.endConfirm')) && emit('host:end'), 'secondary'));
   else c.push(el('a', { class: 'btn secondary', href: '/teacher.html' }, t('h.backToList')));
   controls.replaceChildren(...c);
 }
@@ -419,7 +481,7 @@ function disposeSnow() {
 
 function timerEl() {
   const num = el('span', {}, '∞');
-  const ring = el('div', { class: 'timer-ring' }, num);
+  const ring = el('div', { class: 'timer-ring', 'data-ends': String(s.endsAt ?? '') }, num);
   if (!s.endsAt) return ring;
   const { startedAt, endsAt } = s;
   const tick = () => {
@@ -478,6 +540,9 @@ function renderQuestion(q, fresh) {
 
   // Živé části (počty odpovědí, word cloud, anketa) překreslujeme vždy; zbytek jen při změně otázky.
   if (!fresh && main.firstChild) {
+    // Časovač mohl učitel během otázky vypnout / zapnout.
+    const ring = $('.timer-ring', main);
+    if (ring && ring.dataset.ends !== String(s.endsAt ?? '')) ring.replaceWith(timerEl());
     $('.answered-count', main)?.replaceWith(answeredEl());
     $('.answer-strip', main)?.replaceWith(answerStrip());
     if (q.type === 'wordcloud') $('.cloud-wrap', main)?.replaceWith(cloudEl());
@@ -628,6 +693,8 @@ function results(q) {
   const head = el('div', { class: 'host-q' }, q.text);
   const m = media(q, s.index);
   m?.update?.(1);
+  // YouTube hraje dál (i píseň „jen se zvukem“) a ukáže se celé video (přehrávač se přesune nad toto místo).
+  if (q.media?.kind === 'youtube' && jukebox) return [head, el('div', { class: 'yt-slot' }), ...results({ ...q, media: null }).slice(1)];
 
   if (q.type === 'wordcloud') return [head, cloudEl()];
   if (q.type === 'open') return [head, openBoardEl(q)];
@@ -692,6 +759,8 @@ function musicFor(q) {
     return left < 60000 ? ['final_sprint', 'question_hard'] : ['question_hard', 'question_normal'];
   }
   if (s.mode !== 'quiz' || !q || q.type === 'slide') return null;
+  // Otázka s videem / zvukem / YouTube (např. poznej píseň) – hudba by ho přehlušila.
+  if (['video', 'audio', 'youtube'].includes(q.media?.kind)) return null;
   if (s.phase === 'leaderboard') return 'leaderboard';
   // Při ukázce správných odpovědí hraje dál hudba otázky, jen ztlumená (viz soundForState).
   if (s.phase !== 'question' && s.phase !== 'results') return null;

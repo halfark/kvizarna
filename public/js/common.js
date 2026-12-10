@@ -92,6 +92,7 @@ export function darkToggle() {
 export const THEMES = {
   pastel: { label: 'Pastelový (barvy kvízu)', ico: '🎨' },
   klasik: { label: 'Klasický (fialový)', ico: '💜' },
+  vanoce: { label: 'Vánoce (namrzlá tlačítka, sníh)', ico: '🎄' },
   zima: { label: 'Zima (sníh)', ico: '❄️' },
   les: { label: 'Les', ico: '🌲' },
   vesmir: { label: 'Vesmír', ico: '🚀' },
@@ -112,9 +113,9 @@ export function applyTheme(name, look = null) {
   if (l) document.body.style.setProperty('--ph', l.hue);
   else document.body.style.removeProperty('--ph');
   document.querySelector('.theme-deco')?.remove();
-  const glyphs = l ? PATTERNS[l.pattern].glyphs : [{ zima: '❄', vesmir: '✦', more: '○', podzim: '🍂', les: '🍃' }[theme]].filter(Boolean);
+  const glyphs = l ? PATTERNS[l.pattern].glyphs : theme === 'vanoce' ? ['❄', '❅', '•', '❆', '•'] : [{ zima: '❄', vesmir: '✦', more: '○', podzim: '🍂', les: '🍃' }[theme]].filter(Boolean);
   if (!glyphs.length) return;
-  const deco = el('div', { class: 'theme-deco', 'aria-hidden': 'true' }, [...Array(theme === 'vesmir' ? 40 : l ? 26 : 22)].map((_, i) => el('i', { style: {
+  const deco = el('div', { class: 'theme-deco', 'aria-hidden': 'true' }, [...Array(theme === 'vesmir' ? 40 : theme === 'vanoce' ? 60 : l ? 26 : 22)].map((_, i) => el('i', { style: {
     left: `${Math.random() * 100}%`, top: theme === 'vesmir' ? `${Math.random() * 100}%` : null,
     fontSize: `${(l ? 0.9 : 0.6) + Math.random() * (l ? 1.8 : 1.1)}em`, animationDuration: `${(l ? 18 : 8) + Math.random() * 12}s`, animationDelay: `${-Math.random() * 25}s`,
     opacity: (l ? 0.35 + Math.random() * 0.4 : 0.25 + Math.random() * 0.5).toFixed(2),
@@ -198,12 +199,16 @@ export const TYPE_INFO = {
   slide: { label: 'Snímek', ico: '🖼️', desc: 'Prezentace – text, obrázek, video' },
 };
 
+/** YouTube přehrávač bez Referer hlavičky odmítne hrát (chyba 153) – server má jinak Referrer-Policy: same-origin. */
+export const YT_REFERRER = 'strict-origin-when-cross-origin';
+
 /** Převede odkaz na YouTube na embed URL (jinak null). */
 export function youtubeEmbed(url) {
   const m = String(url).match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{11})/);
   if (!m) return null;
-  const t = String(url).match(/[?&]t=(\d+)/);
-  return `https://www.youtube-nocookie.com/embed/${m[1]}?rel=0${t ? `&start=${t[1]}` : ''}`;
+  const t = String(url).match(/[?&](?:t|start)=(\d+)/);
+  const end = String(url).match(/[?&]end=(\d+)/);
+  return `https://www.youtube-nocookie.com/embed/${m[1]}?rel=0${t ? `&start=${t[1]}` : ''}${end ? `&end=${end[1]}` : ''}`;
 }
 
 export function guessMediaKind(url) {
@@ -218,7 +223,7 @@ export function renderMedia(media, { autoplay = false, controls = true } = {}) {
   const box = el('div', { class: 'media' });
   if (media.kind === 'youtube') {
     const src = youtubeEmbed(media.url);
-    if (src) box.append(el('iframe', { src: src + (autoplay ? '&autoplay=1' : ''), allow: 'autoplay; encrypted-media; fullscreen', allowfullscreen: true }));
+    if (src) box.append(el('iframe', { src: src + (autoplay ? '&autoplay=1' : ''), allow: 'autoplay; encrypted-media; fullscreen', allowfullscreen: true, referrerPolicy: YT_REFERRER }));
   } else if (media.kind === 'video') {
     box.append(el('video', { src: media.url, controls, autoplay, playsInline: true }));
   } else if (media.kind === 'audio') {

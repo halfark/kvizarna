@@ -193,7 +193,7 @@ function ranking(game) {
 /* ---------- Týmy ---------- */
 // Názvy a barvy týmů má i klient (public/js/common.js TEAMS) – server posílá jen číslo týmu.
 export const TEAM_MAX = 4;
-const THEMES = ['pastel', 'klasik', 'zima', 'les', 'vesmir', 'more', 'podzim'];
+const THEMES = ['pastel', 'klasik', 'vanoce', 'zima', 'les', 'vesmir', 'more', 'podzim'];
 
 /** Tým s nejmenším počtem hráčů (při shodě náhodně) – noví hráči se tak rozdělují rovnoměrně. */
 function smallestTeam(game) {
@@ -305,6 +305,8 @@ export function createGameServer(io) {
       matchOrder: q?.type === 'match' && game.qPublic?.id === q.id ? { left: game.qPublic.left.map((x) => x.i), right: game.qPublic.right.map((x) => x.i) } : null,
       startedAt: game.qStartedAt,
       endsAt: game.qEndsAt,
+      noTimer: game.noTimer,
+      manual: game.manual,
       serverNow: now(),
       stats: q && game.phase !== 'lobby' ? stats(game, q) : null,
       players,
@@ -409,7 +411,7 @@ export function createGameServer(io) {
     const q = current(game);
     game.phase = 'question';
     game.qStartedAt = now();
-    const limit = game.mode === 'quiz' && q.type !== 'slide' ? q.time : 0;
+    const limit = game.mode === 'quiz' && q.type !== 'slide' && !game.noTimer ? q.time : 0;
     game.qEndsAt = limit ? game.qStartedAt + limit * 1000 : null;
     clearTimer(game);
     if (limit) game.timer = setTimeout(() => closeAnswers(game), limit * 1000 + 300);
@@ -523,7 +525,7 @@ export function createGameServer(io) {
     p.answers[q.id] = { answer, correct: ev ? ev.correct : null, points, at: now() - game.qStartedAt };
     p.score += points;
     // Kvíz: jakmile odpoví všichni připojení, ukončíme otázku dřív.
-    if (game.mode === 'quiz') {
+    if (game.mode === 'quiz' && !game.manual) {
       const active = [...game.players.values()].filter((x) => !x.kicked && x.sockets.size);
       if (active.length && active.every((x) => x.answers[q.id])) {
         const idx = game.index;
@@ -578,6 +580,10 @@ export function createGameServer(io) {
           scored: mode !== 'present' || questions.some((q) => SCORED.has(q.type) && q.points !== 'none'),
           feedback: opts.feedback !== false,
           requireLogin: Boolean(opts.requireLogin),
+          // Bez časovače: odpovídání ukončuje učitel (jde přepnout i během hry).
+          // Ruční řízení: navíc se otázka neukončí ani když odpoví všichni (např. ať dohraje video).
+          noTimer: Boolean(opts.noTimer || opts.manual),
+          manual: Boolean(opts.manual),
           showOnDevices: opts.showOnDevices !== false,
           locked: false,
           lang: effectiveLang(row),
@@ -623,6 +629,35 @@ export function createGameServer(io) {
     socket.on('host:close', () => { const g = hostGame(); if (g) closeAnswers(g); });
     socket.on('host:end', () => { const g = hostGame(); if (g && g.phase !== 'end') end(g); });
     socket.on('host:lock', (locked) => { const g = hostGame(); if (g) { g.locked = Boolean(locked); broadcast(g); } });
+    // Časovač zap/vyp. Vypnutí zastaví odpočet i u běžící otázky; zapnutí ho u běžící otázky spustí znovu od začátku.
+    const setTimer = (g, on) => {
+      g.noTimer = !on;
+      const q = current(g);
+      if (g.phase === 'question' && q && q.type !== 'slide') {
+        clearTimer(g);
+        g.qEndsAt = null;
+        if (on && q.time) {
+          g.qEndsAt = now() + q.time * 1000;
+          g.timer = setTimeout(() => closeAnswers(g), q.time * 1000 + 300);
+        }
+      }
+    };
+    socket.on('host:timer', (on) => {
+      const g = hostGame();
+      if (!g || g.mode !== 'quiz') return;
+      // Zapnutý časovač = už ne ruční řízení.
+      if (on) g.manual = false;
+      setTimer(g, Boolean(on));
+      broadcast(g);
+    });
+    // Ruční řízení zap/vyp – vypne/zapne zároveň časovač.
+    socket.on('host:manual', (on) => {
+      const g = hostGame();
+      if (!g || g.mode !== 'quiz') return;
+      g.manual = Boolean(on);
+      setTimer(g, !on);
+      broadcast(g);
+    });
     // Otevřené otázky: moderace a hlasování.
     const openPost = (g, postId) => {
       const q = g && current(g);

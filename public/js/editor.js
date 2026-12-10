@@ -160,6 +160,11 @@ function mediaEditor(q, { required = false, imageOnly = false, onChange } = {}) 
     preview.replaceChildren();
     if (q.media) {
       if (!onChange) preview.append(renderMedia(q.media));
+      if (q.media.kind === 'youtube' && !imageOnly) {
+        preview.append(el('label', { class: 'inline', style: { display: 'block', marginTop: '.4em' } },
+          el('input', { type: 'checkbox', checked: Boolean(q.media.hidden), onchange: (e) => { if (e.target.checked) q.media.hidden = true; else delete q.media.hidden; changed(); } }),
+          ' Jen zvuk – na projektoru skrýt obraz i název videa (video se ukáže s výsledky)'));
+      }
       preview.append(el('button', { class: 'btn small danger', style: { marginTop: '.4em' }, onclick: () => { q.media = null; urlIn.value = ''; changed(); draw(); onChange?.(); } }, 'Odebrat médium'));
     }
   };

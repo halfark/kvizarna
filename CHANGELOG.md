@@ -1,5 +1,19 @@
 # Změny
 
+## 1.10.0 – 2026-12-10
+
+- **Vánoční kvíz** „Christmas Songs Quiz“ (`data/kviz-vanocni-pisne.json`, k importu): 30 písní z YouTube – název, interpret
+  a doplňování textu tradičních koled.
+- **YouTube „jen zvuk“**: obraz i název videa jsou při otázce skryté (ekvalizér s ovládáním ⏮ ▶ ⏸), video se ukáže s výsledky.
+  U viditelného videa je při otázce zakrytá lišta s názvem a vypnuté titulky. Píseň při přechodu na výsledky hraje plynule dál.
+  Začátek a konec úryvku v odkazu (`&t=30&end=60`). Hudba kvízárny u otázek s videem/zvukem mlčí.
+- Oprava: YouTube na projektoru nehrál (chyba 153 – kvůli Referrer-Policy serveru).
+- **Řízení otázek**: automaticky / bez časovače / ✋ ručně (otázka neskončí ani když odpoví všichni). Volba při spuštění
+  a přepínače ⏱ a ✋ během hry.
+- **🏆 Vyhlásit výsledky** – předčasné ukončení kvízu rovnou na stupně vítězů.
+- **Motiv 🎄 Vánoce**: tlačítka se sněhem na horní hraně, na úvodní obrazovce sněží a je závěj, během otázek jen jemně.
+- Test `test/casovac-vysledky.mjs`.
+
 ## 1.9.0 – 2026-12-05
 
 - **Poděkování kolegovi** za sdílený kvíz: tlačítko 💐 Poděkovat s nepovinným vzkazem (od jednoho učitele

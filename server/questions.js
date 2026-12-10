@@ -4,7 +4,8 @@ import crypto from 'node:crypto';
  Jednotný formát otázky (ukládá se jako JSON v quizzes.questions):
  {
    id, type, text, time (s, 0 = bez limitu), points: 'standard'|'double'|'none', manualStart,
-   media: { kind: 'image'|'video'|'audio'|'youtube', url } | null,
+   media: { kind: 'image'|'video'|'audio'|'youtube', url, hidden? } | null,
+             hidden – YouTube bez obrazu (jen zvuk), video se odhalí s výsledky
    options:  [{ text, correct }]          – choice, truefalse, poll, reveal
    multi:    bool                         – choice (více správných)
    items:    [text]                       – order (ve správném pořadí)
@@ -38,7 +39,9 @@ function media(m) {
     author: str(c.author, 120), license: str(c.license, 40), source: str(c.source, 40),
     link: /^https:\/\//.test(String(c.link || '')) ? str(c.link, 400) : '',
   } : null;
-  return credit ? { kind, url, credit } : { kind, url };
+  const out = credit ? { kind, url, credit } : { kind, url };
+  if (kind === 'youtube' && m.hidden) out.hidden = true;
+  return out;
 }
 
 export function normalizeQuestion(q) {

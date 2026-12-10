@@ -6,6 +6,8 @@ export const FORMAT_GUIDE = `Kvíz je JSON objekt {"title": "...", "description"
 "lang": "en" pro kvízy v angličtině (žáci pak mají ovládání v angličtině), jinak "cs".
 Každá otázka má "type", "text" (max ~120 znaků) a volitelně "time" (sekundy na odpověď, 10–120, výchozí 20),
 "points" ("standard" | "double" | "none") a "media" ({"kind": "image"|"video"|"audio"|"youtube", "url": "https://..."}).
+U YouTube lze přidat "hidden": true – hraje jen zvuk bez obrazu a titulku (např. „poznej píseň“), video se ukáže s výsledky.
+Začátek a konec úryvku: v odkazu "&t=30&end=60" (sekundy).
 
 Typy otázek:
 - "choice": výběr odpovědi. "options": [{"text": "...", "correct": true|false}] (2–6 možností, max 80 znaků).

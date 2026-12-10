@@ -385,6 +385,7 @@ function syncStartForm() {
   $('#snowOpts').classList.toggle('hidden', mode !== 'snow');
   $('#teamOpts').classList.toggle('hidden', mode === 'snow');
   $('#qaOpts').classList.toggle('hidden', mode === 'snow');
+  $('#noTimerOpt').classList.toggle('hidden', mode !== 'quiz');
   $('#optTeamPick').disabled = $('#optTeams').value === '0';
   $('#optQaApprove').disabled = !$('#optQa').checked;
 }
@@ -448,7 +449,7 @@ $('#btnStartGo').onclick = () => {
   };
   try { localStorage.setItem(START_KEY, JSON.stringify(prefs)); } catch {}
   const p = new URLSearchParams({ quiz: startQuiz.id, mode, login: $('#optLogin').checked ? '1' : '0', devices: $('#optDevices').checked ? '1' : '0',
-    shuffle: $('#optShuffle').checked ? '1' : '0', feedback: $('#optFeedback').checked ? '1' : '0', theme: prefs.theme,
+    shuffle: $('#optShuffle').checked ? '1' : '0', timer: $('#optControl').value === 'auto' ? '1' : '0', manual: $('#optControl').value === 'manual' ? '1' : '0', feedback: $('#optFeedback').checked ? '1' : '0', theme: prefs.theme,
     teams: mode === 'snow' ? prefs.snowTeams : prefs.teams, teamPick: prefs.teamPick, minutes: prefs.minutes,
     ...(mode === 'snow' && prefs.snowTeams === '0' ? { ffa: '1' } : {}),
     qa: mode !== 'snow' && $('#optQa').checked ? '1' : '0', qaMode: prefs.qaApprove ? 'approve' : 'visible' });

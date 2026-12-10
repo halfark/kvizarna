@@ -16,7 +16,8 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
   zobrazovat hned, nejdřív schvalovat, nebo sbírat skrytě a odkrýt později; jednotlivé odpovědi jde skrýt.
   Žáci i učitel dávají 👍 odpovědím ostatních, žák může poslat víc odpovědí (limit nastaví učitel), jména autorů lze skrýt.
 - **Média místo textu**: obrázek, video (MP4/WebM), zvuk (MP3/M4A/OGG/WAV) nebo YouTube. U videa/zvuku lze
-  odpovídání spustit ručně až po přehrání.
+  odpovídání spustit ručně až po přehrání. YouTube jde nastavit „jen zvuk“ (poznej píseň: obraz i název videa skryté, video se ukáže
+  s výsledky); u viditelného videa je při otázce zakrytý název a titulky, píseň hraje plynule i ve výsledcích.
 - **Hudba na projektoru** z jedné skladby rozdělené na smyčky: lobby, běžné a těžké otázky, finále, průběžné pořadí
   a závěr na stupních vítězů; přechody v rytmu, při ukázce odpovědí ztlumená. Zvukové efekty (odpočet, odhalení, fanfára…). Vše jde vypnout (🔊, klávesa M). Viz [Zvuky](#zvuky).
 - **Avatary zvířátek**, které si žák naklikne při připojení; zobrazují se v lobby, při odpovídání (kdo už odpověděl),
@@ -44,7 +45,9 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
 - **Lobby**: emoji reakce, sněhové koule po spolužácích na projektoru a šatna avatara.
 - **Pastelový vzhled kvízu**: každý kvíz má vlastní pastelovou barvu a vzor pozadí (kytičky, hvězdičky, srdíčka…) –
   na kartě v knihovně, na projektoru i telefonech. Vzhled se přidělí sám a v editoru jde změnit (🎲 Náhodně).
-- **Motivy** projektoru a telefonů (🎨 Pastelový – výchozí, Klasický, Zima, Les, Vesmír, Moře, Podzim) a **tmavý režim** stránek učitele.
+- **Řízení otázek**: automaticky (časovač), bez časovače, nebo ✋ ručně – otázka neskončí sama ani když odpoví všichni
+  (např. ať dohraje video). Přepíná se při spuštění i během hry. Kvíz jde kdykoli ukončit tlačítkem 🏆 Vyhlásit výsledky.
+- **Motivy** projektoru a telefonů (🎨 Pastelový – výchozí, Klasický, 🎄 Vánoce – sníh na tlačítkách a sněžení na úvodní obrazovce, Zima, Les, Vesmír, Moře, Podzim) a **tmavý režim** stránek učitele.
 - **Statistiky používání** (záložka Statistiky): hry, účasti, úspěšnost, hodnocení, trendy po týdnech; správce za celou školu.
 - **AI generování** přes vlastní AI každého učitele (ChatGPT, Claude, Gemini…) – kopírováním nebo přímým propojením (MCP).
 - Body podle rychlosti, průběžné pořadí, stupně vítězů; **export výsledků do CSV** (otevře se v Excelu).
@@ -241,5 +244,5 @@ Pro věrný import PowerPointu nainstalujte LibreOffice (najde se sám, jinak `S
 
 ## Verze a licence
 
-Aktuální verze je **1.9.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
+Aktuální verze je **1.10.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
 Projekt je pod licencí [MIT](LICENSE).

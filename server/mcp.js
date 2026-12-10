@@ -49,7 +49,7 @@ const Question = z.object({
   accepted: z.array(z.string()).optional().describe('Jen text/reveal – přijatelné odpovědi'),
   body: z.string().optional().describe('Jen slide – obsah snímku'),
   maxWords: z.number().optional(),
-  media: z.object({ kind: z.enum(['image', 'video', 'audio', 'youtube']), url: z.string() }).optional(),
+  media: z.object({ kind: z.enum(['image', 'video', 'audio', 'youtube']), url: z.string(), hidden: z.boolean().optional().describe('Jen youtube – bez obrazu, jen zvuk (např. poznej píseň); video se ukáže s výsledky') }).optional(),
   pin: z.object({ x: z.number(), y: z.number(), r: z.number() }).optional(),
   manualStart: z.boolean().optional(),
 });
