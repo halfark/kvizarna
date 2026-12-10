@@ -43,7 +43,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
   const sendRoster = (g) => { g.snow.rosterDirty = false; toAll(g, 'snow:roster', roster(g)); };
 
   /** Připraví hru: balík otázek ze všech vybraných sad. Vrací text chyby, nebo null. */
-  function snowSetup(g, { minutes, arena, ctf }) {
+  function snowSetup(g, { minutes, arena, ctf, balls }) {
     const pool = g.quiz.questions.filter((q) => SNOW_TYPES.has(q.type) && (q.type !== 'reveal' || q.options?.length) && (q.type !== 'pin' || q.media?.url));
     if (!pool.length) return 'Vybrané kvízy neobsahují otázky, které jde použít v koulované (výběr odpovědi, pravda/nepravda, napsaná odpověď, seřazení, špendlík).';
     g.snow = {
@@ -55,9 +55,17 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
       // Ukořisti vlajku jen s týmy: každý tým má vlajku na své základně.
       ctf: Boolean(ctf) && g.teams >= 2,
     };
+    setBalls(g, balls);
     setCtf(g, g.snow.ctf);
     g.scored = true;
     return null;
+  }
+
+  /** Kolik koulí žák dostane za správnou odpověď (volí učitel, 1–6); zásobník pojme aspoň 4 odpovědi. */
+  function setBalls(g, balls) {
+    const n = Math.round(Number(balls));
+    g.snow.perAnswer = n >= 1 && n <= 6 ? n : AMMO_PER_ANSWER;
+    g.snow.maxAmmo = Math.max(MAX_AMMO, g.snow.perAnswer * 4);
   }
 
   /** Zapne/vypne „ukořisti vlajku“ (jen s týmy); vlajky stojí na základnách. */
@@ -322,7 +330,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
       if (correct) {
         p.snow.correct++;
         g.snow.totals.correct++;
-        p.snow.ammo = Math.min(MAX_AMMO, p.snow.ammo + AMMO_PER_ANSWER);
+        p.snow.ammo = Math.min(g.snow.maxAmmo, p.snow.ammo + g.snow.perAnswer);
         // Série správných odpovědí = speciální koule (jedna v zásobě).
         p.snow.streak = (p.snow.streak || 0) + 1;
         if (p.snow.streak % STREAK_POWER === 0 && !p.snow.power) {
@@ -350,6 +358,12 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
       ack?.({ ok: true, ctf: g.snow.ctf });
       broadcast(g);
     },
+    'host:snowBalls': (g, p, balls, ack) => {
+      if (g.phase !== 'lobby') return ack?.({ ok: false });
+      setBalls(g, balls);
+      ack?.({ ok: true, perAnswer: g.snow.perAnswer });
+      broadcast(g);
+    },
     'host:snowTime': (g, p, minutes) => {
       if (g.phase !== 'play') return;
       const add = Math.min(5, Math.max(-5, Number(minutes) || 1)) * 60_000;
@@ -367,7 +381,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
       .map((p) => ({ id: p.id, nick: p.nick, avatar: p.avatar, team: p.team, score: p.score, hits: p.snow.hits, freezes: p.snow.freezes, correct: p.snow.correct }));
     const scholar = [...players].sort((a, b) => b.snow.correct - a.snow.correct)[0];
     return {
-      endsAt: s.endsAt, minutes: s.minutes, arena: s.arena, arenaLabel: getArena(s.arena).label, teamScore: s.teamScore, top, totals: s.totals, poolSize: s.pool.length, ctf: s.ctf,
+      endsAt: s.endsAt, minutes: s.minutes, arena: s.arena, arenaLabel: getArena(s.arena).label, teamScore: s.teamScore, top, totals: s.totals, poolSize: s.pool.length, ctf: s.ctf, perAnswer: s.perAnswer,
       scholar: scholar?.snow.correct ? { nick: scholar.nick, avatar: scholar.avatar, correct: scholar.snow.correct } : null,
     };
   }
@@ -376,7 +390,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
     const s = g.snow;
     const body = s.bodies.get(p.id);
     return {
-      n: p.snow?.n ?? null, endsAt: s.endsAt, arena: s.arena, ctf: s.ctf, caps: p.snow?.caps ?? 0, ammo: p.snow?.ammo ?? START_AMMO, maxAmmo: MAX_AMMO, perAnswer: AMMO_PER_ANSWER,
+      n: p.snow?.n ?? null, endsAt: s.endsAt, arena: s.arena, ctf: s.ctf, caps: p.snow?.caps ?? 0, ammo: p.snow?.ammo ?? START_AMMO, maxAmmo: s.maxAmmo, perAnswer: s.perAnswer,
       hp: body?.hp ?? MAX_HP, maxHp: MAX_HP, hits: p.snow?.hits ?? 0, freezes: p.snow?.freezes ?? 0,
       correct: p.snow?.correct ?? 0, wrong: p.snow?.wrong ?? 0, power: p.snow?.power ?? null, streak: p.snow?.streak ?? 0, streakNeed: STREAK_POWER,
       // Všichni proti všem: vlastní pořadí mezi hráči (při shodě bodů sdílené místo).

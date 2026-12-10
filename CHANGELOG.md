@@ -1,5 +1,23 @@
 # Změny
 
+## 1.12.0 – 2026-12-10
+
+- **Pokračování se stejnými žáky**: po skončení hry tlačítko ➡️ *Pokračovat dalším kvízem* – učitel vybere jiný kvíz
+  a libovolnou aktivitu (kvíz, prezentace, koulovaná), žáci zůstanou připojení pod stejným PINem a sami naskočí
+  do čekárny (body a týmy se vynulují, výsledky předchozí hry zůstávají uložené). Skončená hra čeká 2 hodiny.
+- **Koule za správnou odpověď** v koulované volí učitel (1–6, výchozí 3) v dialogu Spustit i v čekárně.
+- **Připojení odkazem**: adresa `…/PIN` (např. kvizy.zsmorberoun.cz/123456) otevře hru s vyplněným PINem;
+  na projektoru je odkaz s tlačítkem 📋 Kopírovat odkaz (třeba pro Teams).
+- **Moravský Beroun v arénách koulované**: kostel Nanebevzetí Panny Marie s bání, radnice s podloubím a sloup
+  s Immaculatou (městské arény), Křížový vrch s kaplí a kamenný železniční most se soupravou (lesní arény),
+  ve všech hora Slunečná na obzoru a tabule „Moravský Beroun“.
+- **Výkon koulované**: na telefonech jednodušší tvary a nižší rozlišení (o ~40 % méně trojúhelníků, méně kreslení),
+  sdílené tvary postaviček, uvolnění paměti po odpojených hráčích.
+- **Oprava dvojníků při špatné Wi-Fi**: klíč žáka vzniká v telefonu před připojením, opakované pokusy už nevyrábějí
+  „Ema 2, Ema 3…“; na projektoru se počítají jen připojení žáci a tlačítko 🧹 *Odebrat odpojené* v čekárně.
+- Na počítači žáka je zakázané přibližování (Ctrl+kolečko, Ctrl +/−), Ctrl+0 zoom vrátí.
+- Testy `test/dvojnici.mjs` a `test/pokracovani.mjs`.
+
 ## 1.11.0 – 2026-12-10
 
 - **🚩 Ukořisti vlajku** v Berounské koulované (jen s týmy): vlajku soupeře sebereš dotykem a doneseš do kruhu své

@@ -38,6 +38,8 @@ socket.on('connect', () => {
       qaMode: params.get('qaMode') || 'visible',
       minutes: Number(params.get('minutes') || 5),
       arena: params.get('arena') || undefined,
+      balls: Number(params.get('balls') || 3),
+      continuePin: params.get('continue') || undefined,
       extraQuizIds: (params.get('extra') || '').split(',').filter(Boolean).map(Number),
     }, (r) => {
       if (r?.error) return fatal(r.error);
@@ -173,6 +175,8 @@ function renderControls(q) {
     if (s.teams) c.push(btn('🔀 Rozlosovat týmy', () => emit('host:shuffleTeams'), 'secondary'));
     // Koulovaná s týmy: „ukořisti vlajku“ jde zapnout/vypnout až do startu hry.
     if (s.mode === 'snow' && s.teams) c.push(btn(s.snow?.ctf ? t('h.ctfOn') : t('h.ctfOff'), () => emit('host:snowCtf', !s.snow?.ctf), 'secondary'));
+    // Koulovaná: kolik koulí dostane žák za správnou odpověď (1–6), dokola klikáním.
+    if (s.mode === 'snow') c.push(btn(t('h.ballsBtn', { n: s.snow?.perAnswer ?? 3 }), () => emit('host:snowBalls', ((s.snow?.perAnswer ?? 3) % 6) + 1), 'secondary'));
   } else if (s.phase === 'play') {
     c.push(btn('🏁 Ukončit koulovanou', () => confirm('Ukončit hru a ukázat výsledky?') && emit('host:end'), 'big'));
   } else if (s.phase === 'preview') {
@@ -203,7 +207,11 @@ function renderControls(q) {
     const left = s.total - s.index - (['results', 'leaderboard'].includes(s.phase) ? 1 : 0);
     c.push(btn(t('h.endEarly'), () => confirm(left > 0 ? t('h.endEarlyConfirm', { n: left }) : t('h.endConfirm')) && emit('host:end'), 'secondary'));
   } else if (s.phase !== 'end') c.push(btn(t('h.end'), () => confirm(t('h.endConfirm')) && emit('host:end'), 'secondary'));
-  else c.push(el('a', { class: 'btn secondary', href: '/teacher.html' }, t('h.backToList')));
+  else {
+    // Žáci zůstávají připojení – učitel vybere další kvíz a aktivitu a hraje se dál pod stejným PINem.
+    c.push(el('a', { class: 'btn big', href: `/teacher.html?continue=${s.pin}`, title: t('h.continueHint') }, t('h.continue')));
+    c.push(el('a', { class: 'btn secondary', href: '/teacher.html' }, t('h.backToList')));
+  }
   controls.replaceChildren(...c);
 }
 
@@ -230,7 +238,7 @@ function renderNotes(q) {
 // Lobby překreslujeme jen při změně hráčů – jinak by se animace avatarů pořád restartovaly.
 let lobbyKey = '';
 function lobbyChanged() {
-  const key = JSON.stringify([s.locked, s.teams, s.snow?.ctf, s.players.map((p) => [p.id, p.nick, p.online, p.needsNick, p.avatar, p.team])]);
+  const key = JSON.stringify([s.locked, s.teams, s.snow?.ctf, s.snow?.perAnswer, s.players.map((p) => [p.id, p.nick, p.online, p.needsNick, p.avatar, p.team])]);
   if (key === lobbyKey) return false;
   lobbyKey = key;
   return true;
@@ -278,11 +286,15 @@ function lobby() {
         el('div', { style: { fontSize: '2em', fontWeight: 800 } }, new URL(s.joinUrl).host),
         el('div', { style: { fontSize: '1.3em', marginTop: '.5em' } }, t('h.enterPin')),
         el('div', { class: 'pin-big' }, formatPin(s.pin)),
+        joinLink(),
         s.requireLogin ? el('div', { class: 'pill', style: { display: 'inline-block', marginTop: '.6em' } }, t('h.login')) : null,
-        s.mode === 'snow' ? el('div', { style: { marginTop: '.8em', maxWidth: '36em', fontSize: '1.05em' } }, t('h.snowRules', { m: s.snow?.minutes ?? 5 }), s.teams ? '' : ` ${t('h.snowFfa')}`, s.snow?.ctf ? ` ${t('h.snowCtf')}` : '',
+        s.mode === 'snow' ? el('div', { style: { marginTop: '.8em', maxWidth: '36em', fontSize: '1.05em' } }, t('h.snowRules', { m: s.snow?.minutes ?? 5, b: s.snow?.perAnswer ?? 3 }), s.teams ? '' : ` ${t('h.snowFfa')}`, s.snow?.ctf ? ` ${t('h.snowCtf')}` : '',
           s.snow?.arenaLabel ? el('div', { style: { marginTop: '.4em', fontWeight: 800 } }, `🗺️ ${t('h.arena')}: ${s.snow.arenaLabel}`) : null) : null)),
     el('div', { style: { marginTop: '1.2em', fontSize: '1.2em', fontWeight: 700 } },
-      s.players.length ? t('h.joined', { n: s.players.length }) : t('h.waiting'),
+      s.players.length ? t('h.joined', { n: s.players.filter((p) => p.online).length }) : t('h.waiting'),
+      // Odpojení žáci (vypadla wifi, zavřený prohlížeč) se nepočítají; učitel je může z čekárny odebrat.
+      s.players.some((p) => !p.online) ? el('span', { style: { fontWeight: 400, marginLeft: '.6em' } }, t('h.offline', { n: s.players.filter((p) => !p.online).length }),
+        ' ', el('button', { class: 'btn small secondary', type: 'button', onclick: () => emit('host:pruneOffline') }, t('h.pruneOffline'))) : null,
       s.players.some((p) => p.needsNick) ? el('span', { style: { fontWeight: 400, marginLeft: '.6em' } }, t('h.renaming', { n: s.players.filter((p) => p.needsNick).length })) : null,
       list.length > 1 ? el('span', { style: { fontWeight: 400, marginLeft: '.8em', opacity: 0.85, fontSize: '.85em' } }, t('h.lobbyFun')) : null),
     playersBox);
@@ -1062,6 +1074,17 @@ function openPlayersList() {
 const formatPin = (pin) => String(pin).replace(/(\d{3})(\d{3})/, '$1 $2');
 $('#tPin').onclick = openQr;
 
+/** Odkaz do hry (adresa/PIN) s tlačítkem Kopírovat – učitel ho pošle žákům např. do Teams, nikdo nic neopisuje. */
+function joinLink() {
+  const url = `${new URL(s.joinUrl).origin}/${s.pin}`;
+  const text = el('b', { style: { userSelect: 'all' } }, url.replace(/^https?:\/\//, ''));
+  const copy = el('button', { class: 'btn small secondary', type: 'button', onclick: async () => {
+    try { await navigator.clipboard.writeText(url); toast(t('h.linkCopied')); }
+    catch { getSelection().selectAllChildren(text); } // bez přístupu ke schránce aspoň odkaz označíme pro Ctrl+C
+  } }, `📋 ${t('h.copyLink')}`);
+  return el('div', { class: 'join-link' }, `${t('h.orLink')} `, text, ' ', copy);
+}
+
 function openQr() {
   if (!s || document.querySelector('.qr-dlg[open]')) return;
   document.querySelectorAll('.qr-dlg').forEach((d) => d.remove());
@@ -1072,6 +1095,7 @@ function openQr() {
       el('div', { style: { fontSize: '2em', fontWeight: 800 } }, new URL(s.joinUrl).host),
       el('div', { style: { fontSize: '1.3em' } }, t('h.enterPin')),
       el('div', { class: 'pin-big' }, formatPin(s.pin)),
+      joinLink(),
       el('button', { class: 'btn big', type: 'button', onclick: () => dlg.close() }, t('h.closeQr'))));
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);

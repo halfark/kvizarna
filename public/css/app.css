@@ -824,3 +824,4 @@ body[data-theme=vanoce] { --stage: radial-gradient(ellipse at 50% -10%, #1f6b4a 
 /* Stránky žáků (připojení, hra): bez přibližování gestem – posouvat jde, roztáhnout dvěma prsty ani dvojím ťuknutím ne.
    touch-action se s předky průnikuje, takže to platí i pro tlačítka uvnitř. */
 html.no-zoom, html.no-zoom body { touch-action: pan-x pan-y; }
+.join-link { margin-top: .5em; font-size: 1.05em; display: flex; flex-wrap: wrap; align-items: center; gap: .35em; }

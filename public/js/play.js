@@ -31,9 +31,25 @@ const errText = (res, fallback) => (res?.code ? t(`err.${res.code}`) : res?.erro
 if (!pin) location.href = '/';
 keepAwake();
 
+/** Klíč žáka ke hře vzniká v telefonu ještě před prvním připojením. Když se při špatné wifi ztratí odpověď serveru,
+ *  další pokus pošle stejný klíč a server žáka pozná – nevznikne dvojník. */
+function playerToken() {
+  let token = null;
+  try { token = localStorage.getItem(tokenKey); } catch {}
+  if (!token || !/^[A-Za-z0-9_-]{16,64}$/.test(token)) {
+    const b = crypto.getRandomValues(new Uint8Array(18));
+    token = btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    try { localStorage.setItem(tokenKey, token); } catch {}
+  }
+  return token;
+}
+
+let joining = false; // čekáme na odpověď – opakované ťuknutí na „Připojit“ se neposílá znovu
 function join(nick) {
-  const token = localStorage.getItem(tokenKey);
-  socket.emit('player:join', { pin, nick, token, avatar: myAvatar }, (res) => {
+  if (joining) return;
+  joining = true;
+  socket.emit('player:join', { pin, nick, token: playerToken(), avatar: myAvatar }, (res) => {
+    joining = false;
     if (res?.lang) setLang(res.lang);
     if (res?.ok) {
       joined = true;
@@ -138,8 +154,8 @@ function openAvatarDialog() {
 }
 
 socket.on('connect', () => join(joined ? '' : undefined));
-socket.on('player:kicked', () => { localStorage.removeItem(tokenKey); joined = false; show(msg('🚪', t('kicked'))); });
-socket.on('disconnect', () => toast(t('disconnected'), true));
+socket.on('player:kicked', () => { try { localStorage.removeItem(tokenKey); } catch {} joined = false; show(msg('🚪', t('kicked'))); });
+socket.on('disconnect', () => { joining = false; toast(t('disconnected'), true); });
 
 socket.on('game:state', (s) => {
   clock.sync(s.serverNow);
@@ -460,7 +476,9 @@ function correctText(s) {
 
 function endView(s) {
   const me = el('div', { class: 'av-big' }, avatarEl(s.avatar, '100%', { anim: true }));
-  const fb = s.feedback ? (s.feedback.sent ? el('div', { class: 'card fb-card' }, el('b', {}, t('fb.thanks'))) : feedbackForm()) : null;
+  // Učitel může pokračovat další aktivitou pod stejným PINem – žák pak rovnou naskočí do čekárny.
+  const stay = el('div', { class: 'muted center', style: { fontSize: '.9em', marginTop: '.4em' } }, t('end.stay'));
+  const fb = [s.feedback ? (s.feedback.sent ? el('div', { class: 'card fb-card' }, el('b', {}, t('fb.thanks'))) : feedbackForm()) : null, stay];
   if (!s.scored) return el('div', { class: 'lobby-me' }, me, msg('👋', t('end'), t('end.thanks')), fb);
   const mineTeam = s.teamRanking?.find((x) => x.id === s.team);
   const teamBox = mineTeam ? el('div', { class: 'card center', style: { width: '100%', borderTop: `8px solid ${TEAMS[s.team].color}` } },

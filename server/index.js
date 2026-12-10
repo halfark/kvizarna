@@ -533,6 +533,8 @@ app.use('/vendor/three', express.static(path.join(root, '..', 'node_modules', 't
 const publicDir = path.join(root, '..', 'public');
 const escHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const htmlCache = new Map();
+// Krátký odkaz do hry: /123456 → připojení s vyplněným PINem (stačí poslat odkaz, nic se neopisuje).
+app.get(/^\/(\d{6})\/?$/, (req, res) => res.redirect(302, `/play.html?pin=${req.params[0]}`));
 // HTML stránky obsahují {{APP_NAME}} – nahradíme ho názvem z .env (APP_NAME).
 app.get(/^\/(?:[\w-]+(?:\.html)?)?$/, (req, res, next) => {
   const name = req.path === '/' ? 'index' : req.path.slice(1).replace(/\.html$/, '');

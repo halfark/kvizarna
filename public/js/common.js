@@ -200,12 +200,19 @@ export const TYPE_INFO = {
 };
 
 /** Telefony žáků: zakáže přibližování (roztažení dvěma prsty i dvojí ťuknutí) – při hře se stránka nemá nechtěně zvětšovat.
- *  iOS Safari ignoruje user-scalable=no ve viewportu, proto navíc blokujeme gesta a vícedotyková posunutí. */
+ *  iOS Safari ignoruje user-scalable=no ve viewportu, proto navíc blokujeme gesta a vícedotyková posunutí.
+ *  Na počítači blokujeme Ctrl + kolečko / touchpad a klávesové zkratky přiblížení. */
 export function noPinchZoom() {
   document.documentElement.classList.add('no-zoom');
   const block = (e) => e.preventDefault();
   for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, block, { passive: false });
   document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  // Počítač: Ctrl + kolečko (i roztažení dvěma prsty na touchpadu) a Ctrl/Cmd + plus, minus.
+  // Ctrl + 0 necháváme – vrací přiblížení na 100 %, kdyby si ho žák zvětšil přes nabídku prohlížeče.
+  document.addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); }, { passive: false });
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && ['+', '-', '=', '_'].includes(e.key) || ((e.ctrlKey || e.metaKey) && ['NumpadAdd', 'NumpadSubtract'].includes(e.code))) e.preventDefault();
+  });
 }
 
 /** YouTube přehrávač bez Referer hlavičky odmítne hrát (chyba 153) – server má jinak Referrer-Policy: same-origin. */

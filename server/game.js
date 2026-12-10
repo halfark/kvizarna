@@ -479,7 +479,26 @@ export function createGameServer(io) {
     game.phase = 'end';
     broadcast(game);
     saveResults(game);
-    setTimeout(() => games.delete(game.pin), 2 * 3600_000).unref();
+    // Po skončení hra ještě 2 hodiny čeká – učitel může se stejnými žáky pokračovat dalším kvízem.
+    game.cleanup = setTimeout(() => { if (games.get(game.pin) === game && game.phase === 'end') games.delete(game.pin); }, 2 * 3600_000);
+    game.cleanup.unref?.();
+  }
+
+  /**
+   * Navázání další aktivity na skončenou hru: stejný objekt hry (sokety žáků na něj odkazují) dostane nový kvíz
+   * a nastavení, žáci zůstanou připojení, body a odpovědi se vynulují. Výsledky předchozí hry jsou už uložené.
+   */
+  function continueGame(old, fresh) {
+    clearTimeout(old.cleanup);
+    clearTimer(old);
+    const players = old.players;
+    for (const k of Object.keys(old)) if (k !== 'pending') delete old[k];
+    Object.assign(old, fresh, { players });
+    for (const p of players.values()) {
+      if (p.kicked) continue;
+      Object.assign(p, { score: 0, answers: {}, snow: undefined, feedback: undefined, lastSnap: null, team: null });
+      if (old.teams && old.teamPick === 'auto') p.team = smallestTeam(old);
+    }
   }
 
   function saveResults(game) {
@@ -557,7 +576,12 @@ export function createGameServer(io) {
         const extra = [...new Set((Array.isArray(opts.extraQuizIds) ? opts.extraQuizIds : []).map(Number))]
           .filter((id) => id && id !== row.id).slice(0, 20)
           .map((id) => db.prepare('SELECT * FROM quizzes WHERE id = ?').get(id)).filter(canUse);
-        const pin = newPin();
+        // Pokračování: skončená hra dostane nový kvíz/aktivitu, žáci zůstanou připojení pod stejným PINem.
+        const prevGame = opts.continuePin ? games.get(String(opts.continuePin)) : null;
+        if (opts.continuePin && !(prevGame && prevGame.phase === 'end' && (prevGame.hostId === user.id || user.role === 'admin'))) {
+          return ack?.({ error: 'Předchozí hra už neběží – spusťte novou hru.' });
+        }
+        const pin = prevGame ? prevGame.pin : newPin();
         const mode = ['present', 'snow'].includes(opts.mode) ? opts.mode : 'quiz';
         const title = extra.length ? `${row.title} + ${extra.length} ${extra.length === 1 ? 'další sada' : extra.length < 5 ? 'další sady' : 'dalších sad'}` : row.title;
         const res = db.prepare('INSERT INTO games (quiz_id, host_id, quiz_title, mode, started_at) VALUES (?, ?, ?, ?, ?)')
@@ -598,17 +622,18 @@ export function createGameServer(io) {
           created: now(), activity: now(),
         };
         if (mode === 'snow') {
-          const err = snowSetup(game, { minutes: opts.minutes, arena: opts.arena, ctf: opts.ctf });
+          const err = snowSetup(game, { minutes: opts.minutes, arena: opts.arena, ctf: opts.ctf, balls: opts.balls });
           if (err) {
             db.prepare('DELETE FROM games WHERE id = ?').run(game.dbId);
             return ack?.({ error: err });
           }
         }
-        games.set(pin, game);
+        if (prevGame) continueGame(prevGame, game);
+        else games.set(pin, game);
         hostPin = pin;
         socket.join(roomHost(pin));
         ack?.({ pin });
-        broadcast(game);
+        broadcast(games.get(pin));
       } catch (e) {
         console.error(e);
         ack?.({ error: 'Hru se nepodařilo vytvořit' });
@@ -733,6 +758,14 @@ export function createGameServer(io) {
       broadcast(g);
     });
 
+    // Čekárna: odebere žáky, kteří nejsou připojení (např. dvojníci po výpadku wifi z dřívějších verzí).
+    socket.on('host:pruneOffline', () => {
+      const g = hostGame();
+      if (!g || g.phase !== 'lobby') return;
+      for (const [id, p] of g.players) if (!p.sockets.size) g.players.delete(id);
+      broadcast(g);
+    });
+
     socket.on('host:kick', (playerId) => {
       const g = hostGame();
       const p = g?.players.get(playerId);
@@ -761,7 +794,8 @@ export function createGameServer(io) {
         const baseName = name;
         for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${baseName} ${i}`;
         player = {
-          id: rid(8), token: rid(18), nick: name, score: 0, answers: {}, sockets: new Set(),
+          // Klíč posílá telefon (vzniká v něm před připojením), takže opakovaný pokus při špatné wifi najde stejného žáka.
+          id: rid(8), token: typeof token === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(token) ? token : rid(18), nick: name, score: 0, answers: {}, sockets: new Set(),
           userId: user?.id || null, userName: user?.name || null, userEmail: user?.email || null,
           avatar: cleanAvatar(avatar), team: null,
         };

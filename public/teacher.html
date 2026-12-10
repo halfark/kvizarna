@@ -25,6 +25,7 @@
   <a class="btn ghost small" href="/auth/logout">Odhlásit</a>
 </header>
 <main class="container">
+  <div id="continueBar" class="card hidden" style="margin-bottom:1em;border:3px solid var(--brand)"></div>
   <div class="row" style="justify-content:space-between;margin-bottom:1em">
     <div class="tabs" id="tabs">
       <button data-tab="mine" class="active">Moje kvízy</button>
@@ -59,6 +60,8 @@
       <select id="optArena"><option value="">🎲 Překvapení (náhodná)</option></select></div>
     <div style="flex:1;min-width:13em"><label>Pravidla</label>
       <select id="optSnowRule"><option value="hits">❄️ Body za zásahy</option><option value="ctf">🚩 Ukořisti vlajku (+ body za zásahy)</option></select></div>
+    <div style="flex:1;min-width:11em"><label>Koule za správnou odpověď</label>
+      <select id="optBalls"><option value="1">1 koule</option><option value="2">2 koule</option><option value="3" selected>3 koule</option><option value="4">4 koule</option><option value="5">5 koulí</option><option value="6">6 koulí</option></select></div>
   </div>
   <div id="teamOpts" class="row" style="align-items:flex-end">
     <div style="flex:1;min-width:9em"><label>Týmy</label>

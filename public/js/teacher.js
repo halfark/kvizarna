@@ -12,8 +12,19 @@ let me = null;
 let tab = 'mine';
 let startQuiz = null;
 
+// Pokračování skončené hry: učitel vybírá další kvíz pro žáky, kteří zůstali připojení pod stejným PINem.
+const continuePin = (/^\d{6}$/.exec(new URLSearchParams(location.search).get('continue') || '') || [])[0] || null;
+
 async function init() {
   me = await api('/me');
+  if (continuePin) {
+    $('#continueBar').classList.remove('hidden');
+    $('#continueBar').replaceChildren(
+      el('b', {}, `➡️ Pokračování hry s PINem ${continuePin.slice(0, 3)} ${continuePin.slice(3)}`),
+      el('div', { class: 'muted', style: { margin: '.3em 0 .6em' } }, 'Žáci zůstávají připojení. Vyberte kvíz, dejte „Spustit“ a zvolte aktivitu (kvíz, prezentace, koulovaná…).'),
+      el('a', { class: 'btn secondary small', href: `/host.html?pin=${continuePin}` }, '↩ Zpět na výsledky'));
+    $('#btnStartGo').textContent = '▶ Pokračovat se stejnými žáky';
+  }
   $('#who').textContent = `${me.user.name} (${{ teacher: 'učitel', admin: 'správce' }[me.user.role] || me.user.role})`;
   if (me.user.role === 'admin') $('#tabUsers').classList.remove('hidden');
 
@@ -438,6 +449,7 @@ function openStart(q) {
   $('#optMinutes').value = prefs.minutes || '5';
   $('#optSnowTeams').value = prefs.snowTeams || '2';
   $('#optSnowRule').value = prefs.snowRule === 'ctf' ? 'ctf' : 'hits';
+  $('#optBalls').value = ['1', '2', '3', '4', '5', '6'].includes(prefs.balls) ? prefs.balls : '3';
   $('#optArena').value = ARENA_CHOICES.some((a) => a.id === prefs.arena) ? prefs.arena : '';
   $('#optQa').checked = mode === 'present';
   $('#optQaApprove').checked = Boolean(prefs.qaApprove);
@@ -449,7 +461,7 @@ $('#btnStartGo').onclick = () => {
   const mode = document.querySelector('input[name=mode]:checked').value;
   const prefs = {
     theme: $('#optTheme').value, teams: $('#optTeams').value, teamPick: $('#optTeamPick').value,
-    mode, minutes: $('#optMinutes').value, snowTeams: $('#optSnowTeams').value, snowRule: $('#optSnowRule').value, arena: $('#optArena').value, qaApprove: $('#optQaApprove').checked, pastel: true,
+    mode, minutes: $('#optMinutes').value, snowTeams: $('#optSnowTeams').value, snowRule: $('#optSnowRule').value, balls: $('#optBalls').value, arena: $('#optArena').value, qaApprove: $('#optQaApprove').checked, pastel: true,
   };
   try { localStorage.setItem(START_KEY, JSON.stringify(prefs)); } catch {}
   const p = new URLSearchParams({ quiz: startQuiz.id, mode, login: $('#optLogin').checked ? '1' : '0', devices: $('#optDevices').checked ? '1' : '0',
@@ -458,11 +470,14 @@ $('#btnStartGo').onclick = () => {
     ...(mode === 'snow' && prefs.snowTeams === '0' ? { ffa: '1' } : {}),
     qa: mode !== 'snow' && $('#optQa').checked ? '1' : '0', qaMode: prefs.qaApprove ? 'approve' : 'visible' });
   if (mode === 'snow' && prefs.arena) p.set('arena', prefs.arena);
+  if (mode === 'snow') p.set('balls', prefs.balls);
   // Ukořisti vlajku jen s týmy (všichni proti všem nemají základny).
   if (mode === 'snow' && prefs.snowRule === 'ctf' && prefs.snowTeams !== '0') p.set('ctf', '1');
   if (extraIds.size) p.set('extra', [...extraIds].join(','));
-  window.open(`/host.html?${p}`, '_blank');
   $('#dlgStart').close();
+  // Pokračování: stejný projektor, stejný PIN – jen nová aktivita.
+  if (continuePin) { p.set('continue', continuePin); location.href = `/host.html?${p}`; return; }
+  window.open(`/host.html?${p}`, '_blank');
 };
 
 /** Dotazy žáků z odehrané hry. */

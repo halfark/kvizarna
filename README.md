@@ -5,7 +5,9 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
 
 ## Funkce
 
-- **Připojení studentů** přes QR kód / PIN s přezdívkou, nebo povinně přes **školní Microsoft účet** (volí učitel u každé hry).
+- **Připojení studentů** přes QR kód, PIN nebo krátký odkaz (`…/PIN`, s tlačítkem Kopírovat na projektoru) s přezdívkou, nebo povinně přes **školní Microsoft účet** (volí učitel u každé hry).
+- **Pokračování se stejnými žáky**: po skončení hry ➡️ *Pokračovat dalším kvízem* – jiný kvíz a libovolná aktivita
+  pod stejným PINem, žáci se nemusí znovu připojovat.
 - **Učitelé** se přihlašují účtem Microsoft 365 (Entra ID) vaší školy.
 - **Obrázky z Wikimedia Commons**: v editoru tlačítko 🔍 Wikimedia Commons – vyhledá volně použitelné fotografie a kresby,
   stáhne vybranou na server a pod obrázkem uvádí autora a licenci. Přepínač „Jen animované GIFy“ hledá GIFy (do 8 MB). Nepotřebuje klíč, jen přístup serveru do internetu.
@@ -162,7 +164,10 @@ Spustíte ji v dialogu ▶ Spustit volbou **❄️ Berounská koulovaná**; zvol
 další sady kvízů. Použijí se otázky typu výběr odpovědi, pravda/nepravda, napsaná odpověď, seřazení, špendlík
 a odhalování obrázku s možnostmi.
 
-- Žák začíná se 3 koulemi, za správnou odpověď dostane 3 další (nejvýš 12), po špatné 3 s počká.
+- Žák začíná se 3 koulemi, za správnou odpověď dostane 3 další (počet 1–6 volí učitel v dialogu i v čekárně;
+  zásobník pojme nejméně 12 koulí), po špatné 3 s počká.
+- Arény zdobí stavby Moravského Berouna: kostel Nanebevzetí Panny Marie, radnice s podloubím, Immaculata,
+  Křížový vrch s kaplí, kamenný železniční most, hora Slunečná a tabule „Moravský Beroun“.
 - Zásah = 1 bod pro tým, třetí zásah soupeře ho na 4 s zmrazí (+2 body) a pak se objeví na základně svého týmu.
 - Telefon ukazuje arénu z nadhledu kolem vlastní postavičky (sever je vždy nahoře). Palcem v levé polovině
   obrazovky se objeví joystick, klepnutí do hřiště hodí kouli přesně tam, tlačítko ❄️ hodí na soupeře v červeném
