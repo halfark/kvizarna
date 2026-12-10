@@ -199,6 +199,15 @@ export const TYPE_INFO = {
   slide: { label: 'Snímek', ico: '🖼️', desc: 'Prezentace – text, obrázek, video' },
 };
 
+/** Telefony žáků: zakáže přibližování (roztažení dvěma prsty i dvojí ťuknutí) – při hře se stránka nemá nechtěně zvětšovat.
+ *  iOS Safari ignoruje user-scalable=no ve viewportu, proto navíc blokujeme gesta a vícedotyková posunutí. */
+export function noPinchZoom() {
+  document.documentElement.classList.add('no-zoom');
+  const block = (e) => e.preventDefault();
+  for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, block, { passive: false });
+  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+}
+
 /** YouTube přehrávač bez Referer hlavičky odmítne hrát (chyba 153) – server má jinak Referrer-Policy: same-origin. */
 export const YT_REFERRER = 'strict-origin-when-cross-origin';
 

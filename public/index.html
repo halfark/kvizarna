@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="cs" translate="no" class="notranslate">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="google" content="notranslate">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
@@ -29,6 +29,8 @@
 </div>
 <script type="module">
 import { installButton } from '/js/install.js';
+import { noPinchZoom } from '/js/common.js';
+noPinchZoom();
 installButton(document.getElementById('btnInstall'));
 document.getElementById('joinForm').onsubmit = (e) => {
   e.preventDefault();

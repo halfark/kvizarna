@@ -1,5 +1,10 @@
 # Změny
 
+## 1.10.1 – 2026-12-10
+
+- Okno **Spustit** si pamatuje naposledy zvolený režim (kvíz / ❄️ koulovaná) – koulovaná se už omylem nespustí jako kvíz na týmy.
+- Na telefonech žáků (připojení a hra) je zakázané **přibližování gestem** (dvěma prsty i dvojím ťuknutím), i v iOS Safari.
+
 ## 1.10.0 – 2026-12-10
 
 - **Vánoční kvíz** „Christmas Songs Quiz“ (`data/kviz-vanocni-pisne.json`, k importu): 30 písní z YouTube – název, interpret

@@ -819,3 +819,7 @@ body[data-theme=vanoce] { --stage: radial-gradient(ellipse at 50% -10%, #1f6b4a 
 [data-theme=vanoce] .btn.secondary:hover { background: #e1eaef; }
 [data-theme=vanoce] .host-controls .btn.on { background: var(--brand); color: #fff; }
 [data-theme=vanoce] :is(.answer.dim, .btn:disabled)::before { opacity: .55; }
+
+/* Stránky žáků (připojení, hra): bez přibližování gestem – posouvat jde, roztáhnout dvěma prsty ani dvojím ťuknutím ne.
+   touch-action se s předky průnikuje, takže to platí i pro tlačítka uvnitř. */
+html.no-zoom, html.no-zoom body { touch-action: pan-x pan-y; }

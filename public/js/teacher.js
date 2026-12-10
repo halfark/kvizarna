@@ -425,8 +425,8 @@ function openStart(q) {
   $('#extraSearch').value = '';
   $('#startTitle').textContent = q.title;
   const prefs = loadStartPrefs();
-  // Převážně snímky (např. z PowerPointu) = nejspíš prezentace.
-  const mode = q.slideCount * 2 > q.questionCount ? 'present' : 'quiz';
+  // Převážně snímky (např. z PowerPointu) = nejspíš prezentace; jinak naposledy zvolený režim (kvíz / koulovaná).
+  const mode = q.slideCount * 2 > q.questionCount ? 'present' : ['quiz', 'snow'].includes(prefs.mode) ? prefs.mode : 'quiz';
   document.querySelector(`input[name=mode][value=${mode}]`).checked = true;
   // Pastelový motiv (barvy kvízu) je výchozí; dřívější výchozí „Klasický“ ho jednou vystřídá.
   $('#optTheme').value = prefs.theme && THEMES[prefs.theme] && !(prefs.theme === 'klasik' && !prefs.pastel) ? prefs.theme : 'pastel';
@@ -445,7 +445,7 @@ $('#btnStartGo').onclick = () => {
   const mode = document.querySelector('input[name=mode]:checked').value;
   const prefs = {
     theme: $('#optTheme').value, teams: $('#optTeams').value, teamPick: $('#optTeamPick').value,
-    minutes: $('#optMinutes').value, snowTeams: $('#optSnowTeams').value, arena: $('#optArena').value, qaApprove: $('#optQaApprove').checked, pastel: true,
+    mode, minutes: $('#optMinutes').value, snowTeams: $('#optSnowTeams').value, arena: $('#optArena').value, qaApprove: $('#optQaApprove').checked, pastel: true,
   };
   try { localStorage.setItem(START_KEY, JSON.stringify(prefs)); } catch {}
   const p = new URLSearchParams({ quiz: startQuiz.id, mode, login: $('#optLogin').checked ? '1' : '0', devices: $('#optDevices').checked ? '1' : '0',

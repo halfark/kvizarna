@@ -1,4 +1,5 @@
-import { $, el, api, toast, SHAPES, clock, revealImage, renderWordcloud, keepAwake, preloadImage, applyTheme, TEAMS, teamName, creditLine } from './common.js';
+import { $, el, api, toast, SHAPES, clock, revealImage, renderWordcloud, keepAwake, preloadImage, applyTheme, TEAMS, teamName, creditLine, noPinchZoom } from './common.js';
+noPinchZoom();
 import { t, tn, setLang, lang, optionText } from './i18n.js';
 import { ANIMALS, COLORS, EYES, ACCS, NECKS, avatarEl, avatarSvg, randomAvatar, normalizeAvatar } from './avatar.js';
 import { collide, aimPitch, SPEED, getArena, POWERS, DASH_SPEED, SLOW_FACTOR } from './snow-map.js';
