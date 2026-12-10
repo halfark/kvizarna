@@ -56,6 +56,10 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
 - **Předmět a ročník u každého kvízu** – kvízy se řadí do složek *předmět → ročník*, filtrují se podle ročníku
   a hledají podle názvu; do jiné složky je přesunete přetažením nebo tlačítkem „Přesunout“. Ročník dostává i AI,
   aby přizpůsobila obtížnost. Nabídku předmětů a nejvyšší ročník nastavíte v `.env` (`SUBJECTS`, `GRADE_MAX`).
+- **Klíčová slova** (např. *zlomky, opakování, Vánoce*): zadáte je v editoru, při vytvoření kvízu nebo v nabídce
+  ⋯ → *Složka a klíčová slova* (s návrhy z ostatních kvízů). Na kartě se zobrazí jako #štítky – klepnutím na štítek
+  nebo na řádek *Klíčová slova* nad kvízy se seznam zúží, hledání prohledává i klíčová slova (`#slovo` jen je).
+  Kvízy jde řadit podle data úpravy či vytvoření, názvu, klíčového slova, počtu spuštění a hodnocení.
 - Sdílení kvízů mezi kolegy (se stejnými složkami a filtry), kopírování, import/export JSON.
 - Obnovení stránky nebo výpadek Wi-Fi studenta nevadí – vrátí se do hry se svými body.
 

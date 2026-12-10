@@ -1,4 +1,4 @@
-import { $, el, api, toast, SHAPES, TYPE_INFO, renderMedia, guessMediaKind, revealImage, metaPicker, gradeLabel, shrinkImage } from './common.js';
+import { $, el, api, toast, SHAPES, TYPE_INFO, renderMedia, guessMediaKind, revealImage, metaPicker, tagsPicker, gradeLabel, shrinkImage } from './common.js';
 import { importPresentation, PRESENTATION_ACCEPT } from './slides-import.js';
 import { PASTEL_HUES, PATTERNS, quizLook, randomLook } from './pastel.js';
 
@@ -44,7 +44,9 @@ async function init() {
           .map(([v, l]) => el('option', { value: v, selected: (quiz.lang || 'auto') === v }, l)))),
     el('div', { class: 'meta-wide' }, el('label', {}, 'Popis (nepovinné)'),
       el('input', { value: quiz.description || '', maxlength: 1000, placeholder: 'např. opakování před písemkou, kapitola 4',
-        oninput: (e) => { quiz.description = e.target.value; changed(); } }))),
+        oninput: (e) => { quiz.description = e.target.value; changed(); } })),
+    // Klíčová slova – štítky pro hledání a třídění v přehledu kvízů.
+    tagsPicker(quiz, changed, api('/tags'))),
     lookPicker());
   $('#typePicker').append(...Object.entries(TYPE_INFO).map(([t, info]) => el('button', { onclick: () => addQuestion(t) },
     el('span', { class: 'ico' }, info.ico), el('b', {}, info.label), el('div', { class: 'muted', style: { fontSize: '.8em' } }, info.desc))));
@@ -94,7 +96,7 @@ async function save() {
   if (!quiz) return;
   try {
     $('#saveState').textContent = 'Ukládám…';
-    await api(`/quizzes/${id}`, { method: 'PUT', body: { title: $('#title').value, description: quiz.description, subject: quiz.subject, grade: quiz.grade, gradeTo: quiz.gradeTo, lang: quiz.lang, look: quiz.look, shared: $('#shared').checked, questions: quiz.questions } });
+    await api(`/quizzes/${id}`, { method: 'PUT', body: { title: $('#title').value, description: quiz.description, subject: quiz.subject, grade: quiz.grade, gradeTo: quiz.gradeTo, lang: quiz.lang, look: quiz.look, tags: quiz.tags, shared: $('#shared').checked, questions: quiz.questions } });
     dirty = false;
     $('#saveState').textContent = 'Uloženo ✓';
   } catch (e) {

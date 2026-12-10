@@ -1,4 +1,4 @@
-import { $, el, api, toast, fmtDate, fmtDay, TYPE_INFO, gradeLabel, metaPicker, quizHasGrade, quizGrades, plural, ratingText, FEEDBACK_FACES, THEMES, darkToggle } from './common.js';
+import { $, el, api, toast, fmtDate, fmtDay, TYPE_INFO, gradeLabel, metaPicker, tagsPicker, quizHasGrade, quizGrades, plural, ratingText, FEEDBACK_FACES, THEMES, darkToggle } from './common.js';
 import { importPresentation, PRESENTATION_ACCEPT } from './slides-import.js';
 import { installButton } from './install.js';
 import { quizLook, PATTERNS } from './pastel.js';
@@ -61,18 +61,38 @@ let quizList = [];
 let quizMine = true;
 
 function loadFilter() {
-  try { return { subject: null, grade: null, q: '', ...JSON.parse(localStorage.getItem('kvz:filter') || '{}') }; } catch { return { subject: null, grade: null, q: '' }; }
+  const base = { subject: null, grade: null, q: '', tag: null, sort: 'updated' };
+  try { return { ...base, ...JSON.parse(localStorage.getItem('kvz:filter') || '{}') }; } catch { return base; }
 }
 function saveFilter() {
   try { localStorage.setItem('kvz:filter', JSON.stringify(filter)); } catch {}
 }
 const matchGrade = (q, g) => g == null || quizHasGrade(q, g);
 const matchSubject = (q, s) => s == null || q.subject === s;
+const tagKey = (t) => String(t || '').toLocaleLowerCase('cs');
+const matchTag = (q, t) => t == null || (q.tags || []).some((x) => tagKey(x) === tagKey(t));
+
+/** Řazení seznamu kvízů (volba „Řadit“ nad mřížkou). */
+const SORTS = {
+  updated: ['Naposledy upravené', (a, b) => b.updatedAt - a.updatedAt],
+  created: ['Nejnovější', (a, b) => b.createdAt - a.createdAt],
+  title: ['Název A–Z', (a, b) => a.title.localeCompare(b.title, 'cs')],
+  tag: ['Klíčové slovo A–Z', (a, b) => (a.tags?.length ? 0 : 1) - (b.tags?.length ? 0 : 1)
+    || [...(a.tags || [])].sort((x, y) => x.localeCompare(y, 'cs')).join(',').localeCompare([...(b.tags || [])].sort((x, y) => x.localeCompare(y, 'cs')).join(','), 'cs')
+    || a.title.localeCompare(b.title, 'cs')],
+  runs: ['Nejčastěji spouštěné', (a, b) => b.runs - a.runs || b.updatedAt - a.updatedAt],
+  rating: ['Nejlépe hodnocené', (a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.ratingCount - a.ratingCount],
+};
 
 function visibleQuizzes() {
-  const needle = filter.q.trim().toLocaleLowerCase('cs');
-  return quizList.filter((q) => matchSubject(q, filter.subject) && matchGrade(q, filter.grade)
-    && (!needle || `${q.title} ${q.description} ${q.subject} ${q.ownerName || ''}`.toLocaleLowerCase('cs').includes(needle)));
+  // Hledání i v klíčových slovech; „#slovo“ hledá jen mezi klíčovými slovy.
+  const raw = filter.q.trim().toLocaleLowerCase('cs');
+  const onlyTags = raw.startsWith('#');
+  const needle = raw.replace(/^#+/, '');
+  const hay = (q) => (onlyTags ? (q.tags || []).map((t) => `#${t}`).join(' ') : `${q.title} ${q.description} ${q.subject} ${q.ownerName || ''} ${(q.tags || []).map((t) => `#${t}`).join(' ')}`).toLocaleLowerCase('cs');
+  return quizList.filter((q) => matchSubject(q, filter.subject) && matchGrade(q, filter.grade) && matchTag(q, filter.tag)
+    && (!needle || hay(q).includes(onlyTags ? `#${needle}` : needle)))
+    .sort((SORTS[filter.sort] || SORTS.updated)[1]);
 }
 
 function setFilter(patch) {
@@ -87,7 +107,7 @@ async function moveQuiz(q, patch) {
     await api(`/quizzes/${q.id}`, { method: 'PATCH', body: patch });
     Object.assign(q, patch);
     drawQuizzes();
-    toast(`Přesunuto: ${q.subject || 'Bez předmětu'} / ${gradeLabel(q.grade, q.gradeTo)}`);
+    toast(`Uloženo: ${q.subject || 'Bez předmětu'} / ${gradeLabel(q.grade, q.gradeTo)}${q.tags?.length ? ` · ${q.tags.map((t) => `#${t}`).join(' ')}` : ''}`);
   } catch (e) { toast(e.message, true); }
 }
 
@@ -140,6 +160,19 @@ function gradeChips() {
     chip('vše', null), used.map((g) => chip(g ? (g <= 9 ? `${g}.` : `${g - 9}. SŠ`) : 'neurčen', g)));
 }
 
+/** Klíčová slova použitá v právě otevřené složce – klepnutím se seznam zúží (nejčastější první). */
+function tagChips() {
+  const count = new Map();
+  for (const q of quizList.filter((x) => matchSubject(x, filter.subject) && matchGrade(x, filter.grade))) {
+    for (const t of q.tags || []) { const k = tagKey(t); count.set(k, { tag: count.get(k)?.tag || t, n: (count.get(k)?.n || 0) + 1 }); }
+  }
+  if (!count.size && filter.tag == null) return null;
+  const list = [...count.values()].sort((a, b) => b.n - a.n || a.tag.localeCompare(b.tag, 'cs')).slice(0, 30);
+  const chip = (label, t) => el('button', { class: `chip${tagKey(filter.tag) === tagKey(t) && (t == null) === (filter.tag == null) ? ' active' : ''}`, onclick: () => setFilter({ tag: t }) }, label);
+  return el('div', { class: 'row', style: { gap: '.3em', marginTop: '.4em' } }, el('span', { class: 'muted', style: { fontSize: '.9em' } }, 'Klíčová slova:'),
+    chip('vše', null), list.map((x) => chip([`#${x.tag}`, x.n > 1 ? el('small', { class: 'chip-n' }, x.n) : null], x.tag)));
+}
+
 function itemCount(q) {
   const questions = q.questionCount - q.slideCount;
   const parts = [questions || !q.slideCount ? plural(questions, 'otázka', 'otázky', 'otázek') : null,
@@ -151,7 +184,7 @@ function quizCard(q) {
   // Méně časté akce v nabídce „⋯“, ať karta není přeplněná tlačítky.
   const menu = el('details', { class: 'menu' }, el('summary', { class: 'btn small ghost', title: 'Další akce' }, '⋯'),
     el('div', { class: 'menu-items' },
-      quizMine ? el('button', { class: 'btn small ghost', onclick: () => openMove(q) }, '📁 Přesunout do složky') : null,
+      quizMine ? el('button', { class: 'btn small ghost', onclick: () => openMove(q) }, '🏷️ Složka a klíčová slova') : null,
       quizMine ? el('button', { class: 'btn small ghost', onclick: () => copy(q) }, '📄 Vytvořit kopii') : null,
       el('a', { class: 'btn small ghost', href: `/api/quizzes/${q.id}/export` }, '⬇ Export (JSON)'),
       quizMine ? el('button', { class: 'btn small ghost danger-text', onclick: () => remove(q) }, '🗑 Smazat') : null));
@@ -177,6 +210,8 @@ function quizCard(q) {
       el('span', { title: 'Datum vytvoření kvízu' }, `🆕 vytvořeno ${fmtDay(q.createdAt)}`),
       el('span', { title: 'Datum poslední úpravy' }, `✏️ upraveno ${fmtDate(q.updatedAt)}`)),
     q.description ? el('p', { style: { fontSize: '.9em' } }, q.description) : null,
+    q.tags?.length ? el('div', { class: 'quiz-tags' }, q.tags.map((t) => el('button', { type: 'button', class: `tag${tagKey(filter.tag) === tagKey(t) ? ' active' : ''}`,
+      title: 'Zobrazit kvízy s tímto klíčovým slovem', onclick: () => setFilter({ tag: tagKey(filter.tag) === tagKey(t) ? null : t }) }, `#${t}`))) : null,
     stats,
     el('div', { class: 'row card-actions' },
       el('button', { class: 'btn small', onclick: () => openStart(q), disabled: !q.questionCount }, '▶ Spustit'),
@@ -255,11 +290,12 @@ function renderQuizzes(list, mine) {
   }
   // Uložený filtr může ukazovat na složku, která už neexistuje.
   if (filter.subject != null && !list.some((q) => matchSubject(q, filter.subject))) Object.assign(filter, { subject: null, grade: null });
+  if (filter.tag != null && !list.some((q) => matchTag(q, filter.tag))) filter.tag = null;
   drawQuizzes();
 }
 
 function drawQuizzes() {
-  const search = el('input', { type: 'search', placeholder: '🔍 Hledat podle názvu, popisu…', value: filter.q, style: { maxWidth: '22em' },
+  const search = el('input', { type: 'search', placeholder: '🔍 Hledat (název, popis, #klíčové slovo)…', value: filter.q, style: { maxWidth: '22em' },
     oninput: (e) => { filter.q = e.target.value; saveFilter(); drawGrid(); } });
   const grid = el('div', { class: 'grid' });
   const drawGrid = () => {
@@ -268,32 +304,45 @@ function drawQuizzes() {
   };
   drawGrid();
   const title = filter.subject == null ? 'Všechny kvízy' : `${filter.subject || 'Bez předmětu'}${filter.grade != null ? ` · ${gradeLabel(filter.grade)}` : ''}`;
+  const sort = el('select', { class: 'sort-select', title: 'Řazení kvízů', onchange: (e) => setFilter({ sort: e.target.value }) },
+    Object.entries(SORTS).map(([k, [label]]) => el('option', { value: k, selected: (filter.sort || 'updated') === k }, `↕ ${label}`)));
   content.replaceChildren(el('div', { class: 'library' }, folderTree(),
     el('section', {}, el('div', { class: 'row', style: { justifyContent: 'space-between', marginBottom: '.8em' } },
-      el('h2', { style: { margin: 0 } }, title), search), el('div', { style: { marginBottom: '.8em' } }, gradeChips()), grid)));
+      el('h2', { style: { margin: 0 } }, title, filter.tag != null ? el('span', { class: 'tag active', style: { marginLeft: '.5em', fontSize: '.55em', verticalAlign: 'middle' } }, `#${filter.tag}`) : ''),
+      el('div', { class: 'row', style: { gap: '.5em' } }, sort, search)),
+      el('div', { style: { marginBottom: '.8em' } }, gradeChips(), tagChips()), grid)));
   search.focus({ preventScroll: true });
   if (!filter.q) search.blur();
 }
 
 function openMove(q) {
-  const meta = { subject: q.subject, grade: q.grade, gradeTo: q.gradeTo };
+  const meta = { subject: q.subject, grade: q.grade, gradeTo: q.gradeTo, tags: [...(q.tags || [])] };
   const dlg = el('dialog', {},
-    el('h2', {}, `Přesunout „${q.title}“`),
+    el('h2', {}, `Složka a klíčová slova – „${q.title}“`),
     metaPicker(me, meta, null, quizList.map((x) => x.subject)),
+    tagsPicker(meta, null, allTags()),
     el('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '1.2em' } },
       el('button', { class: 'btn ghost', onclick: () => dlg.close() }, 'Zrušit'),
-      el('button', { class: 'btn', onclick: () => { dlg.close(); moveQuiz(q, { subject: (meta.subject || '').trim(), grade: meta.grade, gradeTo: meta.gradeTo }); } }, 'Přesunout')));
+      el('button', { class: 'btn', onclick: () => { dlg.close(); moveQuiz(q, { subject: (meta.subject || '').trim(), grade: meta.grade, gradeTo: meta.gradeTo, tags: meta.tags }); } }, 'Uložit')));
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);
   dlg.showModal();
 }
 
 /** Předmět a ročník pro nově vytvářený kvíz – výchozí je právě otevřená složka. */
-const newMeta = { subject: '', grade: null, gradeTo: null };
+const newMeta = { subject: '', grade: null, gradeTo: null, tags: [] };
+
+/** Klíčová slova ze seznamu kvízů (nápověda v dialozích), nejčastější první. */
+function allTags() {
+  const count = new Map();
+  for (const q of quizList) for (const t of q.tags || []) { const k = tagKey(t); count.set(k, { tag: count.get(k)?.tag || t, n: (count.get(k)?.n || 0) + 1 }); }
+  return [...count.values()].sort((a, b) => b.n - a.n || a.tag.localeCompare(b.tag, 'cs'));
+}
 function presetNewMeta() {
   newMeta.subject = filter.subject || '';
   newMeta.grade = filter.grade || null;
   newMeta.gradeTo = newMeta.grade;
+  newMeta.tags = filter.tag != null ? [filter.tag] : [];
 }
 
 function renderGames(list) {
@@ -503,7 +552,7 @@ $('#btnNew').onclick = async () => {
 
 $('#btnAi').onclick = () => {
   presetNewMeta();
-  $('#aiMeta').replaceChildren(metaPicker(me, newMeta, null, quizList.map((q) => q.subject)));
+  $('#aiMeta').replaceChildren(metaPicker(me, newMeta, null, quizList.map((q) => q.subject)), tagsPicker(newMeta, null, allTags()));
   $('#dlgAi').showModal();
   renderConnector();
 };

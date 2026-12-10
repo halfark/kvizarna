@@ -340,6 +340,33 @@ export const quizGrades = (q) => (q.grade ? Array.from({ length: (q.gradeTo || q
  * Výběr předmětu (s nabídkou + vlastní text) a rozmezí ročníků. meta = { subject, grade, gradeTo } se mění na místě.
  * extraSubjects = předměty, které učitel už použil (doplní nabídku).
  */
+/** Klíčová slova z textu (čárky, středníky, nové řádky), bez #, bez duplicit, max. 12 (stejně jako server). */
+export function parseTags(text) {
+  const seen = new Set();
+  return String(text || '').split(/[,;\n]/).map((t) => t.replace(/^#+/, '').replace(/\s+/g, ' ').trim().slice(0, 30))
+    .filter((t) => { const k = t.toLocaleLowerCase('cs'); if (!t || seen.has(k)) return false; seen.add(k); return true; }).slice(0, 12);
+}
+
+/**
+ * Klíčová slova kvízu: textové pole (oddělené čárkou) a pod ním klikací návrhy z ostatních kvízů.
+ * suggest = seznam [{ tag, n }] nebo slibem (načte se, až dorazí).
+ */
+export function tagsPicker(meta, onChange, suggest = []) {
+  meta.tags = Array.isArray(meta.tags) ? meta.tags : [];
+  const input = el('input', { value: meta.tags.join(', '), maxlength: 400, placeholder: 'např. zlomky, opakování, Vánoce',
+    oninput: () => { meta.tags = parseTags(input.value); drawHints(); onChange?.(); } });
+  const hints = el('div', { class: 'tag-hints' });
+  let pool = [];
+  const drawHints = () => {
+    const have = new Set(meta.tags.map((t) => t.toLocaleLowerCase('cs')));
+    const free = pool.filter((x) => !have.has(x.tag.toLocaleLowerCase('cs'))).slice(0, 14);
+    hints.replaceChildren(...(free.length ? [el('span', { class: 'muted' }, 'Přidat:'), ...free.map((x) => el('button', { type: 'button', class: 'tag', title: `použito u ${x.n} kvízů`,
+      onclick: () => { meta.tags = parseTags([...meta.tags, x.tag].join(',')); input.value = meta.tags.join(', '); drawHints(); onChange?.(); } }, `#${x.tag}`))] : []));
+  };
+  Promise.resolve(suggest).then((list) => { pool = Array.isArray(list) ? list : []; drawHints(); }).catch(() => {});
+  return el('div', { class: 'meta-wide tags-picker' }, el('label', {}, 'Klíčová slova (oddělte čárkou)'), input, hints);
+}
+
 export function metaPicker(me, meta, onChange, extraSubjects = []) {
   const listId = `subjects-${Math.random().toString(36).slice(2)}`;
   const all = [...new Set([...me.subjects, ...extraSubjects.filter(Boolean)])].sort((a, b) => a.localeCompare(b, 'cs'));

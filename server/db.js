@@ -116,6 +116,8 @@ if (!quizCols.includes('grade_to')) {
 if (!quizCols.includes('lang')) db.exec("ALTER TABLE quizzes ADD COLUMN lang TEXT NOT NULL DEFAULT 'auto'");
 // Pastelový vzhled kvízu jako JSON { hue, pattern }; NULL = odvodí se z čísla kvízu.
 if (!quizCols.includes('look')) db.exec('ALTER TABLE quizzes ADD COLUMN look TEXT');
+// Klíčová slova kvízu (JSON pole textů) – štítky pro hledání a třídění vedle předmětu a ročníku.
+if (!quizCols.includes('tags')) db.exec("ALTER TABLE quizzes ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'");
 
 // Zpětná vazba je anonymní, vzkazy proto učitel schvaluje: 'pending' | 'approved' | 'rejected'.
 // Dřívější záznamy už učitel viděl – berou se jako schválené; přezdívky se u nich nikde nezobrazují.
@@ -126,6 +128,24 @@ if (!feedbackCols.includes('status')) {
 }
 
 export const now = () => Date.now();
+/** Klíčová slova: pole nebo text oddělený čárkami; bez #, max. 12 slov po 30 znacích, bez duplicit (velikost písmen nerozhoduje). */
+export function cleanTags(v) {
+  const list = Array.isArray(v) ? v : String(v ?? '').split(/[,;\n]/);
+  const seen = new Set();
+  const out = [];
+  for (const raw of list) {
+    const t = String(raw ?? '').replace(/^#+/, '').replace(/\s+/g, ' ').trim().slice(0, 30);
+    const key = t.toLocaleLowerCase('cs');
+    if (!t || seen.has(key)) continue;
+    seen.add(key);
+    out.push(t);
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+export const tagsJson = (v) => JSON.stringify(cleanTags(v));
+export const parseTags = (s) => { try { return cleanTags(JSON.parse(s || '[]')); } catch { return []; } };
+
 export const lookJson = (v) => { const l = cleanLook(v); return l ? JSON.stringify(l) : null; };
 
 /** Předmět: oříznutý text; ročníky: celá čísla 1–13 (od–do), jinak null (neurčeno). */
@@ -149,11 +169,11 @@ export function effectiveLang(row) {
   return /anglick|english/i.test(row.subject || '') ? 'en' : 'cs';
 }
 
-export function insertQuiz({ ownerId, title, description = '', questions, shared = true, subject, grade, gradeTo, lang, look }) {
+export function insertQuiz({ ownerId, title, description = '', questions, shared = true, subject, grade, gradeTo, lang, look, tags }) {
   const m = cleanMeta({ subject, grade, gradeTo });
   const qs = typeof questions === 'string' ? questions : JSON.stringify(questions);
-  const r = db.prepare(`INSERT INTO quizzes (owner_id, title, description, questions, shared, subject, grade, grade_to, lang, look, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(ownerId, String(title || 'Nový kvíz').slice(0, 200), String(description || '').slice(0, 1000), qs, shared ? 1 : 0, m.subject, m.grade, m.gradeTo, cleanLang(lang), lookJson(look), now(), now());
+  const r = db.prepare(`INSERT INTO quizzes (owner_id, title, description, questions, shared, subject, grade, grade_to, lang, look, tags, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(ownerId, String(title || 'Nový kvíz').slice(0, 200), String(description || '').slice(0, 1000), qs, shared ? 1 : 0, m.subject, m.grade, m.gradeTo, cleanLang(lang), lookJson(look), tagsJson(tags), now(), now());
   return Number(r.lastInsertRowid);
 }

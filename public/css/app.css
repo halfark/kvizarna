@@ -825,3 +825,12 @@ body[data-theme=vanoce] { --stage: radial-gradient(ellipse at 50% -10%, #1f6b4a 
    touch-action se s předky průnikuje, takže to platí i pro tlačítka uvnitř. */
 html.no-zoom, html.no-zoom body { touch-action: pan-x pan-y; }
 .join-link { margin-top: .5em; font-size: 1.05em; display: flex; flex-wrap: wrap; align-items: center; gap: .35em; }
+/* Klíčová slova kvízu */
+.tag { border: 0; background: #f1eefc; color: var(--brand-dark); border-radius: 999px; padding: .12em .6em; font: inherit; font-size: .8em; font-weight: 600; cursor: pointer; }
+.tag:hover, .tag.active { background: var(--brand); color: #fff; }
+.quiz-tags { display: flex; flex-wrap: wrap; gap: .3em; margin: .3em 0 .2em; }
+.tag-hints { display: flex; flex-wrap: wrap; gap: .3em; align-items: center; margin-top: .35em; font-size: .9em; }
+.meta-grid .tags-picker { grid-column: 1 / -1; }
+.sort-select { width: auto; max-width: 14em; }
+html[data-dark="1"] .tag:not(.active):not(:hover) { background: #2e2a48; color: #d8d2ff; }
+.chip-n { margin-left: .35em; opacity: .55; font-size: .8em; }

@@ -10,7 +10,7 @@ import compression from 'compression';
 import QRCode from 'qrcode';
 import { Server } from 'socket.io';
 import { config, msConfigured } from './config.js';
-import { db, SqliteStore, now, insertQuiz, cleanMeta, cleanLang, lookJson } from './db.js';
+import { db, SqliteStore, now, insertQuiz, cleanMeta, cleanLang, lookJson, tagsJson, parseTags } from './db.js';
 import { quizLook, cleanLook } from '../public/js/pastel.js';
 import { authRouter, getUser, requireUser, requireTeacher, requireAdmin, devLoginAllowed } from './auth.js';
 import { normalizeQuestions } from './questions.js';
@@ -72,7 +72,7 @@ api.get('/me', (req, res) => {
 
 const quizRow = (r) => ({
   id: r.id, title: r.title, description: r.description, shared: Boolean(r.shared),
-  subject: r.subject || '', grade: r.grade ?? null, gradeTo: r.grade_to ?? r.grade ?? null, lang: r.lang || 'auto', look: quizLook(r),
+  subject: r.subject || '', grade: r.grade ?? null, gradeTo: r.grade_to ?? r.grade ?? null, lang: r.lang || 'auto', look: quizLook(r), tags: parseTags(r.tags),
   ownerId: r.owner_id, ownerName: r.owner_name, createdAt: r.created_at, updatedAt: r.updated_at,
   questionCount: r.question_count ?? JSON.parse(r.questions).length,
   slideCount: r.slide_count ?? JSON.parse(r.questions).filter((q) => q.type === 'slide').length,
@@ -82,7 +82,7 @@ const quizRow = (r) => ({
 });
 
 // Seznam kvízů bez samotných otázek – počty spočítá SQLite, ať se nemusí parsovat JSON každého kvízu.
-const LIST_COLS = `q.id, q.title, q.description, q.shared, q.subject, q.grade, q.grade_to, q.lang, q.look, q.owner_id, q.created_at, q.updated_at, u.name owner_name,
+const LIST_COLS = `q.id, q.title, q.description, q.shared, q.subject, q.grade, q.grade_to, q.lang, q.look, q.tags, q.owner_id, q.created_at, q.updated_at, u.name owner_name,
   json_array_length(q.questions) question_count,
   (SELECT count(*) FROM json_each(q.questions) WHERE json_extract(value, '$.type') = 'slide') slide_count,
   (SELECT avg(rating) FROM feedback f WHERE f.quiz_id = q.id AND f.status != 'rejected') rating,
@@ -113,6 +113,20 @@ function loadQuiz(req, res, { write = false } = {}) {
   return row;
 }
 
+// Klíčová slova z vlastních a sdílených kvízů (nápověda při psaní), nejčastější první.
+api.get('/tags', requireTeacher, (req, res) => {
+  const count = new Map();
+  for (const r of db.prepare('SELECT tags FROM quizzes WHERE owner_id = ? OR shared = 1').all(req.user.id)) {
+    for (const t of parseTags(r.tags)) {
+      const k = t.toLocaleLowerCase('cs');
+      const c = count.get(k) || { tag: t, n: 0 };
+      c.n++;
+      count.set(k, c);
+    }
+  }
+  res.json([...count.values()].sort((a, b) => b.n - a.n || a.tag.localeCompare(b.tag, 'cs')).slice(0, 200));
+});
+
 api.get('/quizzes/:id', requireTeacher, (req, res) => {
   const row = loadQuiz(req, res);
   if (!row) return;
@@ -122,7 +136,7 @@ api.get('/quizzes/:id', requireTeacher, (req, res) => {
 api.post('/quizzes', requireTeacher, (req, res) => {
   const b = req.body || {};
   const id = insertQuiz({ ownerId: req.user.id, title: b.title, description: b.description, questions: normalizeQuestions(b.questions),
-    shared: b.shared, subject: b.subject, grade: b.grade, gradeTo: b.gradeTo, lang: b.lang, look: b.look });
+    shared: b.shared, subject: b.subject, grade: b.grade, gradeTo: b.gradeTo, lang: b.lang, look: b.look, tags: b.tags });
   res.json({ id });
 });
 
@@ -131,9 +145,9 @@ api.put('/quizzes/:id', requireTeacher, (req, res) => {
   if (!row) return;
   const b = req.body || {};
   const m = cleanMeta(b);
-  db.prepare('UPDATE quizzes SET title = ?, description = ?, questions = ?, shared = ?, subject = ?, grade = ?, grade_to = ?, lang = ?, look = ?, updated_at = ? WHERE id = ?')
+  db.prepare('UPDATE quizzes SET title = ?, description = ?, questions = ?, shared = ?, subject = ?, grade = ?, grade_to = ?, lang = ?, look = ?, tags = ?, updated_at = ? WHERE id = ?')
     .run(String(b.title || 'Bez názvu').slice(0, 200), String(b.description || '').slice(0, 1000),
-      JSON.stringify(normalizeQuestions(b.questions)), b.shared ? 1 : 0, m.subject, m.grade, m.gradeTo, cleanLang(b.lang), b.look === undefined ? row.look : lookJson(b.look), now(), row.id);
+      JSON.stringify(normalizeQuestions(b.questions)), b.shared ? 1 : 0, m.subject, m.grade, m.gradeTo, cleanLang(b.lang), b.look === undefined ? row.look : lookJson(b.look), 'tags' in b ? tagsJson(b.tags) : row.tags, now(), row.id);
   res.json({ ok: true });
 });
 
@@ -147,7 +161,8 @@ api.patch('/quizzes/:id', requireTeacher, (req, res) => {
     grade: 'grade' in b ? b.grade : row.grade,
     gradeTo: 'grade' in b ? b.gradeTo : row.grade_to,
   });
-  db.prepare('UPDATE quizzes SET subject = ?, grade = ?, grade_to = ?, updated_at = ? WHERE id = ?').run(m.subject, m.grade, m.gradeTo, now(), row.id);
+  db.prepare('UPDATE quizzes SET subject = ?, grade = ?, grade_to = ?, tags = ?, updated_at = ? WHERE id = ?')
+    .run(m.subject, m.grade, m.gradeTo, 'tags' in b ? tagsJson(b.tags) : row.tags, now(), row.id);
   res.json({ ok: true });
 });
 
@@ -156,7 +171,7 @@ api.post('/quizzes/:id/copy', requireTeacher, (req, res) => {
   if (!row) return;
   // Kopie zůstává soukromá, aby se ve sdílených kvízech neobjevovaly duplikáty.
   const id = insertQuiz({ ownerId: req.user.id, title: `${row.title} (kopie)`, description: row.description, questions: row.questions,
-    shared: false, subject: row.subject, grade: row.grade, gradeTo: row.grade_to, lang: row.lang, look: quizLook(row) });
+    shared: false, subject: row.subject, grade: row.grade, gradeTo: row.grade_to, lang: row.lang, look: quizLook(row), tags: parseTags(row.tags) });
   res.json({ id });
 });
 
@@ -172,7 +187,7 @@ api.get('/quizzes/:id/export', requireTeacher, (req, res) => {
   const row = loadQuiz(req, res);
   if (!row) return;
   res.setHeader('Content-Disposition', `attachment; filename="kviz-${row.id}.json"`);
-  res.json({ title: row.title, description: row.description, subject: row.subject, grade: row.grade, gradeTo: row.grade_to, lang: row.lang, look: cleanLook(row.look), questions: JSON.parse(row.questions) });
+  res.json({ title: row.title, description: row.description, subject: row.subject, grade: row.grade, gradeTo: row.grade_to, lang: row.lang, look: cleanLook(row.look), tags: parseTags(row.tags), questions: JSON.parse(row.questions) });
 });
 
 api.post('/ai/generate', requireTeacher, async (req, res) => {
@@ -206,7 +221,7 @@ api.post('/ai/import', requireTeacher, (req, res) => {
   const id = insertQuiz({ ownerId: req.user.id, title: data.title || 'Kvíz z AI', description: data.description, questions,
     subject: chosen.subject || data.subject,
     ...(chosen.grade != null ? { grade: chosen.grade, gradeTo: chosen.gradeTo } : { grade: data.grade, gradeTo: data.gradeTo }),
-    lang: data.lang, look: data.look });
+    lang: data.lang, look: data.look, tags: req.body?.tags?.length ? req.body.tags : data.tags });
   res.json({ id, count: questions.length });
 });
 

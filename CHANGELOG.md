@@ -1,5 +1,15 @@
 # Změny
 
+## 1.13.0 – 2026-12-10
+
+- **Klíčová slova u kvízů** (vedle předmětu a ročníku): zadávají se v editoru, v nabídce ⋯ → *Složka a klíčová slova*
+  i při vytvoření kvízu s AI, s klikacími návrhy z ostatních kvízů. Na kartě kvízu jako #štítky.
+- **Filtrování a hledání**: řádek *Klíčová slova* nad kvízy (s počty) a klepnutí na štítek zúží seznam; hledání
+  prohledává i klíčová slova, `#slovo` hledá jen v nich.
+- **Řazení kvízů**: naposledy upravené, nejnovější, název, klíčové slovo, počet spuštění, hodnocení.
+- Klíčová slova se přenáší do kopie, exportu/importu JSON a umí je zadat i AI přes MCP konektor.
+- Test `test/klicova-slova.mjs`.
+
 ## 1.12.0 – 2026-12-10
 
 - **Pokračování se stejnými žáky**: po skončení hry tlačítko ➡️ *Pokračovat dalším kvízem* – učitel vybere jiný kvíz
