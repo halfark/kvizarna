@@ -1,5 +1,18 @@
 # Změny
 
+## 1.15.0 – 2026-12-10
+
+- **Hravé ikonky**: všechny ikonky v aplikaci jsou 3D obrázky Fluent Emoji (Microsoft, MIT), na všech zařízeních stejné;
+  pohár, medaile, oslava, oheň, hvězdy, tleskání, smajlíci hodnocení a zmrazení jsou animované (Noto Emoji, Google, CC BY 4.0).
+  Obrázky jsou v `public/img/emoji`, seznam vytvoří `node scripts/emoji-js.mjs`.
+- **Úspěšnost celé třídy** v % pod stupni vítězů na konci kvízu i koulované (nezodpovězená otázka = špatně).
+- **Oznámení pro správce 🔔**: zpětná vazba žáků z každé hry (průměr, smajlíci, vzkazy) s možností vzkaz schválit nebo skrýt.
+- **Zpětná vazba**: prosba, ať jsou žáci konkrétní, s příkladem vzkazu; upozornění, že vzkaz čte i vedení školy.
+- **Přehlednější ovládání pro učitele**: jedno tlačítko „＋ Vytvořit kvíz“ s nabídkou (prázdný, AI, PowerPoint/PDF, import),
+  počet kvízů a „Zrušit filtry“, hledání s řazením v jednom řádku, úspornější karty kvízů; dialog Spustit má režimy
+  jako dlaždice a volby v oddílech Hra / Žáci / Během hry a na konci.
+- Test pokroku jde spouštět opakovaně; nové testy `uspesnost-tridy` a `oznameni`.
+
 ## 1.14.0 – 2026-12-10
 
 - **Můj pokrok** (`/pokrok`) pro žáky přihlášené školním účtem: výsledky každé hry (body, pořadí, správně/chybně),

@@ -949,6 +949,16 @@ function leaderboard() {
   return el('div', { class: 'leaderboard' }, el('h1', { class: 'center' }, t('h.standings')), s.teamRanking ? teamBoard() : null, wrap);
 }
 
+/** Úspěšnost celé třídy v % – kruhový ukazatel vedle stupňů vítězů. */
+function classSuccessEl() {
+  const c = s.classSuccess;
+  if (!c) return null;
+  const tone = c.pct >= 75 ? 'good' : c.pct >= 50 ? 'mid' : 'low';
+  return el('div', { class: `class-success ${tone}`, style: `--pct:${c.pct}`, title: t('h.classSuccessHint', { c: c.correct, n: c.total }) },
+    el('div', { class: 'cs-ring' }, el('b', {}, `${c.pct} %`)),
+    el('div', { class: 'cs-text' }, el('b', {}, t('h.classSuccess')), el('small', {}, t('h.classSuccessHint', { c: c.correct, n: c.total }))));
+}
+
 /** Konec týmové hry: stupně vítězů pro týmy a pod nimi nejlepší hráči. */
 function teamEndScreen() {
   const r = s.teamRanking;
@@ -965,6 +975,7 @@ function teamEndScreen() {
   const scholar = s.snow?.scholar;
   return el('div', { class: 'podium-wrap team-podium' }, el('h1', { class: 'center', style: { fontSize: '2.5em', margin: 0 } }, t('h.results')),
     el('div', { class: 'podium' }, place(1, 'p2', 1.2), place(0, 'p1', 2.4), place(2, 'p3', 0.2)),
+    classSuccessEl(),
     r.length > 3 ? el('div', { class: 'podium-rest' }, r.slice(3).map((x) => el('div', { class: 'podium-rest-row' }, `${x.rank}.`, teamName(x.id, lang()), el('span', {}, x.score)))) : null,
     best.length ? el('div', { class: 'podium-rest' }, el('b', { style: { alignSelf: 'center' } }, `⭐ ${t('h.bestPlayers')}`), best) : null,
     scholar ? el('div', { class: 'podium-rest' }, el('div', { class: 'podium-rest-row' }, `📚 ${t('h.snowScholar')}:`, avatarEl(scholar.avatar, 30), scholar.nick, el('span', { style: { opacity: .8 } }, `✔ ${scholar.correct}`))) : null,
@@ -998,6 +1009,7 @@ function endScreen() {
   const rest = r.slice(3, 6).map((x) => el('div', { class: 'podium-rest-row' }, `${x.rank}.`, avatarEl(x.avatar, 30), x.nick, el('span', { style: { opacity: .7, fontWeight: 600 } }, t('pts', { n: x.score }))));
   return el('div', { class: 'podium-wrap' }, el('h1', { class: 'center', style: { fontSize: '2.5em', margin: 0 } }, t('h.results')),
     el('div', { class: 'podium' }, place(1, 'p2', 1.2), place(0, 'p1', 2.4), place(2, 'p3', 0.2)),
+    classSuccessEl(),
     rest.length ? el('div', { class: 'podium-rest' }, rest) : null, fb);
 }
 

@@ -19,6 +19,7 @@ import { mcpRouter, issueToken, revokeToken, hasToken, mcpUrl } from './mcp.js';
 import { manualPrompt } from './format.js';
 import { createGameServer } from './game.js';
 import { progressRouter } from './progress.js';
+import { noticesRouter } from './notices.js';
 import { searchCommons, importCommons } from './commons.js';
 import { PRESENTATION_EXT, findSoffice, convertToPdf, parsePptx, keepPdf, takePdf, dropPdf, looksLikePresentation } from './slides.js';
 
@@ -504,6 +505,7 @@ api.put('/admin/users/:id', requireAdmin, (req, res) => {
 });
 
 app.use('/api', progressRouter);
+app.use('/api', noticesRouter);
 app.use('/api', api);
 app.use('/mcp', mcpRouter);
 

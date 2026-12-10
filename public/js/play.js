@@ -515,7 +515,7 @@ function feedbackForm() {
     sendBtn.disabled = false;
   } }, f));
   return el('div', { class: 'card fb-card' }, el('h3', {}, t('fb.title')), el('div', { class: 'muted', style: { fontSize: '.85em' } }, t('fb.private')),
-    el('div', { class: 'fb-faces' }, faces), label, text, sendBtn);
+    el('div', { class: 'fb-faces' }, faces), label, el('div', { class: 'fb-specific' }, t('fb.specific')), text, sendBtn);
 }
 
 /* ---------- Lobby: šatna, reakce, koulovačka, výběr týmu ---------- */

@@ -26,7 +26,7 @@ async function init() {
     $('#btnStartGo').textContent = '▶ Pokračovat se stejnými žáky';
   }
   $('#who').textContent = `${me.user.name} (${{ teacher: 'učitel', admin: 'správce' }[me.user.role] || me.user.role})`;
-  if (me.user.role === 'admin') $('#tabUsers').classList.remove('hidden');
+  if (me.user.role === 'admin') { $('#tabUsers').classList.remove('hidden'); setupNotices(); }
 
   const providerSel = $('#aiProvider');
   for (const p of me.ai.providers) providerSel.append(el('option', { value: p.id, selected: p.id === me.ai.default }, p.label));
@@ -44,6 +44,8 @@ $('#tabs').onclick = (e) => {
 async function show(t) {
   tab = t;
   for (const b of $('#tabs').children) b.classList.toggle('active', b.dataset.tab === t);
+  // Vytváření kvízů patří ke kvízům, ne k výsledkům a statistikám.
+  $('#createMenu').classList.toggle('hidden', !['mine', 'shared'].includes(t));
   content.replaceChildren(el('p', { class: 'muted' }, 'Načítám…'));
   try {
     if (t === 'mine' || t === 'shared') return renderQuizzes((await api('/quizzes'))[t], t === 'mine');
@@ -201,14 +203,11 @@ function quizCard(q) {
   const look = quizLook(q);
   const card = el('div', { class: 'card quiz-card pastel-tint', style: `--ph:${look.hue}`, 'data-pattern': PATTERNS[look.pattern].glyphs.join(' '), draggable: quizMine ? 'true' : null },
     el('div', { class: 'row', style: { gap: '.3em', marginBottom: '.4em' } },
-      el('span', { class: 'badge' }, q.subject || 'Bez předmětu'), el('span', { class: 'badge grade' }, gradeLabel(q.grade, q.gradeTo)),
+      q.subject ? el('span', { class: 'badge' }, q.subject) : null, q.grade ? el('span', { class: 'badge grade' }, gradeLabel(q.grade, q.gradeTo)) : null,
       q.ratingCount ? el('span', { class: 'badge rating', title: 'Průměrné hodnocení žáků (počet hodnocení)' }, ratingText(q.rating, q.ratingCount)) : null),
     el('h3', {}, q.title),
-    el('div', { class: 'muted', style: { fontSize: '.9em' } },
-      itemCount(q), quizMine ? (q.shared ? ' • sdíleno' : '') : ` • ${q.ownerName}`),
-    el('div', { class: 'quiz-dates' },
-      el('span', { title: 'Datum vytvoření kvízu' }, `🆕 vytvořeno ${fmtDay(q.createdAt)}`),
-      el('span', { title: 'Datum poslední úpravy' }, `✏️ upraveno ${fmtDate(q.updatedAt)}`)),
+    el('div', { class: 'muted quiz-meta', title: `Vytvořeno ${fmtDay(q.createdAt)}, upraveno ${fmtDate(q.updatedAt)}` },
+      itemCount(q), quizMine ? (q.shared ? ' · 👥 sdíleno' : ' · 🔒 jen moje') : ` · ${q.ownerName}`, ` · upraveno ${fmtDay(q.updatedAt)}`),
     q.description ? el('p', { style: { fontSize: '.9em' } }, q.description) : null,
     q.tags?.length ? el('div', { class: 'quiz-tags' }, q.tags.map((t) => el('button', { type: 'button', class: `tag${tagKey(filter.tag) === tagKey(t) ? ' active' : ''}`,
       title: 'Zobrazit kvízy s tímto klíčovým slovem', onclick: () => setFilter({ tag: tagKey(filter.tag) === tagKey(t) ? null : t }) }, `#${t}`))) : null,
@@ -295,22 +294,26 @@ function renderQuizzes(list, mine) {
 }
 
 function drawQuizzes() {
-  const search = el('input', { type: 'search', placeholder: '🔍 Hledat (název, popis, #klíčové slovo)…', value: filter.q, style: { maxWidth: '22em' },
+  const search = el('input', { type: 'search', placeholder: '🔍 Hledat (název, popis, #klíčové slovo)…', value: filter.q,
     oninput: (e) => { filter.q = e.target.value; saveFilter(); drawGrid(); } });
   const grid = el('div', { class: 'grid' });
+  const count = el('span', { class: 'muted lib-count' });
   const drawGrid = () => {
     const vis = visibleQuizzes();
-    grid.replaceChildren(...(vis.length ? vis.map(quizCard) : [el('p', { class: 'muted' }, 'V této složce nic není.')]));
+    count.textContent = plural(vis.length, 'kvíz', 'kvízy', 'kvízů');
+    grid.replaceChildren(...(vis.length ? vis.map(quizCard) : [el('p', { class: 'muted' }, filter.q.trim() || filter.tag != null || filter.grade != null ? 'Nic neodpovídá hledání a filtrům.' : 'V této složce nic není.')]));
   };
   drawGrid();
   const title = filter.subject == null ? 'Všechny kvízy' : `${filter.subject || 'Bez předmětu'}${filter.grade != null ? ` · ${gradeLabel(filter.grade)}` : ''}`;
   const sort = el('select', { class: 'sort-select', title: 'Řazení kvízů', onchange: (e) => setFilter({ sort: e.target.value }) },
     Object.entries(SORTS).map(([k, [label]]) => el('option', { value: k, selected: (filter.sort || 'updated') === k }, `↕ ${label}`)));
+  const filtered = filter.tag != null || filter.grade != null || filter.q.trim();
   content.replaceChildren(el('div', { class: 'library' }, folderTree(),
-    el('section', {}, el('div', { class: 'row', style: { justifyContent: 'space-between', marginBottom: '.8em' } },
-      el('h2', { style: { margin: 0 } }, title, filter.tag != null ? el('span', { class: 'tag active', style: { marginLeft: '.5em', fontSize: '.55em', verticalAlign: 'middle' } }, `#${filter.tag}`) : ''),
-      el('div', { class: 'row', style: { gap: '.5em' } }, sort, search)),
-      el('div', { style: { marginBottom: '.8em' } }, gradeChips(), tagChips()), grid)));
+    el('section', {},
+      el('div', { class: 'lib-head' }, el('h2', {}, title, filter.tag != null ? el('span', { class: 'tag active', style: { marginLeft: '.5em', fontSize: '.55em', verticalAlign: 'middle' } }, `#${filter.tag}`) : ''), count,
+        filtered ? el('button', { class: 'btn small ghost', title: 'Zrušit hledání, ročník a klíčové slovo', onclick: () => setFilter({ q: '', grade: null, tag: null }) }, '✕ Zrušit filtry') : null),
+      el('div', { class: 'lib-tools' }, search, sort),
+      el('div', { class: 'lib-filters' }, gradeChips(), tagChips()), grid)));
   search.focus({ preventScroll: true });
   if (!filter.q) search.blur();
 }
@@ -763,3 +766,49 @@ function studentsCard() {
 }
 
 init().catch((e) => toast(e.message, true));
+
+/* ---------- Oznámení pro správce: zpětná vazba žáků z her ---------- */
+function setupNotices() {
+  const btn = $('#btnNotices');
+  btn.classList.remove('hidden');
+  const badge = (n) => { $('#noticeCount').textContent = n > 99 ? '99+' : n; $('#noticeCount').classList.toggle('hidden', !n); };
+  const refresh = () => api('/admin/notices/unread').then((r) => badge(r.unread)).catch(() => {});
+  refresh();
+  setInterval(() => { if (!document.hidden) refresh(); }, 60_000);
+  btn.onclick = async () => {
+    const list = el('div', { class: 'notice-list' }, el('p', { class: 'muted' }, 'Načítám…'));
+    const dlg = el('dialog', { class: 'notice-dlg' },
+      el('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'center' } },
+        el('h2', { style: { margin: 0 } }, '🔔 Oznámení – zpětná vazba žáků'),
+        el('button', { class: 'btn ghost small', onclick: () => dlg.close() }, '✕ Zavřít')),
+      el('p', { class: 'muted', style: { margin: '.3em 0 .8em', fontSize: '.88em' } },
+        'Po každé hře se sem zapíše, jak ji žáci ohodnotili a co vzkázali. Vzkazy jsou anonymní; „Schválit“ je ukáže i v hodnocení kvízu.'),
+      list);
+    dlg.addEventListener('close', () => dlg.remove());
+    document.body.append(dlg);
+    dlg.showModal();
+    const { items } = await api('/admin/notices');
+    const unreadIds = items.filter((x) => !x.read).map((x) => x.id);
+    list.replaceChildren(...(items.length ? items.map(noticeItem) : [el('p', { class: 'muted' }, 'Zatím žádná zpětná vazba.')]));
+    if (unreadIds.length) api('/admin/notices/read', { body: { ids: unreadIds } }).then((r) => badge(r.unread)).catch(() => {});
+  };
+}
+
+function noticeItem(n) {
+  const mode = { quiz: 'Kvíz', present: 'Prezentace', snow: 'Koulovaná' }[n.mode] || n.mode;
+  const msg = (m) => {
+    const state = el('span', { class: `badge fb-${m.status}` }, { pending: 'čeká na schválení', approved: 'schváleno', rejected: 'skryto' }[m.status] || m.status);
+    const set = (status) => api(`/feedback/${m.id}`, { method: 'PUT', body: { status } }).then(() => { m.status = status; row.replaceWith(msg(m)); })
+      .catch((e) => toast(e.message, true));
+    const row = el('div', { class: 'notice-msg' }, el('span', { class: 'notice-face' }, FEEDBACK_FACES[m.rating - 1]), el('span', { class: 'notice-text' }, `„${m.text}“`), state,
+      m.status !== 'approved' ? el('button', { class: 'btn small secondary', onclick: () => set('approved') }, '✔ Schválit') : null,
+      m.status !== 'rejected' ? el('button', { class: 'btn small ghost', onclick: () => set('rejected') }, 'Skrýt') : null);
+    return row;
+  };
+  return el('div', { class: `notice ${n.read ? '' : 'unread'}` },
+    el('div', { class: 'notice-head' }, n.read ? null : el('span', { class: 'notice-dot', title: 'Nové' }),
+      el('b', {}, n.quizTitle), el('span', { class: 'muted' }, ` · ${mode} · ${n.teacher} · ${fmtDate(n.startedAt)}`)),
+    el('div', { class: 'notice-sum' }, n.avg != null ? el('b', {}, ratingText(n.avg, n.count)) : null,
+      el('span', { class: 'muted' }, n.dist.map((c, i) => (c ? `${FEEDBACK_FACES[i]}×${c}` : '')).filter(Boolean).join('  '))),
+    n.messages.length ? el('div', { class: 'notice-msgs' }, n.messages.map(msg)) : el('div', { class: 'muted', style: { fontSize: '.85em' } }, 'Bez vzkazů, jen smajlíci.'));
+}

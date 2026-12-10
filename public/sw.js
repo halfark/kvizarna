@@ -1,8 +1,8 @@
 // Service worker: umožní instalaci na plochu a zobrazí poslední známou verzi stránek bez připojení.
 // Vždy se nejdřív ptáme serveru (síť má přednost), cache je jen záloha bez připojení – aktualizace se tak projeví hned.
 // Při každé nové verzi aplikace zvyšte CACHE: prohlížeče pak starou zálohu smažou.
-const CACHE = 'kvz-v9';
-const SHELL = ['/', '/play.html', '/css/app.css', '/js/common.js', '/js/pastel.js', '/js/play.js', '/js/i18n.js', '/js/avatar.js', '/icons/icon-192.png'];
+const CACHE = 'kvz-v10';
+const SHELL = ['/', '/play.html', '/css/app.css', '/js/common.js', '/js/emoji.js', '/js/pastel.js', '/js/play.js', '/js/i18n.js', '/js/avatar.js', '/icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).catch(() => {}));

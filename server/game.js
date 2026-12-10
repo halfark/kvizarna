@@ -6,6 +6,7 @@ import { publicQuestion, normText, SCORED } from './questions.js';
 import { evaluate, sanitizeAnswer } from './grading.js';
 import { createSnow } from './snow.js';
 import { recordGame } from './progress.js';
+import { noteFeedback } from './notices.js';
 import { quizLook } from '../public/js/pastel.js';
 
 /** Běžící hry jsou v paměti; výsledky se po skončení zapíší do databáze. */
@@ -185,6 +186,24 @@ export function cleanAvatar(a) {
 
 const activePlayers = (game) => [...game.players.values()].filter((p) => !p.kicked && !p.needsNick);
 
+/**
+ * Úspěšnost celé třídy na konci hry: podíl správných odpovědí ze všech, které žáci mohli dát.
+ * Kvíz: bodované otázky, ke kterým se hra dostala × žáci (nezodpovězená = špatně). Koulovaná: správné / zodpovězené.
+ */
+function classSuccess(game) {
+  const players = activePlayers(game);
+  if (!players.length) return null;
+  let correct = 0, total = 0;
+  if (game.snow) {
+    for (const p of players) { correct += p.snow?.correct || 0; total += (p.snow?.correct || 0) + (p.snow?.wrong || 0); }
+  } else {
+    const qs = game.quiz.questions.slice(0, game.index + 1).filter((q) => SCORED.has(q.type) && q.points !== 'none');
+    total = qs.length * players.length;
+    for (const p of players) for (const q of qs) if (p.answers[q.id]?.correct) correct++;
+  }
+  return total ? { pct: Math.round((correct / total) * 100), correct, total, players: players.length } : null;
+}
+
 function ranking(game) {
   return activePlayers(game)
     .sort((a, b) => b.score - a.score)
@@ -315,6 +334,7 @@ export function createGameServer(io) {
       nextImage: nextImage(game),
       scored: game.scored,
       feedback: game.feedback ? feedbackSummary(game) : null,
+      classSuccess: game.phase === 'end' ? classSuccess(game) : null,
     };
   }
 
@@ -858,6 +878,7 @@ export function createGameServer(io) {
       // Anonymně (bez přezdívky). Vzkaz čeká na schválení učitelem, samotný smajlík se schválí rovnou.
       db.prepare('INSERT INTO feedback (game_id, quiz_id, nick, rating, text, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
         .run(g.dbId, g.quizId, '', r, p.feedback.text, p.feedback.text ? 'pending' : 'approved', now());
+      noteFeedback(g.dbId);   // správce ji uvidí v oznámeních 🔔
       ack?.({ ok: true });
       socket.emit('game:state', playerSnapshot(g, p));
       broadcastSoon(g);

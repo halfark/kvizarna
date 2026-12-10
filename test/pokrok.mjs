@@ -11,7 +11,9 @@ const login = async (name, role) => {
 };
 const teacher = await login('Pokrok Ucitel', 'teacher');
 const other = await login('Jiny Ucitel', 'teacher');
-const student = await login('Pokrok Zak', 'student');
+// Jedinečné jméno, ať test jde pouštět opakovaně (výsledky žáka se v databázi hromadí).
+const studentName = `Pokrok Zak ${Date.now().toString(36)}`;
+const student = await login(studentName, 'student');
 const anon = await fetch(L + '/api/progress');
 ok(anon.status === 401, 'bez přihlášení se pokrok nezobrazí (401)');
 
@@ -79,7 +81,7 @@ ok(p.mistakes.some((m) => m.type === 'text' && !m.fixedAt && m.answer === 'Brno'
 
 // Učitel vidí své žáky; cizí učitel jejich pokrok nevidí, žák nevidí cizí chyby.
 const list = await fetch(L + '/api/students', { headers: { cookie: teacher.cookie } }).then((x) => x.json());
-const me = list.find((x) => x.name === 'Pokrok Zak');
+const me = list.find((x) => x.name === studentName);
 ok(me && me.games === 2 && me.open === 2, `učitel vidí žáka ve statistikách (her ${me?.games}, chyb ${me?.open})`);
 const tv = await teacher.j(`/api/students/${me.id}/progress`);
 ok(tv.games.length === 2 && tv.own === false, 'učitel otevře přehled žáka');

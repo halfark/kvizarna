@@ -1,3 +1,4 @@
+import './emoji.js';   // hravé ikonky Fluent 3D místo systémových emoji
 // Sdílené pomocné funkce pro všechny stránky.
 import { quizLook, PATTERNS } from './pastel.js';
 
