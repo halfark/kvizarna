@@ -65,6 +65,7 @@ api.get('/me', (req, res) => {
   res.json({
     user,
     guideSeen: Boolean(user && db.prepare('SELECT guide_seen FROM users WHERE id = ?').get(user.id)?.guide_seen),
+    demoOffered: Boolean(user && db.prepare('SELECT demo_offered FROM users WHERE id = ?').get(user.id)?.demo_offered),
     appName: config.appName,
     msLogin: msConfigured(),
     devLogin: devLoginAllowed(req),
@@ -72,6 +73,24 @@ api.get('/me', (req, res) => {
     subjects: config.subjects,
     gradeMax: config.gradeMax,
   });
+});
+
+// Ukázkový kvíz se všemi typy otázek: nabídne se každému učiteli jednou; přijetím dostane vlastní kopii a hned ji spustí.
+const demoQuiz = JSON.parse(fs.readFileSync(path.join(root, 'demo-quiz.json'), 'utf8'));
+const markDemoOffered = (userId) => db.prepare('UPDATE users SET demo_offered = ? WHERE id = ? AND demo_offered IS NULL').run(now(), userId);
+api.post('/me/demo-offer', requireTeacher, (req, res) => {
+  markDemoOffered(req.user.id);
+  res.json({ ok: true });
+});
+api.post('/demo', requireTeacher, (req, res) => {
+  markDemoOffered(req.user.id);
+  // Už ji má (a nesmazal ji)? Použijeme tu – opakované klikání nevyrobí hromadu kopií.
+  const existing = db.prepare('SELECT id FROM quizzes WHERE owner_id = ? AND title = ? ORDER BY id DESC LIMIT 1').get(req.user.id, demoQuiz.title);
+  if (existing) return res.json({ id: existing.id, existing: true });
+  const d = demoQuiz;
+  const id = insertQuiz({ ownerId: req.user.id, title: d.title, description: d.description, questions: normalizeQuestions(d.questions),
+    shared: false, subject: d.subject, grade: d.grade, gradeTo: d.gradeTo, lang: d.lang, tags: d.tags });
+  res.json({ id });
 });
 
 // Učitel průvodce prošel nebo zavřel – příště se už sám nenabídne (tlačítkem „❓ Průvodce“ jde otevřít kdykoli).

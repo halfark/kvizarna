@@ -1,4 +1,4 @@
-import { $, el, toast, SHAPES, clock, renderMedia, youtubeEmbed, YT_REFERRER, revealImage, renderWordcloud, keepAwake, preloadImage, motionSetting, setMotion, applyTheme, TEAMS, teamName, creditLine } from './common.js';
+import { $, el, toast, SHAPES, shapeIcon, clock, renderMedia, youtubeEmbed, YT_REFERRER, revealImage, renderWordcloud, keepAwake, preloadImage, motionSetting, setMotion, applyTheme, TEAMS, teamName, creditLine } from './common.js';
 import * as audio from './audio.js';
 import { t, setLang, lang, optionText } from './i18n.js';
 import { avatarEl } from './avatar.js';
@@ -147,6 +147,7 @@ function render() {
 
   renderControls(q);
   renderNotes(q);
+  renderSource(q);
   renderQa();
   const structure = `${s.phase}|${s.index}`;
   const fresh = structure !== lastStructure;
@@ -233,6 +234,18 @@ function renderNotes(q) {
     controls.before(box);
   }
   box.replaceChildren(el('b', {}, `📝 ${t('h.notes')}`), el('div', {}, q.notes));
+}
+
+// Zdroj informací – drobně dole nad ovládáním.
+function renderSource(q) {
+  let box = $('#hostSource');
+  const show = q?.source && s.phase !== 'lobby' && s.phase !== 'end';
+  if (!show) return box?.remove();
+  if (!box) {
+    box = el('div', { id: 'hostSource', class: 'host-source' });
+    controls.before(box);
+  }
+  box.textContent = `${t('h.source')}: ${q.source}`;
 }
 
 // Lobby překreslujeme jen při změně hráčů – jinak by se animace avatarů pořád restartovaly.
@@ -554,7 +567,7 @@ function answeredEl() {
 function optionTiles(q, { counts = null, solution = false } = {}) {
   return el('div', { class: 'answer-grid', style: { gridTemplateColumns: q.options.length > 4 ? '1fr 1fr 1fr' : '1fr 1fr' } },
     q.options.map((o, i) => el('div', { class: `answer opt-${i}${solution ? (o.correct ? ' correct' : ' dim') : ''}` },
-      el('span', { class: 'shape' }, SHAPES[i]), optionText(q, i),
+      shapeIcon(i), optionText(q, i),
       solution && o.correct ? el('span', { class: 'count' }, '✔') : null,
       counts ? el('span', { class: 'count' }, counts[i]) : null)));
 }
@@ -738,7 +751,7 @@ function results(q) {
     const bars = el('div', { class: 'bars' }, q.options.map((o, i) => el('div', { class: `bar opt-${i}${q.type !== 'poll' && !o.correct ? ' wrong' : ''}` },
       el('div', { class: 'num' }, `${st.counts?.[i] ?? 0}`),
       el('div', { class: 'fill', style: { height: `${((st.counts?.[i] ?? 0) / max) * 80}%` } }),
-      el('div', { class: 'lbl' }, SHAPES[i], q.type !== 'poll' && o.correct ? ' ✔' : ''))));
+      el('div', { class: 'lbl' }, shapeIcon(i), q.type !== 'poll' && o.correct ? ' ✔' : ''))));
     const small = m && q.type === 'reveal' ? el('div', { class: 'host-media', style: { maxHeight: '30vh' } }, m.node) : null;
     return [head, small, bars, optionTiles(q, { solution: q.type !== 'poll' })];
   }

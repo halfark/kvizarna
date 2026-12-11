@@ -185,6 +185,20 @@ export function toast(msg, isError = false) {
 }
 
 export const SHAPES = ['●', '▲', '■', '◆', '★', '⬢'];
+// Tvary odpovědí jako SVG – znaky ● ◆ jsou v různých fontech různě malé, takhle jsou všechny stejně velké a dobře viditelné.
+const SHAPE_PATHS = [
+  'M12 1.5a10.5 10.5 0 1 0 0 21a10.5 10.5 0 1 0 0-21z',
+  'M12 2 23 21.5H1z',
+  'M2.5 2.5h19v19h-19z',
+  'M12 .8 23.2 12 12 23.2.8 12z',
+  'M12 1l3.3 6.9 7.6 1-5.6 5.3 1.4 7.5L12 18l-6.7 3.7 1.4-7.5L1.1 8.9l7.6-1z',
+  'M6.8 2h10.4l5.6 10-5.6 10H6.8L1.2 12z',
+];
+export function shapeIcon(i) {
+  const s = el('span', { class: 'shape', 'aria-hidden': 'true' });
+  s.innerHTML = `<svg viewBox="0 0 24 24"><path fill="currentColor" d="${SHAPE_PATHS[i % SHAPE_PATHS.length]}"/></svg>`;
+  return s;
+}
 
 export const TYPE_INFO = {
   choice: { label: 'Výběr odpovědi', ico: '🔘', desc: 'Jedna nebo více správných možností' },

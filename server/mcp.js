@@ -52,6 +52,7 @@ const Question = z.object({
   media: z.object({ kind: z.enum(['image', 'video', 'audio', 'youtube']), url: z.string(), hidden: z.boolean().optional().describe('Jen youtube – bez obrazu, jen zvuk (např. poznej píseň); video se ukáže s výsledky') }).optional(),
   pin: z.object({ x: z.number(), y: z.number(), r: z.number() }).optional(),
   manualStart: z.boolean().optional(),
+  source: z.string().optional().describe('Zdroj informací v otázce/snímku (např. „Wikipedie: Moravský Beroun; morberoun.cz“) – na projektoru se ukáže malým písmem'),
 });
 
 const Subject = z.string().optional().describe(`Předmět, ideálně jeden z: ${config.subjects.join(', ')}`);

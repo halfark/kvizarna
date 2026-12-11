@@ -1,0 +1,126 @@
+{
+  "title": "🎓 Ukázkový kvíz – všechny typy otázek",
+  "description": "Ukázka všech 11 typů otázek na téma zimní sporty. Vyzkoušejte si ji sami na počítači (pohled projektoru), případně se připojte mobilem a uvidíte i pohled žáka. Kvíz můžete libovolně upravit, použít se třídou nebo smazat.",
+  "subject": "Tělesná výchova",
+  "grade": 5,
+  "gradeTo": 9,
+  "lang": "cs",
+  "tags": ["ukázka typů otázek", "zimní sporty"],
+  "questions": [
+    {
+      "type": "slide",
+      "text": "🎓 Ukázkový kvíz – všechny typy otázek",
+      "media": { "kind": "image", "url": "/img/ukazka/uvod.jpg", "credit": { "author": "Ola Matsson", "license": "CC BY 2.0", "source": "Wikimedia Commons", "link": "https://commons.wikimedia.org/wiki/File:Langrenn_i_Trysil.jpg" } },
+      "body": "Projdete si všech 11 typů otázek na téma zimní sporty. Na počítači vidíte pohled projektoru. Chcete-li vidět i pohled žáka, naskenujte mobilem QR kód (nebo otevřete adresu a zadejte PIN). Tlačítko 📝 Poznámky (klávesa N) u každé otázky vysvětlí, o jaký typ jde a k čemu se hodí.",
+      "notes": "Typ: SNÍMEK – prezentace s textem, obrázkem nebo videem. Žáci na něj nic neodpovídají. Pokračujte tlačítkem Další."
+    },
+    {
+      "type": "poll",
+      "text": "Který zimní sport máš nejraději?",
+      "time": 0,
+      "options": [{ "text": "Lyžování" }, { "text": "Bruslení" }, { "text": "Sáňkování" }, { "text": "Lední hokej" }, { "text": "Snowboarding" }, { "text": "Běžky" }],
+      "notes": "Typ: ANKETA – hlasování bez správné odpovědi a bez bodů. Výsledky se ukážou jako graf. Hodí se na zahřátí nebo zjištění názoru třídy."
+    },
+    {
+      "type": "choice",
+      "text": "Kde se konaly Zimní olympijské hry 2026?",
+      "time": 20,
+      "options": [{ "text": "Milán a Cortina d’Ampezzo", "correct": true }, { "text": "Turín" }, { "text": "Innsbruck" }, { "text": "Oslo" }],
+      "notes": "Typ: VÝBĚR ODPOVĚDI – jedna správná možnost (2–6 možností). Kdo odpoví správně a rychleji, dostane víc bodů."
+    },
+    {
+      "type": "choice",
+      "text": "Které z těchto sportů patří na zimní olympijské hry? (Vyber všechny správné)",
+      "time": 25,
+      "multi": true,
+      "options": [{ "text": "Biatlon", "correct": true }, { "text": "Curling", "correct": true }, { "text": "Skeleton", "correct": true }, { "text": "Plážový volejbal" }],
+      "notes": "Typ: VÝBĚR VÍCE ODPOVĚDÍ – stejný typ jako výběr odpovědi, jen se zaškrtnutím „více správných“. Žák vybere všechny a potvrdí."
+    },
+    {
+      "type": "truefalse",
+      "text": "Biatlon spojuje běh na lyžích se střelbou z malorážky.",
+      "time": 15,
+      "answer": true,
+      "notes": "Typ: PRAVDA / NEPRAVDA – žák rozhodne o tvrzení. Rychlé ověření, jestli třída rozumí faktu."
+    },
+    {
+      "type": "slide",
+      "text": "🥌 Jak se hraje curling?",
+      "media": { "kind": "youtube", "url": "https://www.youtube.com/watch?v=LDdlNazMOV0" },
+      "body": "Podívejte se na krátké video a pak odpovězte na otázku.",
+      "notes": "Typ: SNÍMEK S VIDEEM Z YOUTUBE – stačí vložit odkaz, jde nastavit i začátek a konec úseku. Video Olympic Games „Curling explained“ (1:26, anglicky – stačí sledovat obraz)."
+    },
+    {
+      "type": "choice",
+      "text": "Čím hráči curlingu ovlivňují, kam a jak daleko kámen dojede?",
+      "time": 20,
+      "manualStart": true,
+      "options": [{ "text": "Zametáním ledu před kamenem", "correct": true }, { "text": "Foukáním na kámen" }, { "text": "Magnetem pod ledem" }, { "text": "Kladivem na led" }],
+      "notes": "Tato otázka má zapnuté „Odpovídání spustím ručně“ – učitel nejdřív otázku přečte nebo pustí video a pak tlačítkem spustí odpovídání."
+    },
+    {
+      "type": "match",
+      "text": "Spoj fotografii se zimním sportem",
+      "time": 40,
+      "pairs": [
+        { "left": { "img": "/img/ukazka/skoky.jpg" }, "right": { "text": "Skoky na lyžích" } },
+        { "left": { "img": "/img/ukazka/biatlon.jpg" }, "right": { "text": "Biatlon" } },
+        { "left": { "img": "/img/ukazka/krasobrusleni.jpg" }, "right": { "text": "Krasobruslení" } },
+        { "left": { "img": "/img/ukazka/hokej.jpg" }, "right": { "text": "Lední hokej" } }
+      ],
+      "notes": "Typ: SPOJOVÁNÍ – 2–6 dvojic z textů i obrázků. Žák spojuje klepnutím nebo přetažením, body dostane poměrně podle správných dvojic. Fotografie (Wikimedia Commons): Sandro Halank (CC BY-SA 4.0), Steffen Prößdorf (CC BY-SA 4.0), Summer.rhyne (CC0), Paul Fisher (CC BY-SA 2.0)."
+    },
+    {
+      "type": "order",
+      "text": "Seřaď zimní olympijské hry od nejstarších po nejnovější",
+      "time": 40,
+      "items": ["Chamonix (Francie)", "Lillehammer (Norsko)", "Soči (Rusko)", "Milán a Cortina (Itálie)"],
+      "notes": "Typ: SEŘAZENÍ – žák seřadí položky (letopočty, postup, velikosti…). Body poměrně podle správně umístěných položek. Chamonix 1924, Lillehammer 1994, Soči 2014, Milán–Cortina 2026."
+    },
+    {
+      "type": "pin",
+      "text": "Klepni na mapě na pohoří, kde leží Sněžka – nejvyšší hora Česka",
+      "time": 30,
+      "points": "double",
+      "media": { "kind": "image", "url": "/img/ukazka/mapa-cr.png", "credit": { "author": "NordNordWest", "license": "CC BY-SA 3.0 de", "source": "Wikimedia Commons", "link": "https://commons.wikimedia.org/wiki/File:Czech_Republic_adm_location_map.svg" } },
+      "pin": { "x": 53.2, "y": 18.8, "r": 7, "aspect": 1.6431322207958923 },
+      "notes": "Typ: ŠPENDLÍK NA OBRÁZKU – žák klepne na místo v mapě, schématu nebo fotce. Tato otázka má dvojnásobné body. Správně: Krkonoše (Sněžka 1 603 m)."
+    },
+    {
+      "type": "reveal",
+      "text": "Který sport se skrývá na obrázku?",
+      "time": 30,
+      "media": { "kind": "image", "url": "/img/ukazka/curling.jpg", "credit": { "author": "Ralf Roletschek", "license": "CC BY-SA 3.0 at", "source": "Wikimedia Commons", "link": "https://commons.wikimedia.org/wiki/File:12-01-20-yog-674.jpg" } },
+      "reveal": { "cols": 6, "rows": 4 },
+      "options": [{ "text": "Curling", "correct": true }, { "text": "Lední hokej" }, { "text": "Krasobruslení" }, { "text": "Rychlobruslení" }],
+      "notes": "Typ: ODHALOVÁNÍ OBRÁZKU – obrázek se postupně odkrývá po dlaždicích. Kdo pozná dřív, získá víc bodů."
+    },
+    {
+      "type": "text",
+      "text": "Jak se jmenuje gumový kotouč, se kterým se hraje lední hokej?",
+      "time": 25,
+      "accepted": ["puk", "puck"],
+      "notes": "Typ: NAPIŠ ODPOVĚĎ – žák napíše krátkou odpověď. Nezáleží na velkých písmenech ani diakritice, u delších slov se toleruje jeden překlep."
+    },
+    {
+      "type": "wordcloud",
+      "text": "Napiš jedno slovo, které tě napadne, když se řekne zimní olympiáda",
+      "time": 0,
+      "maxWords": 1,
+      "notes": "Typ: MYŠLENKOVÁ MAPA – z odpovědí třídy vznikne mrak slov, častější slova jsou větší. Skvělé na brainstorming."
+    },
+    {
+      "type": "open",
+      "text": "Který zimní sport bys chtěl/a vyzkoušet a proč?",
+      "time": 0,
+      "maxAnswers": 2,
+      "notes": "Typ: OTEVŘENÁ OTÁZKA – delší odpovědi na nástěnce. Odpovědi můžete schvalovat a žáci pro ně mohou hlasovat 👍."
+    },
+    {
+      "type": "slide",
+      "text": "🎉 Hotovo – teď to zkuste se třídou!",
+      "body": "Kvíz najdete v Moje kvízy – můžete ho upravit, použít se třídou nebo smazat. Vlastní kvíz vytvoříte tlačítkem ＋ Vytvořit: ručně, s pomocí AI nebo z prezentace v PowerPointu.",
+      "notes": "Po posledním snímku tlačítkem Vyhlásit výsledky uvidíte i závěrečné stupně vítězů."
+    }
+  ]
+}

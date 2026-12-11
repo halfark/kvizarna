@@ -1,4 +1,4 @@
-import { $, el, api, toast, SHAPES, clock, revealImage, renderWordcloud, keepAwake, preloadImage, applyTheme, TEAMS, teamName, creditLine, noPinchZoom } from './common.js';
+import { $, el, api, toast, SHAPES, shapeIcon, clock, revealImage, renderWordcloud, keepAwake, preloadImage, applyTheme, TEAMS, teamName, creditLine, noPinchZoom } from './common.js';
 noPinchZoom();
 import { t, tn, setLang, lang, optionText } from './i18n.js';
 import { ANIMALS, COLORS, EYES, ACCS, NECKS, avatarEl, avatarSvg, randomAvatar, normalizeAvatar } from './avatar.js';
@@ -248,7 +248,7 @@ function optionButtons(q, onPick, { multi = false } = {}) {
       if (!multi) return onPick(i);
       chosen.has(i) ? chosen.delete(i) : chosen.add(i);
       b.classList.toggle('selected', chosen.has(i));
-    } }, el('span', { class: 'shape' }, SHAPES[i]), withText ? optionText(q, i) : null);
+    } }, shapeIcon(i), withText ? optionText(q, i) : null);
     return b;
   });
   grid.append(...buttons);

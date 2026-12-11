@@ -24,6 +24,15 @@ async function call(params) {
   return res.json();
 }
 
+/** Autor z pole Artist. Někdo tam má místo jména poznámku („I would appreciate being notified…“) – pak vezmeme uživatelské jméno z odkazu. */
+export function author(html) {
+  const text = plain(html);
+  const user = String(html || '').match(/(?:User:|EmailUser\/)([^"'/#?&]+)/);
+  const name = user ? decodeURIComponent(user[1]).replace(/_/g, ' ').trim() : '';
+  if (name && (text.length > 60 || /appreciate|notif|my work|personal gallery/i.test(text))) return name;
+  return text || name || 'neznámý autor';
+}
+
 /** Údaje o obrázku: náhled, zdroj a údaje pro uvedení autora. */
 function describe(p, width) {
   const i = p.imageinfo?.[0];
@@ -35,7 +44,7 @@ function describe(p, width) {
     width: i.width, height: i.height, size: i.size, gif: i.mime === 'image/gif',
     name: plain(m.ObjectName?.value || p.title.replace(/^File:/, '').replace(/\.[a-z]+$/i, ''), 100),
     credit: {
-      author: plain(m.Artist?.value) || 'neznámý autor',
+      author: author(m.Artist?.value),
       license: plain(m.LicenseShortName?.value, 40) || 'viz zdroj',
       source: 'Wikimedia Commons',
       link: i.descriptionurl || `https://commons.wikimedia.org/wiki/${encodeURIComponent(p.title)}`,

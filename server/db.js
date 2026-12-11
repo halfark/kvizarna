@@ -124,6 +124,8 @@ if (!quizCols.includes('tags')) db.exec("ALTER TABLE quizzes ADD COLUMN tags TEX
 // Kdy učitel viděl (nebo odmítl) průvodce – při prvním přihlášení se mu nabídne.
 const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
 if (!userCols.includes('guide_seen')) db.exec('ALTER TABLE users ADD COLUMN guide_seen INTEGER');
+// Kdy se učiteli nabídl ukázkový kvíz se všemi typy otázek (nabízí se jednou, pak je v nabídce ＋ Vytvořit).
+if (!userCols.includes('demo_offered')) db.exec('ALTER TABLE users ADD COLUMN demo_offered INTEGER');
 // Sebehodnocení žáka na konci kvízu (pod 90 %): co může zlepšit, čemu nerozumí, otázka učiteli. Není anonymní – učitel má komu pomoct.
 db.exec(`CREATE TABLE IF NOT EXISTS reflections (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,

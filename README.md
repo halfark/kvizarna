@@ -15,6 +15,11 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
 - **Učitelé** se přihlašují účtem Microsoft 365 (Entra ID) vaší školy.
 - **Obrázky z Wikimedia Commons**: v editoru tlačítko 🔍 Wikimedia Commons – vyhledá volně použitelné fotografie a kresby,
   stáhne vybranou na server a pod obrázkem uvádí autora a licenci. Přepínač „Jen animované GIFy“ hledá GIFy (do 8 MB). Nepotřebuje klíč, jen přístup serveru do internetu.
+- **Ukázkový kvíz**: každému učiteli se jednou nabídne (u nového po průvodci) ukázkový kvíz se všemi 11 typy otázek –
+  dostane vlastní kopii a hned ji spustí na projektoru; stačí počítač, mobilem uvidí i pohled žáka. Později je v nabídce ＋ Vytvořit kvíz.
+  Obsah je v `server/demo-quiz.json`, obrázky v `public/img/ukazka/`.
+- **Zdroj informací**: u každé otázky a snímku lze v editoru vyplnit „Zdroj informací“ – na projektoru se ukáže malým písmem dole
+  (např. „Wikipedie: Moravský Beroun; Kudy z nudy“). Umí ho vyplnit i AI přes konektor (pole `source`).
 - **Typy otázek**: výběr odpovědi (i více správných), pravda/nepravda, seřazení, spojování dvojic (texty i obrázky,
   body poměrně za správné dvojice), špendlík na obrázku,
   odhalování obrázku (dlaždice mizí s časem), napsaná odpověď (tolerance diakritiky a překlepu), word cloud, anketa, snímek.

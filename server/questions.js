@@ -14,6 +14,7 @@ import crypto from 'node:crypto';
    body:     text                         – slide
    full:     bool                         – slide: obrázek přes celou plochu (snímek z PowerPointu)
    notes:    text                         – poznámky pro učitele (žáci je nevidí)
+   source:   text                         – zdroj informací (na projektoru malým písmem)
    reveal:   { cols, rows }               – reveal (mřížka dlaždic)
  }
 */
@@ -58,6 +59,8 @@ export function normalizeQuestion(q) {
   if (!SCORED.has(type)) out.points = 'none';
   const notes = str(q.notes, 3000).trim();
   if (notes) out.notes = notes;
+  const source = str(q.source, 400).replace(/\s+/g, ' ').trim();
+  if (source) out.source = source;
 
   switch (type) {
     case 'choice':

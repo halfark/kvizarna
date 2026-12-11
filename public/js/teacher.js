@@ -32,10 +32,18 @@ async function init() {
   const guide = () => openGuide({
     // Až po doběhnutí kliknutí – jinak by nabídku hned zavřel obecný „klik jinam“.
     onCreate: () => setTimeout(() => { $('#createMenu').open = true; $('#createMenu').scrollIntoView({ block: 'nearest' }); }),
-    onClose: () => { if (!me.guideSeen) { me.guideSeen = true; api('/me/guide', { body: {} }).catch(() => {}); } },
+    onClose: () => {
+      if (!me.guideSeen) { me.guideSeen = true; api('/me/guide', { body: {} }).catch(() => {}); }
+      if (!me.demoOffered) offerDemo();
+    },
   });
   $('#btnGuide').onclick = guide;
-  if (!me.guideSeen && !continuePin) guide();
+  $('#btnDemo').onclick = () => { $('#createMenu').open = false; offerDemo(); };
+  // Nový učitel dostane nejdřív průvodce (ukázka se nabídne po jeho zavření), ostatní rovnou nabídku ukázky – každý jen jednou.
+  if (!continuePin) {
+    if (!me.guideSeen) guide();
+    else if (!me.demoOffered) offerDemo();
+  }
 
   const providerSel = $('#aiProvider');
   for (const p of me.ai.providers) providerSel.append(el('option', { value: p.id, selected: p.id === me.ai.default }, p.label));
@@ -603,6 +611,35 @@ async function openReflections(g) {
       : el('p', { class: 'muted' }, 'Žádná sebehodnocení.')),
     el('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '1em' } }, el('button', { class: 'btn', autofocus: true, onclick: () => dlg.close() }, 'Zavřít')));
   dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+/** Nabídka ukázkového kvízu se všemi typy otázek – učitel dostane vlastní kopii a hned ji spustí na projektoru. */
+function offerDemo() {
+  if ($('#demoDlg')) return;
+  const mark = () => { if (!me.demoOffered) { me.demoOffered = true; api('/me/demo-offer', { body: {} }).catch(() => {}); } };
+  const go = el('button', { class: 'btn', autofocus: true, onclick: async () => {
+    go.disabled = true;
+    go.textContent = 'Připravuji…';
+    try {
+      const { id } = await api('/demo', { body: {} });
+      me.demoOffered = true;
+      location.href = `/host.html?quiz=${id}&manual=1&feedback=0`;
+    } catch (e) { go.disabled = false; go.textContent = '▶ Vyzkoušet ukázku'; toast(e.message); }
+  } }, '▶ Vyzkoušet ukázku');
+  const dlg = el('dialog', { id: 'demoDlg', class: 'demo-dlg' },
+    el('h2', {}, '🎓 Chcete si vyzkoušet ukázkový kvíz?'),
+    el('p', {}, 'Krátký kvíz o zimních sportech vám předvede ', el('b', {}, 'všech 11 typů otázek'),
+      ' – anketu, výběr odpovědi, spojování, špendlík na mapě, myšlenkovou mapu, video a další.'),
+    el('ul', { class: 'demo-list' },
+      el('li', {}, '💻 ', el('b', {}, 'Stačí vám tento počítač'), ' – uvidíte, co se promítá na projektoru, a kvízem se proklikáte sami.'),
+      el('li', {}, '📱 ', el('b', {}, 'Chcete vidět i pohled žáka?'), ' Připojte se mobilem – naskenujte QR kód z projektoru nebo zadejte PIN.'),
+      el('li', {}, '📝 U každé otázky tlačítko ', el('b', {}, 'Poznámky'), ' vysvětlí, o jaký typ jde a k čemu se hodí.')),
+    el('p', { class: 'muted' }, 'Kvíz se uloží do Moje kvízy – můžete ho upravit, použít se třídou nebo smazat. Později ho najdete i v nabídce ＋ Vytvořit kvíz.'),
+    el('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '1em', gap: '.6em' } },
+      el('button', { class: 'btn ghost', onclick: () => dlg.close() }, 'Teď ne'), go));
+  dlg.addEventListener('close', () => { mark(); dlg.remove(); });
   document.body.append(dlg);
   dlg.showModal();
 }

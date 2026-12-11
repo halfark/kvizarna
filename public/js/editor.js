@@ -1,4 +1,4 @@
-import { $, el, api, loadTeacher, toast, SHAPES, TYPE_INFO, renderMedia, guessMediaKind, revealImage, metaPicker, tagsPicker, gradeLabel, shrinkImage } from './common.js';
+import { $, el, api, loadTeacher, toast, SHAPES, shapeIcon, TYPE_INFO, renderMedia, guessMediaKind, revealImage, metaPicker, tagsPicker, gradeLabel, shrinkImage } from './common.js';
 import { importPresentation, PRESENTATION_ACCEPT } from './slides-import.js';
 import { PASTEL_HUES, PATTERNS, quizLook, randomLook } from './pastel.js';
 
@@ -262,7 +262,7 @@ function optionsEditor(q, { correctToggle = true, max = 6, fixed = false } = {})
     box.replaceChildren(el('label', {}, correctToggle ? 'Možnosti (zaškrtněte správné)' : 'Možnosti'),
       ...q.options.map((o, i) => el('div', { class: `opt-row opt-${i}` },
         el('span', { class: 'swatch' }),
-        el('span', { class: 'shape' }, SHAPES[i]),
+        shapeIcon(i),
         el('input', { type: 'text', value: o.text, maxlength: 200, disabled: fixed, placeholder: `Možnost ${i + 1}`, oninput: (e) => { o.text = e.target.value; changed(); } }),
         correctToggle ? el('input', { type: 'checkbox', checked: o.correct, title: 'Správná odpověď', onchange: (e) => {
           if (!q.multi && e.target.checked) q.options.forEach((x) => (x.correct = false));
@@ -458,6 +458,8 @@ function renderEdit() {
       el('label', { class: 'inline' }, el('input', { type: 'checkbox', checked: q.manualStart, onchange: (e) => { q.manualStart = e.target.checked; changed(); } }),
         'Odpovídání spustím ručně (např. po přehrání videa)')));
   }
+  parts.push(field('Zdroj informací (na projektoru se ukáže malým písmem dole)',
+    textInput(q, 'source', { max: 400, placeholder: 'Např. Wikipedie: Moravský Beroun; www.morberoun.cz' })));
   parts.push(field('Poznámky pro učitele (žáci je neuvidí, na projektoru je ukáže klávesa N)',
     textInput(q, 'notes', { multiline: true, rows: 2, max: 3000, placeholder: 'Co říct, na co se zeptat…' })));
   ed.replaceChildren(...parts);
