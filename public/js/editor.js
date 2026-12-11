@@ -78,7 +78,7 @@ function lookPicker() {
             Object.entries(PATTERNS).map(([k, v]) => el('button', { type: 'button', class: `chip${look.pattern === k ? ' active' : ''}`, onclick: () => set({ pattern: k }) },
               `${v.glyphs[0]} ${v.label}`)),
             el('button', { type: 'button', class: 'chip', title: 'Náhodný vzhled', onclick: () => set(randomLook()) }, '🎲 Náhodně')))),
-      el('div', { class: 'muted', style: { fontSize: '.85em', marginTop: '.3em' } }, 'Projeví se na projektoru i telefonech žáků v motivu 🎨 Pastelový a na kartě kvízu v knihovně.'));
+      el('div', { class: 'muted', style: { fontSize: '.85em', marginTop: '.3em' } }, 'Projeví se na projektoru i mobilních zařízeních žáků v motivu 🎨 Pastelový a na kartě kvízu v knihovně.'));
   };
   draw();
   return box;

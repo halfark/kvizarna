@@ -31,7 +31,7 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
 - **Animace i na školních počítačích**: Windows s vypnutými „Animačními efekty“ hlásí prohlížeči (Edge, Chrome) „omezit pohyb“;
   projektor přesto animuje. V nastavení projektoru (🔊) jde zvolit „podle systému“ nebo animace vypnout.
 - **Ovládání v angličtině** u anglických kvízů (automaticky u předmětu Anglický jazyk, nebo ručně v editoru).
-- **Instalace na plochu** telefonu, tabletu i počítače (Android, iOS). Ikony se generují příkazem `node scripts/make-icons.mjs`.
+- **Instalace na plochu** mobilního zařízení i počítače (Android, iOS). Ikony se generují příkazem `node scripts/make-icons.mjs`.
 - **Režim prezentace**: bez časomíry, krokování šipkami ←/→, pruh průběhu, živé výsledky anket a word cloudu.
   Když prezentace obsahuje bodované otázky, žáci sbírají body a na konci jsou stupně vítězů; jinak poděkování s avatary všech.
 - **Import prezentace z PowerPointu** (.pptx, .ppt, .odp) nebo PDF: každý snímek se převede na obrázek ve stejném vzhledu,
@@ -41,19 +41,20 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
 - **Zpětná vazba žáků** na konci kvízu i prezentace: smajlík 1–5 a nepovinný vzkaz učiteli. Je **anonymní**, proto vzkazy
   učitel nejdřív schválí (na kartě kvízu „💬 Zpětná vazba · N ke schválení“); projektor ukazuje jen průměr a počet vzkazů,
   kolegové u sdíleného kvízu vidí jen schválené vzkazy. Na kartě kvízu je i počet spuštění.
-- **Berounská koulovaná** (❄️): 3D týmová sněhová bitva na telefonech. Žáci běhají po zasněžené aréně, koule získávají
+- **Berounská koulovaná** (❄️): 3D týmová sněhová bitva na mobilních zařízeních. Žáci běhají po zasněžené aréně, koule získávají
   správnými odpověďmi a koulují soupeře; projektor ukazuje celou arénu a skóre týmů. **Arény**: Zasněžené náměstí,
   Lesní mýtina, Zamrzlý rybník, Školní dvůr, Sněhové bludiště, Sněhové závěje a pokaždé jiná náhodně vygenerovaná –
   učitel vybere při spuštění, nebo nechá 🎲 Překvapení. Do hry lze vybrat **víc sad kvízů**
-  najednou (společný balík otázek). Hra potřebuje WebGL (všechny běžné telefony a prohlížeče).
+  najednou (společný balík otázek). Hra potřebuje WebGL (všechna běžná mobilní zařízení a prohlížeče).
 - **Týmy** (2–4) v kvízu, prezentaci i koulované – automaticky, nebo si žáci vyberou v lobby. V kvízu rozhoduje průměr bodů na hráče.
-- **Dotazy žáků (Q&A)**: dotazy z telefonu s hlasováním 👍, schvalování, zvýraznění na projektoru (klávesa D).
+- **Dotazy žáků (Q&A)**: dotazy z mobilního zařízení s hlasováním 👍, schvalování, zvýraznění na projektoru (klávesa D).
 - **Lobby**: emoji reakce, sněhové koule po spolužácích na projektoru a šatna avatara.
 - **Pastelový vzhled kvízu**: každý kvíz má vlastní pastelovou barvu a vzor pozadí (kytičky, hvězdičky, srdíčka…) –
-  na kartě v knihovně, na projektoru i telefonech. Vzhled se přidělí sám a v editoru jde změnit (🎲 Náhodně).
+  na kartě v knihovně, na projektoru i mobilních zařízeních. Vzhled se přidělí sám a v editoru jde změnit (🎲 Náhodně).
 - **Řízení otázek**: automaticky (časovač), bez časovače, nebo ✋ ručně – otázka neskončí sama ani když odpoví všichni
   (např. ať dohraje video). Přepíná se při spuštění i během hry. Kvíz jde kdykoli ukončit tlačítkem 🏆 Vyhlásit výsledky.
-- **Motivy** projektoru a telefonů (🎨 Pastelový – výchozí, Klasický, 🎄 Vánoce – sníh na tlačítkách a sněžení na úvodní obrazovce, Zima, Les, Vesmír, Moře, Podzim) a **tmavý režim** stránek učitele.
+- **Motivy** projektoru a mobilních zařízení (🎨 Pastelový – výchozí, Klasický, 🎄 Vánoce – sníh na tlačítkách a sněžení na úvodní obrazovce, Zima, Les, Vesmír, Moře, Podzim) a **tmavý režim** stránek učitele.
+- **Průvodce pro učitele** (❓ Průvodce v horní liště): obrázková prohlídka – jak vytvořit kvíz, typy otázek, média, spuštění se třídou a zařízení (školní PC s ikonkou na ploše, tablety, projektor, mobilní zařízení žáků). Při prvním přihlášení učitele se nabídne sám.
 - **Úvodní obrazovka** s logem školy (`public/img/logo-skoly.jpg`) a číslem verze aplikace.
 - **Statistiky používání** (záložka Statistiky): hry, účasti, úspěšnost, hodnocení, trendy po týdnech; správce za celou školu.
 - **AI generování** přes vlastní AI každého učitele (ChatGPT, Claude, Gemini…) – kopírováním nebo přímým propojením (MCP).
@@ -181,7 +182,7 @@ a odhalování obrázku s možnostmi.
 - Arény zdobí stavby Moravského Berouna: kostel Nanebevzetí Panny Marie, radnice s podloubím, Immaculata,
   Křížový vrch s kaplí, kamenný železniční most, hora Slunečná a tabule „Moravský Beroun“.
 - Zásah = 1 bod pro tým, třetí zásah soupeře ho na 4 s zmrazí (+2 body) a pak se objeví na základně svého týmu.
-- Telefon ukazuje arénu z nadhledu kolem vlastní postavičky (sever je vždy nahoře). Palcem v levé polovině
+- Mobilní zařízení ukazuje arénu z nadhledu kolem vlastní postavičky (sever je vždy nahoře). Palcem v levé polovině
   obrazovky se objeví joystick, klepnutí do hřiště hodí kouli přesně tam, tlačítko ❄️ hodí na soupeře v červeném
   kroužku (podržením opakovaně), 📚 otevře otázky. Na počítači WASD/šipky, kliknutí myší hází, mezerník hází na cíl, E otázky.
 - Hraje se v týmech (2–4), nebo **všichni proti všem** – každý sám za sebe, objevuje se na volném místě daleko od ostatních.
@@ -191,13 +192,13 @@ a odhalování obrázku s možnostmi.
 - Tažením prstu po hřišti se míří s ukázkou dráhy koule. Za 3 správné odpovědi v řadě dostane žák speciální kouli
   (💣 velká, 🔱 trojitá, 🧊 ledová), tlačítkem 🌀 uhýbá, zásah z dálky nad 14 m dává bod navíc.
 - Za hráči zůstávají ve sněhu stopy. Kdo přijde o všechny životy, spadne do sněhu a dělá andělíčka. Kdo stojí těsně
-  za hradbou, bednou, kládou, kašnou, iglú, závějí, keřem či sněhulákem, toho soupeři na telefonu nevidí (🙈 Schovaný).
+  za hradbou, bednou, kládou, kašnou, iglú, závějí, keřem či sněhulákem, toho soupeři na svém zařízení nevidí (🙈 Schovaný).
 - Postavičky jsou malé, ale zásahová zóna je větší než postavička, takže se dá trefit i na malém displeji.
-- Na slabším telefonu se samo sníží rozlišení scény; statické objekty jsou sloučené, aby se kreslilo co nejméně.
+- Na slabším zařízení se samo sníží rozlišení scény; statické objekty jsou sloučené, aby se kreslilo co nejméně.
 - Server hlídá rychlost pohybu, překážky i počet koulí, takže podvádění úpravou stránky nepomůže.
 - Arény jsou popsané v `public/js/snow-map.js` (sdílí je server i prohlížeč) a nemusí být souměrné. Kolem všech
   základen je vždy volno a z každé základny se dá dojít ke všem ostatním – náhodnou arénu generátor kontroluje sám
-  a ze stejného semínka ji postaví server i všechny telefony stejně.
+  a ze stejného semínka ji postaví server i všechna mobilní zařízení stejně.
 
 ## Ovládání projektoru
 

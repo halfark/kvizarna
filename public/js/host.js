@@ -369,7 +369,7 @@ function renderQa() {
     el('div', { class: 'row', style: { gap: '.3em' } }, mode('visible', 'Zobrazovat hned'), mode('approve', 'Schvalovat'),
       el('span', { style: { flex: 1 } }),
       el('label', { class: 'inline', style: { margin: 0, fontSize: '.85em' } }, el('input', { type: 'checkbox', checked: qaNames, onchange: (e) => { qaNames = e.target.checked; renderQa(); } }), 'jména')),
-    el('div', { class: 'muted', style: { fontSize: '.85em' } }, 'Žáci posílají dotazy z telefonu tlačítkem ❓ a hlasují 👍. 📌 ukáže dotaz velce na projektoru.'),
+    el('div', { class: 'muted', style: { fontSize: '.85em' } }, 'Žáci posílají dotazy z mobilního zařízení tlačítkem ❓ a hlasují 👍. 📌 ukáže dotaz velce na projektoru.'),
     el('div', { class: 'qa-list' }, items.length ? items.map((x) => el('div', { class: `qa-item ${x.status}${qa.spotlight === x.id ? ' spot' : ''}` },
       el('div', { class: 'qa-text' }, x.text),
       el('div', { class: 'qa-foot' },

@@ -3,6 +3,7 @@ import { importPresentation, PRESENTATION_ACCEPT } from './slides-import.js';
 import { installButton } from './install.js';
 import { quizLook, PATTERNS } from './pastel.js';
 import { ARENA_CHOICES } from './snow-map.js';
+import { openGuide } from './guide.js';
 
 installButton($('#btnInstall'));
 $('#darkSlot').replaceWith(darkToggle());
@@ -27,6 +28,14 @@ async function init() {
   }
   $('#who').textContent = `${me.user.name} (${{ teacher: 'učitel', admin: 'správce' }[me.user.role] || me.user.role})`;
   if (me.user.role === 'admin') { $('#tabUsers').classList.remove('hidden'); setupNotices(); }
+  // Průvodce: při prvním přihlášení se nabídne sám, jinak tlačítkem „❓ Průvodce“.
+  const guide = () => openGuide({
+    // Až po doběhnutí kliknutí – jinak by nabídku hned zavřel obecný „klik jinam“.
+    onCreate: () => setTimeout(() => { $('#createMenu').open = true; $('#createMenu').scrollIntoView({ block: 'nearest' }); }),
+    onClose: () => { if (!me.guideSeen) { me.guideSeen = true; api('/me/guide', { body: {} }).catch(() => {}); } },
+  });
+  $('#btnGuide').onclick = guide;
+  if (!me.guideSeen && !continuePin) guide();
 
   const providerSel = $('#aiProvider');
   for (const p of me.ai.providers) providerSel.append(el('option', { value: p.id, selected: p.id === me.ai.default }, p.label));

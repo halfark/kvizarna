@@ -384,48 +384,141 @@ function orderUI(q, send) {
 }
 
 /**
- * Spojování: klepnutím vlevo vyberu položku, klepnutím vpravo ji spojím; každá dvojice má svou barvu a číslo.
- * Klepnutí na spojenou položku spojení zruší. Odesílá se index pravé položky (původní) pro každou levou.
+ * Spojování: položku vlevo spojím s dvojicí vpravo klepnutím (vlevo, pak vpravo) nebo přetažením jedné na druhou.
+ * Spojené dvojice propojí barevný řetěz s číslem; klepnutím na řetěz (nebo na ✕) se spojení zruší.
+ * Odesílá se index pravé položky (původní) pro každou levou.
  */
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const svgEl = (tag, attrs = {}) => { const n = document.createElementNS(SVG_NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
+const chainPath = (a, b) => { const dx = Math.max(30, (b.x - a.x) / 2); return `M${a.x},${a.y} C${a.x + dx},${a.y} ${b.x - dx},${b.y} ${b.x},${b.y}`; };
+
 function matchUI(q, send) {
   const link = q.left.map(() => null);     // link[levá] = pozice v q.right
   let sel = 0;
+  const wrap = el('div', { class: 'match-wrap' });
   const grid = el('div', { class: 'match-grid' });
+  const svg = svgEl('svg', { class: 'match-chains', 'aria-hidden': 'true' });
+  const cuts = el('div', { class: 'match-cuts' });
+  wrap.append(grid, svg, cuts);
   // Odpověď: pro každou dvojici (podle původního indexu levé strany) původní index přiřazené pravé strany.
   const answer = () => { const a = q.left.map(() => -1); link.forEach((j, k) => { a[q.left[k].i] = q.right[j].i; }); return a; };
   const btn = el('button', { class: 'btn big', disabled: true, onclick: () => send(answer()) }, t('match.confirm'));
-  const face = (it) => [it.img ? el('img', { src: it.img, alt: '' }) : null, it.text ? el('span', {}, it.text) : null];
+  const face = (it) => [it.img ? el('img', { src: it.img, alt: '', draggable: 'false', onload: () => chains() }) : null, it.text ? el('span', {}, it.text) : null];
   // Popisek pro čtečky obrazovky: text položky, u samotného obrázku „obrázek N“, a číslo dvojice, je-li spojená.
   const label = (it, n, pair) => `${it.text || t('match.img', { n: n + 1 })}${pair >= 0 ? ` – ${t('match.pair', { n: pair + 1 })}` : ''}`;
-  const draw = () => {
-    const leftOf = (j) => link.indexOf(j);
+  const leftOf = (j) => link.indexOf(j);
+  const connect = (i, j) => {
+    const prev = leftOf(j);
+    if (prev >= 0) link[prev] = null;
+    link[i] = j;
+    const next = link.findIndex((x, k) => x == null && k !== i);
+    sel = next >= 0 ? next : null;
+    navigator.vibrate?.(15);
+    draw();
+  };
+  const unlink = (i) => { link[i] = null; sel = i; draw(); };
+
+  // Řetězy mezi spojenými položkami (SVG přes mřížku) + tlačítko ✕ uprostřed každého.
+  const items = () => ({ L: [...grid.querySelectorAll('.match-item[data-side=L]')], R: [...grid.querySelectorAll('.match-item[data-side=R]')] });
+  const anchor = (node, side) => {
+    const w = wrap.getBoundingClientRect(), r = node.getBoundingClientRect();
+    return { x: (side === 'L' ? r.right : r.left) - w.left, y: r.top + r.height / 2 - w.top };
+  };
+  function chains() {
+    const { L, R } = items();
+    const w = wrap.getBoundingClientRect();
+    svg.setAttribute('viewBox', `0 0 ${w.width} ${w.height}`);
+    svg.replaceChildren();
+    cuts.replaceChildren();
+    link.forEach((j, i) => {
+      if (j == null || !L[i] || !R[j]) return;
+      const a = anchor(L[i], 'L'), b = anchor(R[j], 'R'), d = chainPath(a, b);
+      const g = svgEl('g', { class: `chain m-${i}` });
+      const hit = svgEl('path', { d, class: 'chain-hit' });
+      hit.addEventListener('click', () => unlink(i));
+      g.append(svgEl('path', { d, class: 'chain-links' }), svgEl('path', { d, class: 'chain-holes' }), hit,
+        svgEl('circle', { cx: a.x, cy: a.y, r: 6, class: 'chain-end' }), svgEl('circle', { cx: b.x, cy: b.y, r: 6, class: 'chain-end' }));
+      svg.append(g);
+      // ✕ na řetězu – u každé dvojice jinde po délce, aby se u křížících se řetězů nepřekrývaly.
+      const at = hit.getPointAtLength(hit.getTotalLength() * [0.5, 0.3, 0.7, 0.4, 0.6, 0.22][i % 6]);
+      cuts.append(el('button', { type: 'button', class: `match-cut m-${i}`, style: `left:${at.x}px;top:${at.y}px`,
+        'aria-label': t('match.unlink', { n: i + 1 }), onclick: () => unlink(i) }, '✕'));
+    });
+  }
+
+  // Přetahování: z levé položky na pravou (nebo naopak); během tahu vede k prstu „natahovaný“ řetěz.
+  let drag = null, justDragged = false;
+  const itemAt = (x, y) => document.elementFromPoint(x, y)?.closest?.('.match-item');
+  function onDown(e) {
+    const node = e.currentTarget;
+    drag = { node, side: node.dataset.side, idx: Number(node.dataset.idx), x: e.clientX, y: e.clientY, moved: false, line: null, over: null };
+  }
+  function onMove(e) {
+    if (!drag) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return;
+    e.preventDefault();
+    if (!drag.moved) {
+      drag.moved = true;
+      drag.node.classList.add('dragging');
+      const color = drag.side === 'L' ? `m-${drag.idx}` : link.includes(drag.idx) ? `m-${leftOf(drag.idx)}` : 'm-new';
+      drag.line = svgEl('g', { class: `chain chain-live ${color}` });
+      drag.line.append(svgEl('path', { class: 'chain-links' }), svgEl('path', { class: 'chain-holes' }));
+      svg.append(drag.line);
+    }
+    const w = wrap.getBoundingClientRect();
+    const a = anchor(drag.node, drag.side), p = { x: e.clientX - w.left, y: e.clientY - w.top };
+    const d = drag.side === 'L' ? chainPath(a, p) : chainPath(p, a);
+    for (const path of drag.line.children) path.setAttribute('d', d);
+    const over = itemAt(e.clientX, e.clientY);
+    const target = over && over.dataset.side !== drag.side ? over : null;
+    if (target !== drag.over) { drag.over?.classList.remove('drop'); target?.classList.add('drop'); drag.over = target; }
+  }
+  function onUp() {
+    // Otázka už skončila – úklid posluchačů na okně.
+    if (!wrap.isConnected) { window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); return; }
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    d.node.classList.remove('dragging');
+    d.over?.classList.remove('drop');
+    d.line?.remove();
+    if (!d.moved) return;
+    justDragged = true;
+    setTimeout(() => { justDragged = false; });
+    if (d.over) {
+      const o = Number(d.over.dataset.idx);
+      d.side === 'L' ? connect(d.idx, o) : connect(o, d.idx);
+    }
+  }
+  wrap.addEventListener('pointermove', onMove);
+  window.addEventListener('pointerup', onUp);
+  window.addEventListener('pointercancel', onUp);
+
+  const item = (side, idx, it, pair, extra, onTap) => {
+    const n = el('button', {
+      type: 'button', class: `match-item${pair >= 0 ? ` linked m-${pair}` : ''}${extra}`, 'data-side': side, 'data-idx': idx,
+      'aria-label': label(it, idx, pair), onclick: () => { if (!justDragged) onTap(); },
+    }, pair >= 0 ? el('b', { class: 'match-n' }, pair + 1) : null, ...face(it));
+    n.addEventListener('pointerdown', onDown);
+    return n;
+  };
+  function draw() {
     grid.replaceChildren(
-      el('div', { class: 'match-col' }, q.left.map((it, i) => el('button', {
-        class: `match-item${link[i] != null ? ` linked m-${i}` : ''}${sel === i ? ' sel' : ''}`,
-        'aria-label': label(it, i, link[i] != null ? i : -1), 'aria-pressed': String(sel === i),
-        onclick: () => { if (link[i] != null) link[i] = null; sel = i; draw(); },
-      }, link[i] != null ? el('b', { class: 'match-n' }, i + 1) : null, ...face(it)))),
+      el('div', { class: 'match-col' }, q.left.map((it, i) => item('L', i, it, link[i] != null ? i : -1, sel === i ? ' sel' : '',
+        () => { if (link[i] != null) link[i] = null; sel = i; draw(); }))),
       el('div', { class: 'match-col' }, q.right.map((it, j) => {
         const i = leftOf(j);
-        return el('button', {
-          class: `match-item${i >= 0 ? ` linked m-${i}` : ''}`,
-          'aria-label': label(it, j, i),
-          onclick: () => {
-            if (sel != null) {
-              const prev = leftOf(j);
-              if (prev >= 0) link[prev] = null;
-              link[sel] = j;
-              const next = link.findIndex((x, k) => x == null && k !== sel);
-              sel = next >= 0 ? next : null;
-            } else if (i >= 0) { link[i] = null; sel = i; }
-            draw();
-          },
-        }, i >= 0 ? el('b', { class: 'match-n' }, i + 1) : null, ...face(it));
+        return item('R', j, it, i, '', () => {
+          if (sel != null) connect(sel, j);
+          else if (i >= 0) unlink(i);
+        });
       })));
     btn.disabled = link.some((x) => x == null);
-  };
+    requestAnimationFrame(chains);
+  }
+  new ResizeObserver(() => chains()).observe(wrap);
   draw();
-  return [el('div', { class: 'center' }, t('match.tap')), grid, btn];
+  return [el('div', { class: 'center' }, t('match.tap')), wrap, btn];
 }
 
 function pinUI(q, send) {

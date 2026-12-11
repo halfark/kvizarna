@@ -21,6 +21,7 @@
   <span class="spacer"></span>
   <button class="btn ghost small hidden" id="btnInstall" type="button">📲 Přidat na plochu</button>
   <button class="btn ghost small bell hidden" id="btnNotices" type="button" title="Oznámení – zpětná vazba žáků">🔔<span class="bell-count hidden" id="noticeCount"></span></button>
+  <button class="btn ghost small" id="btnGuide" type="button" title="Průvodce – co všechno tu vytvoříte">❓ Průvodce</button>
   <span id="darkSlot"></span>
   <span class="who" id="who"></span>
   <a class="btn ghost small" href="/auth/logout">Odhlásit</a>
@@ -58,7 +59,7 @@
   <div class="mode-tiles" role="radiogroup" aria-label="Režim">
     <label class="mode-tile"><input type="radio" name="mode" value="quiz" checked><span class="mt-ico">🏆</span><b>Kvíz</b><small>body, časomíra, pořadí a stupně vítězů</small></label>
     <label class="mode-tile"><input type="radio" name="mode" value="present"><span class="mt-ico">📽️</span><b>Prezentace</b><small>krokujete šipkami, bez časomíry, dotazy žáků</small></label>
-    <label class="mode-tile"><input type="radio" name="mode" value="snow"><span class="mt-ico">❄️</span><b>Berounská koulovaná</b><small>3D hra na telefonech, koule za správné odpovědi</small></label>
+    <label class="mode-tile"><input type="radio" name="mode" value="snow"><span class="mt-ico">❄️</span><b>Berounská koulovaná</b><small>3D hra na mobilních zařízeních, koule za správné odpovědi</small></label>
   </div>
 
   <section class="start-sec">
@@ -87,13 +88,13 @@
   <section class="start-sec">
     <h3>👩‍🎓 Žáci</h3>
     <label class="switch-row"><input type="checkbox" id="optLogin"><span class="sw-text"><b>Přihlášení školním účtem Microsoft</b><small>Výsledky a chyby se žákům uloží do „Můj pokrok“.</small></span></label>
-    <label class="switch-row"><input type="checkbox" id="optDevices" checked><span class="sw-text"><b>Otázky i na telefonech</b><small>Žáci uvidí text otázky a obrázky i u sebe, nejen na projektoru.</small></span></label>
+    <label class="switch-row"><input type="checkbox" id="optDevices" checked><span class="sw-text"><b>Otázky i na mobilních zařízeních</b><small>Žáci uvidí text otázky a obrázky i u sebe, nejen na projektoru.</small></span></label>
     <label class="switch-row"><input type="checkbox" id="optShuffle"><span class="sw-text"><b>Zamíchat odpovědi</b><small>Každý žák má odpovědi v jiném pořadí – hůř se opisuje.</small></span></label>
   </section>
 
   <section class="start-sec">
     <h3>🏁 Během hry a na konci</h3>
-    <span id="qaOpts"><label class="switch-row"><input type="checkbox" id="optQa"><span class="sw-text"><b>❓ Dotazy žáků (Q&amp;A)</b><small>Ptají se z telefonu a hlasují 👍 pro nejlepší otázky.</small></span></label>
+    <span id="qaOpts"><label class="switch-row"><input type="checkbox" id="optQa"><span class="sw-text"><b>❓ Dotazy žáků (Q&amp;A)</b><small>Ptají se z mobilního zařízení a hlasují 👍 pro nejlepší otázky.</small></span></label>
     <label class="switch-row sub"><input type="checkbox" id="optQaApprove"><span class="sw-text"><b>Dotazy nejdřív schvaluji</b><small>Ostatní je uvidí, až je pustíte.</small></span></label></span>
     <label class="switch-row"><input type="checkbox" id="optFeedback" checked><span class="sw-text"><b>Zpětná vazba na konci</b><small>Žáci ohodnotí kvíz smajlíkem a mohou připsat vzkaz.</small></span></label>
   </section>

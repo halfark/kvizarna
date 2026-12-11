@@ -61,8 +61,10 @@ app.use('/auth', authRouter);
 const api = express.Router();
 
 api.get('/me', (req, res) => {
+  const user = getUser(req.session);
   res.json({
-    user: getUser(req.session),
+    user,
+    guideSeen: Boolean(user && db.prepare('SELECT guide_seen FROM users WHERE id = ?').get(user.id)?.guide_seen),
     appName: config.appName,
     msLogin: msConfigured(),
     devLogin: devLoginAllowed(req),
@@ -70,6 +72,12 @@ api.get('/me', (req, res) => {
     subjects: config.subjects,
     gradeMax: config.gradeMax,
   });
+});
+
+// Učitel průvodce prošel nebo zavřel – příště se už sám nenabídne (tlačítkem „❓ Průvodce“ jde otevřít kdykoli).
+api.post('/me/guide', requireTeacher, (req, res) => {
+  db.prepare('UPDATE users SET guide_seen = ? WHERE id = ?').run(now(), req.user.id);
+  res.json({ ok: true });
 });
 
 const quizRow = (r) => ({

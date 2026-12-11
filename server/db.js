@@ -121,6 +121,9 @@ if (!quizCols.includes('tags')) db.exec("ALTER TABLE quizzes ADD COLUMN tags TEX
 
 // Zpětná vazba je anonymní, vzkazy proto učitel schvaluje: 'pending' | 'approved' | 'rejected'.
 // Dřívější záznamy už učitel viděl – berou se jako schválené; přezdívky se u nich nikde nezobrazují.
+// Kdy učitel viděl (nebo odmítl) průvodce – při prvním přihlášení se mu nabídne.
+const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+if (!userCols.includes('guide_seen')) db.exec('ALTER TABLE users ADD COLUMN guide_seen INTEGER');
 const feedbackCols = db.prepare('PRAGMA table_info(feedback)').all().map((c) => c.name);
 if (!feedbackCols.includes('status')) {
   db.exec("ALTER TABLE feedback ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'");
