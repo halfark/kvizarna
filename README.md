@@ -54,6 +54,7 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
 - **Řízení otázek**: automaticky (časovač), bez časovače, nebo ✋ ručně – otázka neskončí sama ani když odpoví všichni
   (např. ať dohraje video). Přepíná se při spuštění i během hry. Kvíz jde kdykoli ukončit tlačítkem 🏆 Vyhlásit výsledky.
 - **Motivy** projektoru a telefonů (🎨 Pastelový – výchozí, Klasický, 🎄 Vánoce – sníh na tlačítkách a sněžení na úvodní obrazovce, Zima, Les, Vesmír, Moře, Podzim) a **tmavý režim** stránek učitele.
+- **Úvodní obrazovka** s logem školy (`public/img/logo-skoly.jpg`) a číslem verze aplikace.
 - **Statistiky používání** (záložka Statistiky): hry, účasti, úspěšnost, hodnocení, trendy po týdnech; správce za celou školu.
 - **AI generování** přes vlastní AI každého učitele (ChatGPT, Claude, Gemini…) – kopírováním nebo přímým propojením (MCP).
 - Body podle rychlosti, průběžné pořadí, stupně vítězů; **export výsledků do CSV** (otevře se v Excelu).
@@ -132,6 +133,9 @@ Kdo se přihlásí poprvé, je student. Učitelem se stane, když:
   studenti jiný tvar adresy), nebo
 - je ve skupině `TEACHER_GROUP_ID`, nebo
 - ho správce (`ADMIN_EMAILS`) povýší ručně na kartě **Uživatelé**.
+
+Na kartě **Uživatelé** může správce také **⇄ Přenést** účet: kvízy, historii her, poděkování i pokrok žáka
+přesune na jiný účet (např. z místního účtu na školní Microsoft). Nový účet dostane vyšší z obou rolí, původní zůstane prázdný.
 
 ## AI generování – každý učitel se svým AI
 

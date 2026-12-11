@@ -418,9 +418,37 @@ function renderUsers(list) {
     el('p', { class: 'muted' }, 'Učitele lze určit automaticky v konfiguraci (TEACHER_EMAILS, TEACHER_EMAIL_REGEX, TEACHER_GROUP_ID), nebo ručně zde.'),
     el('table', { style: { width: '100%', borderCollapse: 'collapse' } }, el('tbody', {}, list.map((u) => el('tr', { style: { borderTop: '1px solid var(--border)' } },
       el('td', { style: { padding: '.4em' } }, u.name), el('td', { class: 'muted' }, u.email),
+      el('td', { class: 'muted', style: { whiteSpace: 'nowrap' } }, `📚 ${u.quizzes} · 🎮 ${u.games}`),
       el('td', {}, el('select', { onchange: async (e) => {
         try { await api(`/admin/users/${u.id}`, { method: 'PUT', body: { role: e.target.value } }); toast('Uloženo'); } catch (err) { toast(err.message, true); }
-      } }, ['student', 'teacher', 'admin'].map((r) => el('option', { value: r, selected: u.role === r }, { student: 'Student', teacher: 'Učitel', admin: 'Správce' }[r]))))))))));
+      } }, ['student', 'teacher', 'admin'].map((r) => el('option', { value: r, selected: u.role === r }, { student: 'Student', teacher: 'Učitel', admin: 'Správce' }[r])))),
+      el('td', {}, el('button', { class: 'btn secondary small', title: 'Přenést kvízy a hry na jiný účet', onclick: () => transferDialog(u, list) }, '⇄ Přenést'))))))));
+}
+
+// Přenos účtu (např. z místního účtu na školní Microsoft): vše z účtu „from“ přejde na vybraný účet.
+function transferDialog(from, list) {
+  const others = list.filter((u) => u.id !== from.id);
+  const sel = el('select', { style: { width: '100%' } }, others.map((u) => el('option', { value: u.id }, `${u.name} – ${u.email}`)));
+  const dlg = el('dialog', { class: 'card' },
+    el('h3', {}, '⇄ Přenést účet'),
+    el('p', {}, el('b', {}, from.name), ` (${from.email}) – ${from.quizzes} kvízů, ${from.games} odehraných her.`),
+    el('label', {}, 'Přenést na účet:', sel),
+    el('p', { class: 'muted' }, 'Kvízy, historie her, poděkování i pokrok žáka přejdou na vybraný účet. Původní účet zůstane prázdný. Nejde to vrátit.'),
+    el('div', { class: 'row', style: { justifyContent: 'flex-end', gap: '.5em', marginTop: '1em' } },
+      el('button', { class: 'btn secondary', onclick: () => dlg.close() }, 'Zrušit'),
+      el('button', { class: 'btn', onclick: async () => {
+        const to = others.find((u) => u.id === Number(sel.value));
+        if (!to || !confirm(`Opravdu přenést vše z účtu ${from.email} na ${to.email}?`)) return;
+        try {
+          const r = await api(`/admin/users/${from.id}/transfer`, { body: { to: to.id } });
+          toast(`Přeneseno: ${r.quizzes} kvízů, ${r.games} her`);
+          dlg.close();
+          renderUsers(await api('/admin/users'));
+        } catch (err) { toast(err.message, true); }
+      } }, 'Přenést')));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
 }
 
 async function copy(q) {

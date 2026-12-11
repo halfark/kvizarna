@@ -495,13 +495,43 @@ api.get('/games/:id/qa', requireTeacher, (req, res) => {
 
 // ---------- Správa uživatelů ----------
 api.get('/admin/users', requireAdmin, (req, res) => {
-  res.json(db.prepare('SELECT id, email, name, role, last_login FROM users ORDER BY role DESC, name').all());
+  res.json(db.prepare(`SELECT u.id, u.email, u.name, u.role, u.last_login,
+    (SELECT COUNT(*) FROM quizzes WHERE owner_id = u.id) quizzes, (SELECT COUNT(*) FROM games WHERE host_id = u.id) games
+    FROM users u ORDER BY u.role DESC, u.name`).all());
 });
 api.put('/admin/users/:id', requireAdmin, (req, res) => {
   const role = String(req.body?.role);
   if (!['student', 'teacher', 'admin'].includes(role)) return res.status(400).json({ error: 'Neplatná role' });
   db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, Number(req.params.id));
   res.json({ ok: true });
+});
+
+// Přenos účtu: kvízy, odehrané hry, poděkování a pokrok žáka přejdou na jiný účet (např. z místního na školní Microsoft).
+// Původní účet zůstane prázdný; nový dostane vyšší z obou rolí.
+const RANK = { student: 0, teacher: 1, admin: 2 };
+api.post('/admin/users/:id/transfer', requireAdmin, (req, res) => {
+  const from = db.prepare('SELECT id, role FROM users WHERE id = ?').get(Number(req.params.id));
+  const to = db.prepare('SELECT id, role FROM users WHERE id = ?').get(Number(req.body?.to));
+  if (!from || !to) return res.status(404).json({ error: 'Účet nenalezen' });
+  if (from.id === to.id) return res.status(400).json({ error: 'Vyberte jiný účet' });
+  const moved = {};
+  db.exec('BEGIN');
+  try {
+    moved.quizzes = Number(db.prepare('UPDATE quizzes SET owner_id = ? WHERE owner_id = ?').run(to.id, from.id).changes);
+    moved.games = Number(db.prepare('UPDATE games SET host_id = ? WHERE host_id = ?').run(to.id, from.id).changes);
+    // Tabulky s jedinečností na uživatele: co by se zdvojilo, u nového účtu už je – zbytek smažeme.
+    for (const t of ['thanks', 'student_games', 'mistakes']) {
+      db.prepare(`UPDATE OR IGNORE ${t} SET user_id = ? WHERE user_id = ?`).run(to.id, from.id);
+      db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(from.id);
+    }
+    for (const t of ['student_games', 'mistakes']) db.prepare(`UPDATE ${t} SET host_id = ? WHERE host_id = ?`).run(to.id, from.id);
+    if (RANK[from.role] > RANK[to.role]) db.prepare('UPDATE users SET role = ? WHERE id = ?').run(from.role, to.id);
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    return res.status(500).json({ error: 'Přenos se nepodařil: ' + e.message });
+  }
+  res.json({ ok: true, ...moved });
 });
 
 app.use('/api', progressRouter);
@@ -550,17 +580,19 @@ for (const [url, dir] of [['/vendor/pdfjs', 'legacy/build'], ...['standard_fonts
 app.use('/vendor/three', express.static(path.join(root, '..', 'node_modules', 'three', 'build'), { maxAge: 0, index: false }));
 
 const publicDir = path.join(root, '..', 'public');
+// Verze aplikace z package.json – zobrazuje se na úvodní obrazovce.
+const appVersion = JSON.parse(fs.readFileSync(path.join(root, '..', 'package.json'), 'utf8')).version;
 const escHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const htmlCache = new Map();
 // Krátký odkaz do hry: /123456 → připojení s vyplněným PINem (stačí poslat odkaz, nic se neopisuje).
 app.get(/^\/(\d{6})\/?$/, (req, res) => res.redirect(302, `/play.html?pin=${req.params[0]}`));
-// HTML stránky obsahují {{APP_NAME}} – nahradíme ho názvem z .env (APP_NAME).
+// HTML stránky obsahují {{APP_NAME}} a {{APP_VERSION}} – nahradíme je názvem z .env (APP_NAME) a verzí z package.json.
 app.get(/^\/(?:[\w-]+(?:\.html)?)?$/, (req, res, next) => {
   const name = req.path === '/' ? 'index' : req.path.slice(1).replace(/\.html$/, '');
   const file = path.join(publicDir, `${name}.html`);
   let html = htmlCache.get(file);
   if (html === undefined) {
-    try { html = fs.readFileSync(file, 'utf8').replaceAll('{{APP_NAME}}', escHtml(config.appName)); } catch { html = null; }
+    try { html = fs.readFileSync(file, 'utf8').replaceAll('{{APP_NAME}}', escHtml(config.appName)).replaceAll('{{APP_VERSION}}', escHtml(appVersion)); } catch { html = null; }
     if (process.env.NODE_ENV === 'production') htmlCache.set(file, html);
   }
   if (html == null) return next();
