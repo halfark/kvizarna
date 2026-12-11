@@ -19,3 +19,10 @@ const student = await login(`Pruvodce Zak ${run}`, 'student');
 ok((await student('/me/guide', { body: {} })).status === 403, 'žák si průvodce učitele označit nemůže (403)');
 const page = await (await fetch(L + '/teacher.html', { headers: { cookie: teacher.cookie } })).text();
 ok(page.includes('id="btnGuide"') && (await fetch(L + '/js/guide.js')).ok, 'na stránce učitele je tlačítko ❓ Průvodce');
+// Nepřihlášený učitel se má dostat na přihlášení (ne na prázdnou stránku) – i přes adresu bez „.html“.
+for (const p of ['/teacher.html', '/teacher', '/editor', '/host.html']) {
+  const r = await fetch(L + p, { redirect: 'manual' });
+  ok(r.status === 302 && /\/auth\/login/.test(r.headers.get('location') || ''), `${p} bez přihlášení → přihlášení`);
+}
+const sw = await (await fetch(L + '/sw.js')).text();
+ok(/teacher\|editor\|host/.test(sw), 'service worker stránky učitele neukládá');

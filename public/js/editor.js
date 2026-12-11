@@ -1,4 +1,4 @@
-import { $, el, api, toast, SHAPES, TYPE_INFO, renderMedia, guessMediaKind, revealImage, metaPicker, tagsPicker, gradeLabel, shrinkImage } from './common.js';
+import { $, el, api, loadTeacher, toast, SHAPES, TYPE_INFO, renderMedia, guessMediaKind, revealImage, metaPicker, tagsPicker, gradeLabel, shrinkImage } from './common.js';
 import { importPresentation, PRESENTATION_ACCEPT } from './slides-import.js';
 import { PASTEL_HUES, PATTERNS, quizLook, randomLook } from './pastel.js';
 
@@ -27,7 +27,7 @@ function newQuestion(type) {
 }
 
 async function init() {
-  const me = await api('/me');
+  const me = await loadTeacher();
   for (const p of me.ai.providers) $('#aiProvider').append(el('option', { value: p.id, selected: p.id === me.ai.default }, p.label));
   if (!me.ai.providers.length) $('#btnAiAdd').classList.add('hidden');
 

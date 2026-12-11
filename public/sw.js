@@ -1,7 +1,7 @@
 // Service worker: umožní instalaci na plochu a zobrazí poslední známou verzi stránek bez připojení.
 // Vždy se nejdřív ptáme serveru (síť má přednost), cache je jen záloha bez připojení – aktualizace se tak projeví hned.
 // Při každé nové verzi aplikace zvyšte CACHE: prohlížeče pak starou zálohu smažou.
-const CACHE = 'kvz-v13';
+const CACHE = 'kvz-v14';
 const SHELL = ['/', '/play.html', '/css/app.css', '/js/common.js', '/js/emoji.js', '/js/pastel.js', '/js/play.js', '/js/i18n.js', '/js/avatar.js', '/icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
@@ -18,6 +18,9 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   // API, přihlášení, Socket.IO a nahraná média necháváme vždy na síti (service worker do nich nezasahuje).
   if (e.request.method !== 'GET' || url.origin !== location.origin || /^\/(api|auth|socket\.io|mcp|uploads)\//.test(url.pathname)) return;
+  // Stránky jen pro přihlášené (učitel, editor, projektor, pokrok) neukládáme – bez přihlášení musí server přesměrovat na přihlášení,
+  // ne ukázat starou uloženou kopii.
+  if (/^\/(teacher|editor|host|pokrok)(\.html)?$/.test(url.pathname)) return;
   // Každý soubor se ověří u serveru (ETag) – ani dřívější dlouhá platnost v cache prohlížeče nevrátí starou verzi.
   // Navigaci (otevření stránky) nejde přepsat na nový Request, ta jde na síť sama.
   const req = e.request.mode === 'navigate' ? e.request : new Request(e.request, { cache: 'no-cache' });

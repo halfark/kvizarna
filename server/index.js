@@ -549,7 +549,7 @@ app.use('/mcp', mcpRouter);
 
 // ---------- Statické soubory ----------
 app.use('/uploads', express.static(uploadDir, { maxAge: '7d', immutable: true }));
-app.get(['/teacher.html', '/editor.html', '/host.html'], (req, res, next) => {
+app.get(['/teacher.html', '/editor.html', '/host.html', '/teacher', '/editor', '/host'], (req, res, next) => {
   const u = getUser(req.session);
   if (!u) return res.redirect(`/auth/login?return=${encodeURIComponent(req.originalUrl)}`);
   if (u.role === 'student') return res.status(403).send('Tato stránka je jen pro učitele. <a href="/auth/logout">Odhlásit</a>');

@@ -1,4 +1,4 @@
-import { $, el, api, toast, fmtDate, fmtDay, TYPE_INFO, gradeLabel, metaPicker, tagsPicker, quizHasGrade, quizGrades, plural, ratingText, FEEDBACK_FACES, THEMES, darkToggle } from './common.js';
+import { $, el, api, loadTeacher, toast, fmtDate, fmtDay, TYPE_INFO, gradeLabel, metaPicker, tagsPicker, quizHasGrade, quizGrades, plural, ratingText, FEEDBACK_FACES, THEMES, darkToggle } from './common.js';
 import { importPresentation, PRESENTATION_ACCEPT } from './slides-import.js';
 import { installButton } from './install.js';
 import { quizLook, PATTERNS } from './pastel.js';
@@ -17,7 +17,7 @@ let startQuiz = null;
 const continuePin = (/^\d{6}$/.exec(new URLSearchParams(location.search).get('continue') || '') || [])[0] || null;
 
 async function init() {
-  me = await api('/me');
+  me = await loadTeacher();
   if (continuePin) {
     $('#continueBar').classList.remove('hidden');
     $('#continueBar').replaceChildren(

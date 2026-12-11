@@ -322,6 +322,16 @@ export async function loadMe() {
   return api('/me');
 }
 
+/** Stránky učitele: bez přihlášení (vypršelá relace, stará kopie stránky v prohlížeči) rovnou na přihlášení – ne prázdná stránka. */
+export async function loadTeacher() {
+  const me = await api('/me');
+  if (!me.user || me.user.role === 'student') {
+    location.replace(me.user ? '/' : `/auth/login?return=${encodeURIComponent(location.pathname + location.search)}`);
+    await new Promise(() => {});   // stránka se mezitím přesměruje – dál nic nevykreslujeme
+  }
+  return me;
+}
+
 /** Ročník 1–9 = ZŠ, 10–13 = 1.–4. ročník SŠ; s druhým parametrem rozmezí („6.–8. ročník“). */
 export function gradeLabel(g, to) {
   if (!g) return 'Ročník neurčen';
