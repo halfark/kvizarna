@@ -124,6 +124,20 @@ if (!quizCols.includes('tags')) db.exec("ALTER TABLE quizzes ADD COLUMN tags TEX
 // Kdy učitel viděl (nebo odmítl) průvodce – při prvním přihlášení se mu nabídne.
 const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
 if (!userCols.includes('guide_seen')) db.exec('ALTER TABLE users ADD COLUMN guide_seen INTEGER');
+// Sebehodnocení žáka na konci kvízu (pod 90 %): co může zlepšit, čemu nerozumí, otázka učiteli. Není anonymní – učitel má komu pomoct.
+db.exec(`CREATE TABLE IF NOT EXISTS reflections (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  game_id    INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+  quiz_id    INTEGER REFERENCES quizzes(id) ON DELETE SET NULL,
+  user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  nick       TEXT NOT NULL,
+  pct        INTEGER,
+  improve    TEXT NOT NULL DEFAULT '',
+  unclear    TEXT NOT NULL DEFAULT '',
+  question   TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS reflections_game ON reflections(game_id);`);
 const feedbackCols = db.prepare('PRAGMA table_info(feedback)').all().map((c) => c.name);
 if (!feedbackCols.includes('status')) {
   db.exec("ALTER TABLE feedback ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'");

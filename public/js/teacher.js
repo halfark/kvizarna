@@ -362,7 +362,8 @@ function renderGames(list) {
   content.replaceChildren(el('div', { class: 'card table-wrap' }, el('table', { class: 'table' },
     el('thead', {}, el('tr', {}, ['Kvíz', 'Režim', 'Datum', 'Hráčů', 'Hodnocení', ''].map((h) => el('th', {}, h)))),
     el('tbody', {}, list.map((g) => el('tr', {},
-      el('td', {}, g.title, g.qa ? el('button', { class: 'btn small ghost', title: 'Dotazy žáků', onclick: () => openQa(g) }, `❓ ${g.qa}`) : null),
+      el('td', {}, g.title, g.qa ? el('button', { class: 'btn small ghost', title: 'Dotazy žáků', onclick: () => openQa(g) }, `❓ ${g.qa}`) : null,
+        g.reflections ? el('button', { class: 'btn small ghost', title: 'Sebehodnocení žáků pod 90 %', onclick: () => openReflections(g) }, `🪞 ${g.reflections}`) : null),
       el('td', {}, { present: 'Prezentace', snow: 'Koulovaná' }[g.mode] || 'Kvíz'),
       el('td', {}, fmtDate(g.startedAt)),
       el('td', {}, g.players),
@@ -588,6 +589,23 @@ $('#btnStartGo').onclick = () => {
   if (continuePin) { p.set('continue', continuePin); location.href = `/host.html?${p}`; return; }
   window.open(`/host.html?${p}`, '_blank');
 };
+
+/** Sebehodnocení žáků s výsledkem pod 90 %: co zlepšit, čemu nerozumí, otázky učiteli. */
+async function openReflections(g) {
+  const list = await api(`/games/${g.id}/reflections`);
+  const row = (label, text) => (text ? el('div', { style: { marginTop: '.3em' } }, el('b', {}, label), ' ', text) : null);
+  const dlg = el('dialog', { style: { maxWidth: 'min(720px,94vw)' } },
+    el('h2', {}, `🪞 Sebehodnocení žáků – ${g.title}`),
+    el('p', { class: 'muted' }, 'Žáci s výsledkem pod 90 % se na konci zamysleli, co mohou zlepšit a čemu nerozumí. Vidíte je jen vy.'),
+    el('div', { class: 'fb-list' }, list.length ? list.map((x) => el('div', { class: 'fb-item' },
+      el('div', { class: 'muted' }, `${x.nick} • úspěšnost ${x.pct} %`),
+      row('Zlepšit:', x.improve), row('Nerozumí:', x.unclear), row('❓ Otázka:', x.question)))
+      : el('p', { class: 'muted' }, 'Žádná sebehodnocení.')),
+    el('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '1em' } }, el('button', { class: 'btn', autofocus: true, onclick: () => dlg.close() }, 'Zavřít')));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+}
 
 /** Dotazy žáků z odehrané hry. */
 async function openQa(g) {

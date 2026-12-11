@@ -204,6 +204,19 @@ function classSuccess(game) {
   return total ? { pct: Math.round((correct / total) * 100), correct, total, players: players.length } : null;
 }
 
+/** Úspěšnost jednoho žáka (stejný výpočet jako u celé třídy). Pod 90 % se žák na konci zamyslí nad sebou (sebehodnocení). */
+const REFLECT_BELOW = 90;
+function playerSuccess(game, p) {
+  let correct = 0, total = 0;
+  if (game.snow) { correct = p.snow?.correct || 0; total = correct + (p.snow?.wrong || 0); }
+  else {
+    const qs = game.quiz.questions.slice(0, game.index + 1).filter((q) => SCORED.has(q.type) && q.points !== 'none');
+    total = qs.length;
+    for (const q of qs) if (p.answers[q.id]?.correct) correct++;
+  }
+  return total ? { pct: Math.round((correct / total) * 100), correct, total } : null;
+}
+
 function ranking(game) {
   return activePlayers(game)
     .sort((a, b) => b.score - a.score)
@@ -350,12 +363,17 @@ export function createGameServer(io) {
       feedback: game.feedback && game.phase === 'end' ? { sent: Boolean(p.feedback) } : null,
       teams: game.teams, teamPick: game.teamPick, team: p.team ?? null,
       account: Boolean(p.userId),           // přihlášený školním účtem → výsledky se ukládají do „Můj pokrok“
+      reflect: null,
       qa: game.qa ? qaForPlayer(game, p) : null,
     };
     // V lobby žák vidí ostatní (cíle pro sněhové koule) a v týmovém módu obsazenost týmů.
     if (game.phase === 'lobby') {
       s.others = activePlayers(game).filter((x) => x !== p).slice(0, 60).map((x) => ({ id: x.id, nick: x.nick, avatar: x.avatar, team: x.team ?? null }));
       if (game.teams) s.teamCounts = Array.from({ length: game.teams }, (_, i) => activePlayers(game).filter((x) => x.team === i).length);
+    }
+    if (game.phase === 'end' && game.scored) {
+      const succ = playerSuccess(game, p);
+      if (succ && succ.pct < REFLECT_BELOW) s.reflect = { pct: succ.pct, done: Boolean(p.reflection) };
     }
     if (game.snow) {
       s.snow = snowPlayerInfo(game, p);
@@ -518,7 +536,7 @@ export function createGameServer(io) {
     Object.assign(old, fresh, { players });
     for (const p of players.values()) {
       if (p.kicked) continue;
-      Object.assign(p, { score: 0, answers: {}, snow: undefined, feedback: undefined, lastSnap: null, team: null });
+      Object.assign(p, { score: 0, answers: {}, snow: undefined, feedback: undefined, reflection: undefined, lastSnap: null, team: null });
       if (old.teams && old.teamPick === 'auto') p.team = smallestTeam(old);
     }
   }
@@ -868,6 +886,23 @@ export function createGameServer(io) {
     });
 
     // Zpětná vazba na konci hry – jednou za hráče.
+    // Sebehodnocení žáka (jen na konci a pod 90 %). Prázdné = přeskočil.
+    socket.on('player:reflect', (data, ack) => {
+      if (!playing) return ack?.({ error: 'Nejste ve hře' });
+      const { game: g, player: p } = playing;
+      const succ = playerSuccess(g, p);
+      if (g.phase !== 'end' || !g.scored || p.kicked || p.reflection || !succ || succ.pct >= REFLECT_BELOW) return ack?.({ error: 'Sebehodnocení teď nelze poslat.' });
+      const clean = (v) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, 500);
+      const r = { improve: clean(data?.improve), unclear: clean(data?.unclear), question: clean(data?.question) };
+      p.reflection = r.improve || r.unclear || r.question ? 'sent' : 'skipped';
+      if (p.reflection === 'sent') {
+        db.prepare('INSERT INTO reflections (game_id, quiz_id, user_id, nick, pct, improve, unclear, question, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(g.dbId, g.quizId, p.userId || null, p.nick, succ.pct, r.improve, r.unclear, r.question, now());
+      }
+      ack?.({ ok: true });
+      socket.emit('game:state', playerSnapshot(g, p));
+    });
+
     socket.on('player:feedback', (data, ack) => {
       const { rating, text } = data || {};
       if (!playing) return ack?.({ error: 'Nejste ve hře' });

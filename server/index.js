@@ -338,11 +338,12 @@ api.get('/games', requireTeacher, (req, res) => {
   const rows = db.prepare(`SELECT id, quiz_title, mode, started_at, ended_at, json_array_length(results, '$.players') players,
     coalesce(json_array_length(results, '$.qa'), 0) qa,
     (SELECT avg(rating) FROM feedback f WHERE f.game_id = g.id AND f.status != 'rejected') rating,
-    (SELECT count(*) FROM feedback f WHERE f.game_id = g.id AND f.status != 'rejected') rating_count
+    (SELECT count(*) FROM feedback f WHERE f.game_id = g.id AND f.status != 'rejected') rating_count,
+    (SELECT count(*) FROM reflections r WHERE r.game_id = g.id) reflections
     FROM games g WHERE host_id = ? AND ended_at IS NOT NULL ORDER BY started_at DESC LIMIT 100`).all(req.user.id);
   res.json(rows.map((r) => ({
     id: r.id, title: r.quiz_title, mode: r.mode, startedAt: r.started_at, endedAt: r.ended_at,
-    players: r.players ?? 0, rating: r.rating, ratingCount: r.rating_count, qa: r.qa,
+    players: r.players ?? 0, rating: r.rating, ratingCount: r.rating_count, qa: r.qa, reflections: r.reflections,
   })));
 });
 
@@ -492,6 +493,13 @@ api.get('/stats', requireTeacher, (req, res) => {
     topQuizzes: [...byQuiz.values()].sort((a, b) => b.games - a.games || b.players - a.players).slice(0, 10),
     teachers: school ? [...byTeacher.values()].sort((a, b) => b.games - a.games) : null,
   });
+});
+
+// Sebehodnocení žáků z odehrané hry (vidí jen ten, kdo hru vedl, a správce).
+api.get('/games/:id/reflections', requireTeacher, (req, res) => {
+  const g = db.prepare('SELECT host_id FROM games WHERE id = ?').get(Number(req.params.id));
+  if (!g || (g.host_id !== req.user.id && req.user.role !== 'admin')) return res.status(404).json({ error: 'Hra nenalezena' });
+  res.json(db.prepare('SELECT nick, pct, improve, unclear, question, created_at createdAt FROM reflections WHERE game_id = ? ORDER BY pct, nick').all(Number(req.params.id)));
 });
 
 // Dotazy žáků (Q&A) z odehrané hry.

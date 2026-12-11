@@ -41,6 +41,10 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
 - **Zpětná vazba žáků** na konci kvízu i prezentace: smajlík 1–5 a nepovinný vzkaz učiteli. Je **anonymní**, proto vzkazy
   učitel nejdřív schválí (na kartě kvízu „💬 Zpětná vazba · N ke schválení“); projektor ukazuje jen průměr a počet vzkazů,
   kolegové u sdíleného kvízu vidí jen schválené vzkazy. Na kartě kvízu je i počet spuštění.
+  Před hodnocením žáky upozorní, že vzkaz pomůže jen s konkrétní myšlenkou; příliš krátký vzkaz (1–2 slova) nechá jednou přepsat.
+- **Sebehodnocení žáků**: kdo má v kvízu (i v koulované) úspěšnost pod 90 %, se před hodnocením zamyslí – co může udělat,
+  aby se zlepšil, čemu ještě nerozumí a případně položí otázku učiteli. Není anonymní (učitel má komu pomoct); učitel ho
+  najde ve **Výsledcích her** u hry pod tlačítkem 🪞. Žák ho může přeskočit.
 - **Berounská koulovaná** (❄️): 3D týmová sněhová bitva na mobilních zařízeních. Žáci běhají po zasněžené aréně, koule získávají
   správnými odpověďmi a koulují soupeře; projektor ukazuje celou arénu a skóre týmů. **Arény**: Zasněžené náměstí,
   Lesní mýtina, Zamrzlý rybník, Školní dvůr, Sněhové bludiště, Sněhové závěje a pokaždé jiná náhodně vygenerovaná –

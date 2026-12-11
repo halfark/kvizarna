@@ -174,7 +174,7 @@ socket.on('game:state', (s) => {
   const isOpen = !s.needsNick && s.question?.type === 'open' && (s.phase === 'question' || s.phase === 'results');
   const lobbyKey = s.phase === 'lobby' ? JSON.stringify([s.team, s.teamCounts, (s.others || []).map((x) => [x.id, x.nick, x.team])]) : '';
   const key = isOpen ? `${s.phase}|${s.index}|open`
-    : `${s.phase}|${s.index}|${s.answered}|${s.needsNick}|${lobbyKey}|${s.phase === 'results' ? JSON.stringify(s.stats || '') : ''}|${s.phase === 'end' ? JSON.stringify([s.feedback, s.teamRanking]) : ''}`;
+    : `${s.phase}|${s.index}|${s.answered}|${s.needsNick}|${lobbyKey}|${s.phase === 'results' ? JSON.stringify(s.stats || '') : ''}|${s.phase === 'end' ? JSON.stringify([s.feedback, s.teamRanking, s.reflect]) : ''}`;
   if (key === lastKey) { if (isOpen) openUpdate?.(s); return; }
   openUpdate = null;
   lastKey = key;
@@ -573,7 +573,9 @@ function endView(s) {
   const stay = el('div', { class: 'muted center', style: { fontSize: '.9em', marginTop: '.4em' } }, t('end.stay'));
   // Přihlášený školním účtem: výsledek a chyby se uložily do „Můj pokrok“.
   const progress = s.account ? el('a', { class: 'btn secondary', href: '/pokrok', target: '_blank', style: { marginTop: '.6em' } }, t('end.progress')) : null;
-  const fb = [progress, s.feedback ? (s.feedback.sent ? el('div', { class: 'card fb-card' }, el('b', {}, t('fb.thanks'))) : feedbackForm()) : null, stay];
+  // Pod 90 % se žák nejdřív zamyslí nad sebou (sebehodnocení pro učitele), teprve pak hodnotí kvíz.
+  const fbCard = s.feedback ? (s.feedback.sent ? el('div', { class: 'card fb-card' }, el('b', {}, t('fb.thanks'))) : feedbackForm()) : null;
+  const fb = [progress, s.reflect && !s.reflect.done ? reflectionForm(s.reflect) : fbCard, stay];
   if (!s.scored) return el('div', { class: 'lobby-me' }, me, msg('👋', t('end'), t('end.thanks')), fb);
   const mineTeam = s.teamRanking?.find((x) => x.id === s.team);
   const teamBox = mineTeam ? el('div', { class: 'card center', style: { width: '100%', borderTop: `8px solid ${TEAMS[s.team].color}` } },
@@ -587,13 +589,50 @@ function endView(s) {
     msg(medal, s.rank ? t('end.place', { n: s.rank, rank: s.rank }) : t('end.game'), t('end.total', { n: s.score })), teamBox, fb);
 }
 
+/** Sebehodnocení: co zlepšit, čemu nerozumím, otázka učiteli. Učitel ho uvidí i se jménem (aby mohl pomoct). */
+function reflectionForm(r) {
+  const area = (ph) => el('textarea', { maxlength: 500, rows: 2, placeholder: ph });
+  const fields = { improve: area(t('rf.ph1')), unclear: area(t('rf.ph2')), question: area(t('rf.ph3')) };
+  const send = (data, btn) => {
+    btn.disabled = true;
+    socket.emit('player:reflect', data, (res) => {
+      if (res?.ok) { if (Object.values(data).some(Boolean)) toast(t('rf.thanks')); return; }
+      btn.disabled = false;
+      toast(res?.error || t('sendFailed'), true);
+    });
+  };
+  const sendBtn = el('button', { class: 'btn big', style: { width: '100%', marginTop: '.6em' }, disabled: true,
+    onclick: () => send(Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.value.trim()])), sendBtn) }, t('rf.send'));
+  for (const f of Object.values(fields)) f.oninput = () => { sendBtn.disabled = !Object.values(fields).some((x) => x.value.trim()); };
+  const skipBtn = el('button', { class: 'btn ghost small', style: { width: '100%', marginTop: '.4em' }, onclick: () => send({}, skipBtn) }, t('rf.skip'));
+  return el('div', { class: 'card fb-card rf-card' },
+    el('h3', {}, t('rf.title')),
+    el('div', { class: 'rf-pct' }, t('rf.pct', { n: r.pct })),
+    el('label', {}, t('rf.improve')), fields.improve,
+    el('label', {}, t('rf.unclear')), fields.unclear,
+    el('label', {}, t('rf.question')), fields.question,
+    el('div', { class: 'muted', style: { fontSize: '.82em', marginTop: '.5em' } }, t('rf.note')),
+    sendBtn, skipBtn);
+}
+
 // Zpětná vazba učiteli: smajlík 1–5 a nepovinný vzkaz.
 const FACES = ['😞', '🙁', '😐', '🙂', '😍'];
 function feedbackForm() {
   let rating = 0;
   const label = el('div', { class: 'fb-label' }, t('fb.pick'));
   const text = el('textarea', { maxlength: 500, rows: 3, placeholder: t('fb.placeholder') });
+  const hint = el('div', { class: 'fb-specific' }, t('fb.specific'));
+  let warned = false;
   const sendBtn = el('button', { class: 'btn big', style: { width: '100%', marginTop: '.6em' }, disabled: true, onclick: () => {
+    // Vzkaz typu „dobrý“ nebo „nuda“ nepomůže – jednou upozorníme, napodruhé už se odešle.
+    const words = text.value.trim().split(/\s+/).filter(Boolean).length;
+    if (words && words < 3 && !warned) {
+      warned = true;
+      hint.textContent = t('fb.tooShort');
+      hint.classList.add('warn');
+      text.focus();
+      return;
+    }
     sendBtn.disabled = true;
     socket.emit('player:feedback', { rating, text: text.value }, (r) => {
       if (r?.ok) return;
@@ -607,8 +646,9 @@ function feedbackForm() {
     label.textContent = t(`fb.${i + 1}`);
     sendBtn.disabled = false;
   } }, f));
-  return el('div', { class: 'card fb-card' }, el('h3', {}, t('fb.title')), el('div', { class: 'muted', style: { fontSize: '.85em' } }, t('fb.private')),
-    el('div', { class: 'fb-faces' }, faces), label, el('div', { class: 'fb-specific' }, t('fb.specific')), text, sendBtn);
+  return el('div', { class: 'card fb-card' }, el('h3', {}, t('fb.title')), el('div', { class: 'fb-warn' }, t('fb.warn')),
+    el('div', { class: 'muted', style: { fontSize: '.85em' } }, t('fb.private')),
+    el('div', { class: 'fb-faces' }, faces), label, hint, text, sendBtn);
 }
 
 /* ---------- Lobby: šatna, reakce, koulovačka, výběr týmu ---------- */
