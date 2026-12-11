@@ -51,60 +51,55 @@
 </main>
 
 <dialog id="dlgStart" class="start-dlg">
-  <h2>▶ Spustit „<span id="startTitle"></span>“</h2>
+  <header class="start-head">
+    <h2>▶ Spustit „<span id="startTitle"></span>“</h2>
+    <p class="muted">Vyberte, jak chcete hrát. Nastavení si pamatujeme pro příště.</p>
+  </header>
   <div class="mode-tiles" role="radiogroup" aria-label="Režim">
     <label class="mode-tile"><input type="radio" name="mode" value="quiz" checked><span class="mt-ico">🏆</span><b>Kvíz</b><small>body, časomíra, pořadí a stupně vítězů</small></label>
     <label class="mode-tile"><input type="radio" name="mode" value="present"><span class="mt-ico">📽️</span><b>Prezentace</b><small>krokujete šipkami, bez časomíry, dotazy žáků</small></label>
     <label class="mode-tile"><input type="radio" name="mode" value="snow"><span class="mt-ico">❄️</span><b>Berounská koulovaná</b><small>3D hra na telefonech, koule za správné odpovědi</small></label>
   </div>
 
-  <fieldset class="start-sec">
-    <legend>Hra</legend>
-    <div id="snowOpts" class="row hidden" style="align-items:flex-end">
-      <div style="flex:1;min-width:9em"><label>Délka hry</label>
-        <select id="optMinutes"><option value="3">3 minuty</option><option value="5" selected>5 minut</option><option value="7">7 minut</option><option value="10">10 minut</option><option value="15">15 minut</option></select></div>
-      <div style="flex:1;min-width:9em"><label>Týmy</label>
-        <select id="optSnowTeams"><option value="2" selected>2 týmy</option><option value="3">3 týmy</option><option value="4">4 týmy</option><option value="0">👤 Všichni proti všem</option></select></div>
-      <div style="flex:1;min-width:11em"><label>Aréna</label>
-        <select id="optArena"><option value="">🎲 Překvapení (náhodná)</option></select></div>
-      <div style="flex:1;min-width:13em"><label>Pravidla</label>
-        <select id="optSnowRule"><option value="hits">❄️ Body za zásahy</option><option value="ctf">🚩 Ukořisti vlajku (+ body za zásahy)</option></select></div>
-      <div style="flex:1;min-width:11em"><label>Koule za správnou odpověď</label>
-        <select id="optBalls"><option value="1">1 koule</option><option value="2">2 koule</option><option value="3" selected>3 koule</option><option value="4">4 koule</option><option value="5">5 koulí</option><option value="6">6 koulí</option></select></div>
+  <section class="start-sec">
+    <h3>🎮 Hra</h3>
+    <div id="snowOpts" class="opt-grid hidden">
+      <div class="opt"><span class="opt-label">⏳ Délka hry</span><div><select id="optMinutes" class="seg-src"><option value="3">3 min</option><option value="5" selected>5 min</option><option value="7">7 min</option><option value="10">10 min</option><option value="15">15 min</option></select></div></div>
+      <div class="opt"><span class="opt-label">👥 Týmy</span><div><select id="optSnowTeams" class="seg-src"><option value="2" selected>2 týmy</option><option value="3">3 týmy</option><option value="4">4 týmy</option><option value="0" data-hint="Každý hraje sám za sebe – bez základen a vlajek.">👤 Všichni proti všem</option></select></div></div>
+      <div class="opt"><span class="opt-label">📜 Pravidla</span><div><select id="optSnowRule" class="seg-src"><option value="hits" data-hint="Body za každý zásah soupeře.">❄️ Body za zásahy</option><option value="ctf" data-hint="Ukořistěte vlajku soupeře a doneste ji domů – zásahy se počítají také.">🚩 Ukořisti vlajku</option></select></div></div>
+      <div class="opt"><span class="opt-label">⚪ Koule za odpověď</span><div><select id="optBalls" class="seg-src"><option value="1">1</option><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select></div></div>
+      <div class="opt"><span class="opt-label">🗺️ Aréna</span><div><select id="optArena"><option value="">🎲 Překvapení (náhodná)</option></select></div></div>
     </div>
-    <div id="teamOpts" class="row" style="align-items:flex-end">
-      <div style="flex:1;min-width:9em"><label>Týmy</label>
-        <select id="optTeams"><option value="0" selected>Bez týmů (každý sám za sebe)</option><option value="2">2 týmy</option><option value="3">3 týmy</option><option value="4">4 týmy</option></select></div>
-      <div style="flex:1;min-width:9em"><label>Rozdělení do týmů</label>
-        <select id="optTeamPick"><option value="auto">Automaticky (rovnoměrně)</option><option value="self">Žáci si vyberou v čekárně</option></select></div>
+    <div id="teamOpts" class="opt-grid">
+      <div class="opt"><span class="opt-label">👥 Týmy</span><div><select id="optTeams" class="seg-src"><option value="0" selected>👤 Každý sám</option><option value="2">2 týmy</option><option value="3">3 týmy</option><option value="4">4 týmy</option></select></div></div>
+      <div class="opt" id="teamPickOpt"><span class="opt-label">🔀 Rozdělení</span><div><select id="optTeamPick" class="seg-src"><option value="auto" data-hint="Aplikace rozdělí žáky rovnoměrně.">Automaticky</option><option value="self" data-hint="Žáci si tým vyberou sami v čekárně.">Žáci si vyberou</option></select></div></div>
     </div>
-    <div class="row" style="align-items:flex-end">
-      <div id="noTimerOpt" style="flex:2;min-width:14em"><label>⏱ Řízení otázek <span class="muted" style="font-weight:500">(jde přepnout i během hry)</span></label>
-        <select id="optControl">
-          <option value="auto">Automaticky – časovač, konec když odpoví všichni</option>
-          <option value="notimer">Bez časovače – konec když odpoví všichni, nebo tlačítkem</option>
-          <option value="manual">✋ Ručně – otázka neskončí sama (např. ať dohraje video)</option>
-        </select></div>
-      <div style="flex:1;min-width:11em"><label>Motiv projektoru a telefonů</label><select id="optTheme"></select></div>
+    <div class="opt-grid">
+      <div class="opt" id="noTimerOpt"><span class="opt-label">⏱ Řízení otázek</span><div><select id="optControl" class="seg-src">
+          <option value="auto" data-hint="Běží časovač; otázka skončí, když odpoví všichni nebo vyprší čas. Jde přepnout i během hry.">⏱ Automaticky</option>
+          <option value="notimer" data-hint="Bez časovače; otázka skončí, když odpoví všichni, nebo ji ukončíte tlačítkem.">⏸ Bez časovače</option>
+          <option value="manual" data-hint="Otázka neskončí sama – hodí se, když má dohrát video nebo píseň.">✋ Ručně</option>
+        </select></div></div>
+      <div class="opt"><span class="opt-label">🎨 Motiv</span><div><select id="optTheme"></select></div></div>
     </div>
-  </fieldset>
+  </section>
 
-  <fieldset class="start-sec">
-    <legend>Žáci</legend>
-    <label class="inline"><input type="checkbox" id="optLogin"> Vyžadovat přihlášení školním účtem Microsoft <span class="muted">– výsledky a chyby se žákům uloží do „Můj pokrok“</span></label>
-    <label class="inline"><input type="checkbox" id="optDevices" checked> Zobrazit otázky a obrázky i na telefonech žáků</label>
-    <label class="inline"><input type="checkbox" id="optShuffle"> Náhodně zamíchat pořadí odpovědí</label>
-  </fieldset>
+  <section class="start-sec">
+    <h3>👩‍🎓 Žáci</h3>
+    <label class="switch-row"><input type="checkbox" id="optLogin"><span class="sw-text"><b>Přihlášení školním účtem Microsoft</b><small>Výsledky a chyby se žákům uloží do „Můj pokrok“.</small></span></label>
+    <label class="switch-row"><input type="checkbox" id="optDevices" checked><span class="sw-text"><b>Otázky i na telefonech</b><small>Žáci uvidí text otázky a obrázky i u sebe, nejen na projektoru.</small></span></label>
+    <label class="switch-row"><input type="checkbox" id="optShuffle"><span class="sw-text"><b>Zamíchat odpovědi</b><small>Každý žák má odpovědi v jiném pořadí – hůř se opisuje.</small></span></label>
+  </section>
 
-  <fieldset class="start-sec">
-    <legend>Během hry a na konci</legend>
-    <span id="qaOpts"><label class="inline"><input type="checkbox" id="optQa"> ❓ Dotazy žáků (Q&amp;A) – ptají se z telefonu a hlasují 👍</label>
-    <label class="inline sub"><input type="checkbox" id="optQaApprove"> dotazy nejdřív schvaluji, pak je uvidí ostatní</label></span>
-    <label class="inline"><input type="checkbox" id="optFeedback" checked> Na konci požádat žáky o zpětnou vazbu (smajlík + vzkaz)</label>
-  </fieldset>
+  <section class="start-sec">
+    <h3>🏁 Během hry a na konci</h3>
+    <span id="qaOpts"><label class="switch-row"><input type="checkbox" id="optQa"><span class="sw-text"><b>❓ Dotazy žáků (Q&amp;A)</b><small>Ptají se z telefonu a hlasují 👍 pro nejlepší otázky.</small></span></label>
+    <label class="switch-row sub"><input type="checkbox" id="optQaApprove"><span class="sw-text"><b>Dotazy nejdřív schvaluji</b><small>Ostatní je uvidí, až je pustíte.</small></span></label></span>
+    <label class="switch-row"><input type="checkbox" id="optFeedback" checked><span class="sw-text"><b>Zpětná vazba na konci</b><small>Žáci ohodnotí kvíz smajlíkem a mohou připsat vzkaz.</small></span></label>
+  </section>
 
-  <details id="extraBox" style="margin-top:.8em">
-    <summary><b id="extraSummary">➕ Přidat další sady kvízů</b> <span class="muted" style="font-size:.85em">(otázky se připojí za tento kvíz; v koulované tvoří jeden balík)</span></summary>
+  <details id="extraBox" class="start-sec extra-box">
+    <summary><b id="extraSummary">➕ Přidat další sady kvízů</b> <span class="muted" style="font-size:.85em">otázky se připojí za tento kvíz; v koulované tvoří jeden balík</span></summary>
     <input type="search" id="extraSearch" placeholder="🔍 Hledat kvíz…" style="margin:.5em 0">
     <div class="extra-quiz-list" id="extraList"></div>
   </details>

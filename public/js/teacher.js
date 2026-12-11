@@ -471,16 +471,36 @@ let allQuizzes = null;
 $('#optTheme').append(...Object.entries(THEMES).map(([k, v]) => el('option', { value: k }, `${v.ico} ${v.label}`)));
 $('#optArena').append(...ARENA_CHOICES.map((a) => el('option', { value: a.id }, a.label)));
 
+// Krátké volby (týmy, délka, řízení…) jako přepínací tlačítka místo rozbalovacích seznamů.
+// Skrytý <select> zůstává zdrojem hodnoty – tlačítka ho jen nastavují a vyvolají jeho „change“.
+const segDraws = [];
+for (const select of document.querySelectorAll('#dlgStart select.seg-src')) {
+  const box = el('div', { class: 'seg', role: 'radiogroup' });
+  const hint = el('p', { class: 'seg-hint' });
+  const draw = () => {
+    box.replaceChildren(...[...select.options].map((o) => el('button', {
+      type: 'button', role: 'radio', 'aria-checked': String(o.value === select.value), disabled: select.disabled,
+      onclick: () => { select.value = o.value; select.dispatchEvent(new Event('change')); draw(); },
+    }, o.textContent)));
+    hint.textContent = select.selectedOptions[0]?.dataset.hint || '';
+    hint.hidden = !hint.textContent;
+  };
+  select.after(box, hint);
+  segDraws.push(draw);
+}
+const refreshSegs = () => segDraws.forEach((d) => d());
+
 function syncStartForm() {
   const mode = document.querySelector('input[name=mode]:checked').value;
   $('#snowOpts').classList.toggle('hidden', mode !== 'snow');
   // Všichni proti všem nemají základny ani vlajky.
-  $('#optSnowRule').disabled = $('#optSnowTeams').value === '0';
+  $('#optSnowRule').closest('.opt').classList.toggle('hidden', $('#optSnowTeams').value === '0');
   $('#teamOpts').classList.toggle('hidden', mode === 'snow');
   $('#qaOpts').classList.toggle('hidden', mode === 'snow');
   $('#noTimerOpt').classList.toggle('hidden', mode !== 'quiz');
-  $('#optTeamPick').disabled = $('#optTeams').value === '0';
-  $('#optQaApprove').disabled = !$('#optQa').checked;
+  $('#teamPickOpt').classList.toggle('hidden', $('#optTeams').value === '0');
+  $('#optQaApprove').closest('.switch-row').classList.toggle('hidden', !$('#optQa').checked);
+  refreshSegs();
 }
 for (const r of document.querySelectorAll('input[name=mode]')) r.addEventListener('change', () => {
   // Koulovaná je zimní – motiv „Zima“ se nabídne sám; v prezentaci se hodí dotazy žáků.
