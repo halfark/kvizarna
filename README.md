@@ -127,7 +127,7 @@ Prezentace se nahrávají do `MAX_IMPORT_MB` (výchozí 100 MB); u nginx zvyšte
 
 Kdo se přihlásí poprvé, je student. Učitelem se stane, když:
 
-- jeho e-mail je v `TEACHER_EMAILS`, nebo
+- jeho e-mail je v `TEACHER_EMAILS` (adresy oddělené čárkou nebo každá na vlastním řádku), nebo
 - odpovídá regulárnímu výrazu `TEACHER_EMAIL_REGEX` (např. `^[a-z]+\.[a-z]+@vase-skola\.cz$`, pokud mají
   studenti jiný tvar adresy), nebo
 - je ve skupině `TEACHER_GROUP_ID`, nebo
@@ -261,7 +261,7 @@ Pro věrný import PowerPointu nainstalujte LibreOffice (najde se sám, jinak `S
 
 ## Verze a licence
 
-Aktuální verze je **1.15.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
+Aktuální verze je **1.15.1**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
 Projekt je pod licencí [MIT](LICENSE).
 
 Ikonky: [Fluent Emoji 3D](https://github.com/microsoft/fluentui-emoji) © Microsoft (MIT) a animované

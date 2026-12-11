@@ -2,7 +2,8 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 
 const env = process.env;
-const list = (v) => (v || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+// Seznam e-mailů: oddělené čárkou, středníkem, mezerou nebo novým řádkem (v Coolify jde vložit víc řádků).
+const list = (v) => (v || '').split(/[\s,;]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
 
 export const config = {
   appName: env.APP_NAME || 'Kvízy ZŠ Moravský Beroun',

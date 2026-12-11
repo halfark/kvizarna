@@ -1,5 +1,9 @@
 # Změny
 
+## 1.15.1 – 2026-12-11
+
+- `TEACHER_EMAILS` a `ADMIN_EMAILS` přijmou adresy na více řádcích (i oddělené čárkou, středníkem nebo mezerou).
+
 ## 1.15.0 – 2026-12-10
 
 - **Hravé ikonky**: všechny ikonky v aplikaci jsou 3D obrázky Fluent Emoji (Microsoft, MIT), na všech zařízeních stejné;
