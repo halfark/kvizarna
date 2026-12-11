@@ -153,6 +153,25 @@ Tlačítko **✨ Vytvořit s AI** nabízí tři cesty:
    v aplikaci. Pokud jich je víc, učitel vybírá a výchozí určuje `AI_PROVIDER`. `OPENAI_BASE_URL` umožňuje použít
    i vlastní OpenAI-kompatibilní server (např. Ollama), aby texty neopouštěly školu.
 
+## Vyhledávače (Google, Bing)
+
+Úvodní stránka má popis, kanonickou adresu, náhled pro sdílení (Open Graph) a strukturovaná data, takže ji vyhledávače
+najdou pod názvem aplikace. Server sám poskytuje `/robots.txt` (zakazuje jen `/api/`, `/auth/`, `/mcp/`, `/socket.io/`)
+a `/sitemap.xml` s úvodní stránkou. Stránky hry, učitele, editoru, projektoru, pokroku a přihlášení mají `noindex`,
+aby se ve výsledcích hledání neobjevovaly. Popis lze změnit proměnnou `APP_DESCRIPTION`.
+
+Aby vyhledávače o webu věděly co nejdřív, správce ho jednou zaregistruje:
+
+1. **Google Search Console** (search.google.com/search-console) → Přidat službu → **Předpona adresy URL**
+   `https://kvizy.zsmorberoun.cz` → metoda ověření **Značka HTML**. Z nabídnuté značky zkopírujte jen hodnotu `content`
+   a vložte ji v Coolify do proměnné `GOOGLE_SITE_VERIFICATION`, pak **Redeploy** a v Search Console **Ověřit**.
+2. V Search Console v sekci **Soubory Sitemap** odešlete `sitemap.xml` a v **Kontrole URL** požádejte o indexování úvodní stránky.
+3. **Bing Webmaster Tools** (bing.com/webmasters) → **Importovat z Google Search Console** (nejjednodušší),
+   nebo ověření meta značkou – hodnotu `content` vložte do `BING_SITE_VERIFICATION`. Výsledky Bingu používá i DuckDuckGo.
+
+Zařazení do výsledků trvá obvykle několik dní až týdnů; na přesný dotaz („Kvízy ZŠ Moravský Beroun“) se stránka objeví dřív
+než na obecná hesla.
+
 ## Lokální vyzkoušení bez Microsoftu
 
 ```bash

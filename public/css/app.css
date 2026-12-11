@@ -443,6 +443,7 @@ body.player { background: linear-gradient(170deg, #3a1fd1, #7b3fd0); background-
 /* Logo školy na úvodní obrazovce – bílý kruh, aby vynikl na barevném pozadí. */
 .school-logo { display: block; width: 128px; height: 128px; margin: 0 auto .3em; border-radius: 50%; background: #fff; padding: 6px; object-fit: contain; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
 .app-version { margin-top: 2em; font-size: .8em; font-weight: 700; color: #fff; opacity: .85; }
+.app-desc { max-width: 26em; margin: -.3em auto 1.2em; color: #fff; opacity: .92; font-size: .95em; line-height: 1.4; }
 .join-box input { font-size: 1.4em; text-align: center; font-weight: 700; }
 
 /* ---------- Editor ---------- */

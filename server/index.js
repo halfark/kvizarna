@@ -594,13 +594,21 @@ const escHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;',
 const htmlCache = new Map();
 // Krátký odkaz do hry: /123456 → připojení s vyplněným PINem (stačí poslat odkaz, nic se neopisuje).
 app.get(/^\/(\d{6})\/?$/, (req, res) => res.redirect(302, `/play.html?pin=${req.params[0]}`));
-// HTML stránky obsahují {{APP_NAME}} a {{APP_VERSION}} – nahradíme je názvem z .env (APP_NAME) a verzí z package.json.
+// Vyhledávače: robots.txt a mapa webu. Indexovat se má jen úvodní stránka; stránky učitele, hry a přihlášení mají noindex.
+app.get('/robots.txt', (req, res) => res.type('text/plain').send(
+  ['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Disallow: /auth/', 'Disallow: /mcp/', 'Disallow: /socket.io/', '', `Sitemap: ${config.publicUrl}/sitemap.xml`, ''].join('\n')));
+app.get('/sitemap.xml', (req, res) => res.type('application/xml').send(
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${config.publicUrl}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n</urlset>\n`));
+const seoVerify = [config.googleVerify && `<meta name="google-site-verification" content="${escHtml(config.googleVerify)}">`,
+  config.bingVerify && `<meta name="msvalidate.01" content="${escHtml(config.bingVerify)}">`].filter(Boolean).join('\n');
+// HTML stránky obsahují {{APP_NAME}}, {{APP_VERSION}}, {{APP_DESCRIPTION}}, {{PUBLIC_URL}} a {{SEO_VERIFY}} – doplníme je z .env a package.json.
 app.get(/^\/(?:[\w-]+(?:\.html)?)?$/, (req, res, next) => {
   const name = req.path === '/' ? 'index' : req.path.slice(1).replace(/\.html$/, '');
   const file = path.join(publicDir, `${name}.html`);
   let html = htmlCache.get(file);
   if (html === undefined) {
-    try { html = fs.readFileSync(file, 'utf8').replaceAll('{{APP_NAME}}', escHtml(config.appName)).replaceAll('{{APP_VERSION}}', escHtml(appVersion)); } catch { html = null; }
+    try { html = fs.readFileSync(file, 'utf8').replaceAll('{{APP_NAME}}', escHtml(config.appName)).replaceAll('{{APP_VERSION}}', escHtml(appVersion))
+      .replaceAll('{{APP_DESCRIPTION}}', escHtml(config.appDescription)).replaceAll('{{PUBLIC_URL}}', escHtml(config.publicUrl)).replaceAll('{{SEO_VERIFY}}', seoVerify); } catch { html = null; }
     if (process.env.NODE_ENV === 'production') htmlCache.set(file, html);
   }
   if (html == null) return next();

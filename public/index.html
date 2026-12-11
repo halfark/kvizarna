@@ -13,6 +13,16 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="{{APP_NAME}}">
 <title>{{APP_NAME}}</title>
+<meta name="description" content="{{APP_DESCRIPTION}}">
+<link rel="canonical" href="{{PUBLIC_URL}}/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="cs_CZ">
+<meta property="og:title" content="{{APP_NAME}}">
+<meta property="og:description" content="{{APP_DESCRIPTION}}">
+<meta property="og:url" content="{{PUBLIC_URL}}/">
+<meta property="og:image" content="{{PUBLIC_URL}}/icons/icon-512.png">
+{{SEO_VERIFY}}
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"{{APP_NAME}}","url":"{{PUBLIC_URL}}/","description":"{{APP_DESCRIPTION}}","applicationCategory":"EducationalApplication","operatingSystem":"Web","inLanguage":"cs","isAccessibleForFree":true}</script>
 <link rel="stylesheet" href="/css/app.css">
 </head>
 <body class="player">
@@ -20,6 +30,7 @@
   <div class="join-box">
     <img class="school-logo" src="/img/logo-skoly.jpg" alt="Logo ZŠ Moravský Beroun – Společně rosteme" width="220" height="220">
     <h1 class="center" style="font-size:2.4em">{{APP_NAME}}</h1>
+    <p class="center app-desc">{{APP_DESCRIPTION}}</p>
     <form class="card" id="joinForm">
       <input id="pin" inputmode="numeric" autocomplete="off" maxlength="6" placeholder="PIN hry" required>
       <button class="btn big" style="width:100%;margin-top:.7em">Připojit se</button>

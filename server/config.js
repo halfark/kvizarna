@@ -9,6 +9,11 @@ export const config = {
   appName: env.APP_NAME || 'Kvízy ZŠ Moravský Beroun',
   // Krátký název pod ikonou na ploše telefonu (max. ~12 znaků).
   appShortName: env.APP_SHORT_NAME || 'Kvízy',
+  // Popis pro vyhledávače (Google, Bing) a náhledy odkazů.
+  appDescription: env.APP_DESCRIPTION || 'Školní kvízy, hlasování a 3D Berounská koulovaná pro žáky ZŠ Moravský Beroun. Žáci se připojí PINem z tabule na tabletu, počítači i mobilním zařízení.',
+  // Ověření vlastnictví webu v Google Search Console a Bing Webmaster Tools (obsah atributu content z meta značky).
+  googleVerify: env.GOOGLE_SITE_VERIFICATION || '',
+  bingVerify: env.BING_SITE_VERIFICATION || '',
   port: Number(env.PORT || 3000),
   // Veřejná adresa serveru – z ní se generuje QR kód a návratová URL pro Microsoft přihlášení.
   publicUrl: (env.PUBLIC_URL || `http://localhost:${env.PORT || 3000}`).replace(/\/$/, ''),
