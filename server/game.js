@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { markSeen } from './online.js';
 import { db, now, effectiveLang } from './db.js';
 import { config } from './config.js';
 import { getUser } from './auth.js';
@@ -292,6 +293,9 @@ function prepareQuestions(questions, opts) {
   }
   return questions;
 }
+
+/** Běžící hry (pro počet připojených uživatelů). */
+export const liveGames = () => games.values();
 
 export function createGameServer(io) {
   const roomHost = (pin) => `host:${pin}`;
@@ -598,6 +602,7 @@ export function createGameServer(io) {
 
   io.on('connection', (socket) => {
     const session = socket.request.session;
+    markSeen(session);
     let hostPin = null;
     let playing = null; // { game, player }
 

@@ -178,7 +178,8 @@ export class SnowScene {
     sun.position.set(-20, 40, 18);
     scene.add(sun);
 
-    this.camera = new THREE.PerspectiveCamera(overview ? 40 : 46, 1, 0.5, 260);
+    // Blízká rovina co nejdál (kamera je vždy aspoň 19 m nad zemí) – přesnější hloubka = žádné problikávání ploch těsně nad sebou.
+    this.camera = new THREE.PerspectiveCamera(overview ? 40 : 46, 1, overview ? 10 : 3, 260);
     this.camPos = new THREE.Vector3(0, 30, 30);
     this.raycaster = new THREE.Raycaster();
     this.ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -516,7 +517,8 @@ export class SnowScene {
       if (b.kind === 'fountain') {
         const stone = lambert('#aeb8c4'), stoneDark = lambert('#929eac'), ice = lambert('#cfe8fb', { emissive: '#1b3550', emissiveIntensity: 0.15 });
         add(new THREE.CylinderGeometry(2.75, 2.95, b.h, 16), stone, b.x, b.h / 2, b.z);
-        add(new THREE.CylinderGeometry(2.35, 2.35, 0.1, 16), ice, b.x, b.h - 0.05, b.z);
+        // Led nad horní hranou nádrže – kdyby ležel ve stejné výšce jako vršek kamene, obě plochy by se přetahovaly a problikávaly.
+        add(new THREE.CylinderGeometry(2.35, 2.35, 0.08, 16), ice, b.x, b.h + 0.04, b.z);
         add(new THREE.TorusGeometry(2.55, 0.28, 8, 24), white, b.x, b.h + 0.02, b.z).rotation.x = Math.PI / 2;
         // Sloup se dvěma mísami, rampouchy a zlatou koulí se sněhovou čepičkou
         add(new THREE.CylinderGeometry(0.42, 0.62, 2.4, 12), stoneDark, b.x, 1.2, b.z);

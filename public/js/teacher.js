@@ -38,6 +38,7 @@ async function init() {
     },
   });
   $('#btnGuide').onclick = guide;
+  showOnline();
   $('#btnDemo').onclick = () => { $('#createMenu').open = false; offerDemo(); };
   // Nový učitel dostane nejdřív průvodce (ukázka se nabídne po jeho zavření), ostatní rovnou nabídku ukázky – každý jen jednou.
   if (!continuePin) {
@@ -370,7 +371,7 @@ function renderGames(list) {
   content.replaceChildren(el('div', { class: 'card table-wrap' }, el('table', { class: 'table' },
     el('thead', {}, el('tr', {}, ['Kvíz', 'Režim', 'Datum', 'Hráčů', 'Hodnocení', ''].map((h) => el('th', {}, h)))),
     el('tbody', {}, list.map((g) => el('tr', {},
-      el('td', {}, g.title, g.qa ? el('button', { class: 'btn small ghost', title: 'Dotazy žáků', onclick: () => openQa(g) }, `❓ ${g.qa}`) : null,
+      el('td', {}, g.title, g.anonymized ? el('span', { class: 'tag anon', title: 'Začátkem školního roku zůstaly jen počty bez jmen' }, `🔒 anonymizováno ${g.anonymized}`) : null, g.qa ? el('button', { class: 'btn small ghost', title: 'Dotazy žáků', onclick: () => openQa(g) }, `❓ ${g.qa}`) : null,
         g.reflections ? el('button', { class: 'btn small ghost', title: 'Sebehodnocení žáků pod 90 %', onclick: () => openReflections(g) }, `🪞 ${g.reflections}`) : null),
       el('td', {}, { present: 'Prezentace', snow: 'Koulovaná' }[g.mode] || 'Kvíz'),
       el('td', {}, fmtDate(g.startedAt)),
@@ -822,6 +823,86 @@ function weeksChart(weeks) {
   return svg;
 }
 
+/** Sloupcový graf jedné řady: rows = [{ label, value, tip, showLabel }]. */
+function columnChart(rows, aria, color = 'var(--brand)') {
+  const W = 640, H = 190, padL = 28, padB = 26, padT = 10;
+  const max = Math.max(1, ...rows.map((r) => r.value));
+  const step = (W - padL) / rows.length;
+  const bw = Math.max(4, Math.min(40, step - 4));
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('class', 'chart-svg');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', aria);
+  const mk = (tag, attrs, text) => {
+    const n = document.createElementNS(ns, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (text != null) n.textContent = text;
+    svg.append(n);
+    return n;
+  };
+  const y = (v) => H - padB - (v / max) * (H - padB - padT);
+  for (const tv of [...new Set([0, Math.round(max / 2), max])]) {
+    mk('line', { x1: padL, x2: W, y1: y(tv), y2: y(tv), stroke: 'var(--border)', 'stroke-width': 1 });
+    mk('text', { x: padL - 6, y: y(tv) + 4, 'text-anchor': 'end', fill: 'var(--muted)', 'font-size': 11 }, tv);
+  }
+  rows.forEach((r, i) => {
+    const x = padL + i * step + (step - bw) / 2;
+    const h = Math.max(r.value ? 2 : 0, H - padB - y(r.value));
+    const rr = Math.min(4, bw / 2, h), top = H - padB - h;
+    if (h) mk('path', { d: `M${x},${H - padB} V${top + rr} Q${x},${top} ${x + rr},${top} H${x + bw - rr} Q${x + bw},${top} ${x + bw},${top + rr} V${H - padB} Z`, fill: color });
+    const hit = mk('rect', { x: padL + i * step, y: padT, width: step, height: H - padB - padT, fill: 'transparent' });
+    const tip = document.createElementNS(ns, 'title');
+    tip.textContent = r.tip;
+    hit.append(tip);
+    if (r.showLabel) mk('text', { x: x + bw / 2, y: H - 8, 'text-anchor': 'middle', fill: 'var(--muted)', 'font-size': 11 }, r.label);
+  });
+  return svg;
+}
+
+/** Správce: jak aplikaci využívají žáci a učitelé (aktivní účty, účasti ve hrách, špička online). */
+function usageSection() {
+  const box = el('section', { class: 'usage' }, el('h2', { class: 'stats-h' }, '📊 Využití aplikace'), el('p', { class: 'muted' }, 'Načítám…'));
+  api('/admin/usage').then((u) => {
+    const tile = (v, l, sub) => el('div', { class: 'stat-tile' }, el('div', { class: 'v' }, v), el('div', { class: 'l' }, l), sub ? el('div', { class: 'sub' }, sub) : null);
+    const wk = (w) => { const d = new Date(w.from); return `${d.getDate()}. ${d.getMonth() + 1}.`; };
+    const lbl = (i, n) => i % 2 === n % 2 || n < 8;
+    const T = u.teachers, S = u.students, best = u.peak.best;
+    const DAYS = ['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'];
+    const card = (title, chart, note) => el('div', { class: 'card' }, el('h3', {}, title), chart, note ? el('p', { class: 'muted chart-note' }, note) : null);
+    box.replaceChildren(el('h2', { class: 'stats-h' }, '📊 Využití aplikace'),
+      el('h3', { class: 'usage-h' }, '👩‍🏫 Učitelé'),
+      el('div', { class: 'stat-tiles' },
+        tile(num(T.today), 'aktivních dnes'), tile(num(T.week), 'aktivních za 7 dní'), tile(num(T.month), 'aktivních za 30 dní'),
+        tile(num(T.hosting30), 'vedlo hru za 30 dní'), tile(num(T.total), 'učitelů celkem')),
+      el('h3', { class: 'usage-h' }, '🎓 Žáci'),
+      el('div', { class: 'stat-tiles' },
+        tile(num(S.participations7), 'účastí ve hrách za 7 dní'), tile(num(S.participations30), 'účastí ve hrách za 30 dní'),
+        tile(S.participations30 ? `${num((S.loggedIn30 / S.participations30) * 100)} %` : '—', 'účastí se školním účtem', '30 dní, ostatní jen s přezdívkou'),
+        tile(num(S.month), 'žáků s účtem aktivních za 30 dní'), tile(num(S.accounts), 'žákovských účtů celkem')),
+      el('h3', { class: 'usage-h' }, '🟢 Online najednou'),
+      el('div', { class: 'stat-tiles' },
+        tile(num(u.peak.today), 'nejvíc dnes'),
+        tile(best ? num(best.peak) : '—', 'nejvíc za 30 dní', best ? `${fmtDay(new Date(best.peakAt || best.day).getTime())}` : null)),
+      el('div', { class: 'stat-grid' },
+        card('Aktivní učitelé po týdnech', columnChart(u.weeks.map((w, i) => ({ label: wk(w), value: w.teachers, showLabel: lbl(i, u.weeks.length),
+          tip: `Týden od ${wk(w)}: ${plural(w.teachers, 'aktivní učitel', 'aktivní učitelé', 'aktivních učitelů')}, ${plural(w.games, 'hra', 'hry', 'her')}` })), 'Aktivní učitelé po týdnech'),
+          'Učitel, který se v týdnu přihlásil, pracoval v aplikaci nebo vedl hru.'),
+        card('Účasti žáků ve hrách po týdnech', columnChart(u.weeks.map((w, i) => ({ label: wk(w), value: w.players, showLabel: lbl(i, u.weeks.length),
+          tip: `Týden od ${wk(w)}: ${plural(w.players, 'účast', 'účasti', 'účastí')}, z toho ${w.loggedIn} se školním účtem` })), 'Účasti žáků ve hrách po týdnech', '#0e9f6e'),
+          'Každé připojení žáka do hry (i bez přihlášení).'),
+        card('Nejvíc online najednou (30 dní)', u.peaks.length ? columnChart(u.peaks.map((p, i) => ({ label: p.day.slice(8).replace(/^0/, '') + '.', value: p.peak, showLabel: i % 3 === 0,
+          tip: `${fmtDay(new Date(p.day).getTime())}: nejvíc ${p.peak} najednou (žáci ve hrách ${p.players}, učitelé ${p.teachers})` })), 'Nejvíc lidí online najednou po dnech', '#d97706')
+          : el('p', { class: 'muted' }, 'Zatím žádná data – zaznamenávají se od této verze.')),
+        card('Kdy se hraje (30 dní)', el('div', {},
+          hbars(DAYS.map((d, i) => ({ label: d, value: u.weekday[i], title: `${d}: ${plural(u.weekday[i], 'hra', 'hry', 'her')}` }))),
+          el('p', { class: 'muted chart-note' }, `Nejčastější hodina: ${u.hours.some(Boolean) ? `${u.hours.indexOf(Math.max(...u.hours))}:00–${u.hours.indexOf(Math.max(...u.hours)) + 1}:00` : '—'}`)))),
+      el('p', { class: 'muted chart-note' }, 'Aktivní učitel: přihlásil se, pracoval v aplikaci nebo vedl hru. Aktivní žák s účtem: přihlásil se nebo hrál se školním účtem. Podrobná aktivita se zaznamenává od verze 1.21.0 a začátkem školního roku se anonymizuje – zůstanou jen počty.'));
+  }).catch((e) => box.replaceChildren(el('h2', { class: 'stats-h' }, '📊 Využití aplikace'), el('p', { class: 'muted' }, e.message)));
+  return box;
+}
+
 /** Vodorovné pruhy: popisek, pruh a hodnota (čte se jako tabulka). */
 function hbars(rows, fmt = (v) => v) {
   const max = Math.max(1, ...rows.map((r) => r.value));
@@ -838,6 +919,8 @@ async function renderStats() {
   const scopeTabs = me.user.role === 'admin' ? el('div', { class: 'tabs', style: { marginBottom: '.6em' } },
     ...[['me', 'Moje hry'], ['school', 'Celá škola']].map(([k, l]) => el('button', { class: statsScope === k ? 'active' : '', onclick: () => { statsScope = k; show('stats'); } }, l))) : null;
   content.replaceChildren(scopeTabs,
+    st.scope === 'school' ? usageSection() : null,
+    st.scope === 'school' ? el('h2', { class: 'stats-h' }, '🎮 Hry a kvízy') : null,
     el('div', { class: 'stat-tiles' },
       tile(num(T.games), 'odehraných her'),
       tile(num(T.players), 'účastí žáků'),
@@ -923,4 +1006,28 @@ function noticeItem(n) {
     el('div', { class: 'notice-sum' }, n.avg != null ? el('b', {}, ratingText(n.avg, n.count)) : null,
       el('span', { class: 'muted' }, n.dist.map((c, i) => (c ? `${FEEDBACK_FACES[i]}×${c}` : '')).filter(Boolean).join('  '))),
     n.messages.length ? el('div', { class: 'notice-msgs' }, n.messages.map(msg)) : el('div', { class: 'muted', style: { fontSize: '.85em' } }, 'Bez vzkazů, jen smajlíci.'));
+}
+
+/** Počet lidí, kteří právě používají aplikaci (obnovuje se každých 30 s, jen když je karta vidět). */
+function showOnline() {
+  const chip = $('#online');
+  // Na dotykovém displeji se title neukáže – rozpis i po klepnutí.
+  chip.onclick = () => toast(chip.title);
+  const load = async () => {
+    if (document.hidden) return;
+    try {
+      const o = await api('/online');
+      const parts = [o.players && plural(o.players, 'žák ve hře', 'žáci ve hrách', 'žáků ve hrách'),
+        o.students && plural(o.students, 'další žák', 'další žáci', 'dalších žáků'),
+        plural(o.teachers, 'učitel', 'učitelé', 'učitelů'),
+        plural(o.games, 'běžící hra', 'běžící hry', 'běžících her')].filter(Boolean);
+      chip.textContent = `🟢 ${o.total} online`;
+      chip.title = `Právě připojeno: ${parts.join(', ')} (aktivní za posledních 5 minut)`;
+      chip.setAttribute('aria-label', chip.title);
+      chip.classList.remove('hidden');
+    } catch {}
+  };
+  load();
+  setInterval(load, 30_000);
+  document.addEventListener('visibilitychange', load);
 }

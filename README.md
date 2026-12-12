@@ -19,6 +19,9 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
   dostane vlastní kopii a hned ji spustí na projektoru; stačí počítač, mobilem uvidí i pohled žáka. Později je v nabídce ＋ Vytvořit kvíz.
   Obsah je v `server/demo-quiz.json`, obrázky v `public/img/ukazka/`.
 - **Zdroj informací**: u každé otázky a snímku lze v editoru vyplnit „Zdroj informací“ – na projektoru se ukáže malým písmem dole
+- **Ochrana osobních údajů** (`/gdpr`): prohlášení pro žáky, rodiče a učitele, odkaz je na úvodní a přihlašovací stránce. Začátkem každého školního roku (1. září) server sám anonymizuje údaje z minulých let: ve výsledcích her zůstanou jen body a počty správných odpovědí beze jmen, sebehodnocení, dotazy, pokrok a chyby žáků se smažou (`server/anonymize.js`).
+- **Právě online**: v horní liště učitele je počet lidí, kteří právě používají aplikaci (žáci připojení do her a přihlášení aktivní za posledních 5 minut); po najetí myší nebo klepnutí se ukáže rozpis.
+- **Využití aplikace** (správce, Statistiky → Celá škola): aktivní učitelé a žáci dnes / za 7 / za 30 dní, účasti žáků ve hrách (i podíl se školním účtem), týdenní grafy, nejvíc lidí online najednou po dnech a kdy se nejčastěji hraje.
   (např. „Wikipedie: Moravský Beroun; Kudy z nudy“). Umí ho vyplnit i AI přes konektor (pole `source`).
 - **Typy otázek**: výběr odpovědi (i více správných), pravda/nepravda, seřazení, spojování dvojic (texty i obrázky,
   body poměrně za správné dvojice), špendlík na obrázku,

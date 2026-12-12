@@ -1,4 +1,4 @@
-import { $, el, api, toast, SHAPES, shapeIcon, clock, revealImage, renderWordcloud, keepAwake, preloadImage, applyTheme, TEAMS, teamName, creditLine, noPinchZoom } from './common.js';
+import { $, el, api, toast, SHAPES, shapeIcon, clock, revealImage, renderWordcloud, keepAwake, preloadImage, applyTheme, TEAMS, teamName, creditLine, noPinchZoom, setZoomHandler } from './common.js';
 noPinchZoom();
 import { t, tn, setLang, lang, optionText } from './i18n.js';
 import { ANIMALS, COLORS, EYES, ACCS, NECKS, avatarEl, avatarSvg, randomAvatar, normalizeAvatar } from './avatar.js';
@@ -1190,7 +1190,18 @@ function openSnowQuiz() {
   const sheet = el('div', { class: 'snow-quiz' });
   ui.sheet = sheet;
   ui.hud.append(sheet);
+  // Přiblížit jde jen otázku s odpověďmi (gesta i Ctrl + kolečko), hra sama se nezvětšuje.
+  applyQuizZoom();
+  setZoomHandler((factor) => applyQuizZoom(quizZoom * factor));
   loadSnowQuestion();
+}
+
+let quizZoom = 1;
+try { quizZoom = Number(localStorage.getItem('kvz:qzoom')) || 1; } catch {}
+function applyQuizZoom(z = quizZoom) {
+  quizZoom = Math.min(2.4, Math.max(0.8, z));
+  try { localStorage.setItem('kvz:qzoom', String(Math.round(quizZoom * 100) / 100)); } catch {}
+  if (snowUi?.sheet) snowUi.sheet.style.fontSize = `${quizZoom}em`;
 }
 
 function closeSnowQuiz() {
@@ -1199,12 +1210,16 @@ function closeSnowQuiz() {
   ui.quizOpen = false;
   ui.sheet?.remove();
   ui.sheet = null;
+  setZoomHandler(null);
 }
 
 function loadSnowQuestion() {
   const ui = snowUi;
   if (!ui?.sheet) return;
   const head = el('div', { class: 'snow-quiz-head' }, el('span', {}, `❄️ ${ui.info?.ammo ?? 0}/${ui.info?.maxAmmo ?? 12}`),
+    el('span', { class: 'snow-zoom' },
+      el('button', { class: 'btn small secondary', type: 'button', title: t('snow.zoomOut'), 'aria-label': t('snow.zoomOut'), onclick: () => applyQuizZoom(quizZoom / 1.2) }, 'A−'),
+      el('button', { class: 'btn small secondary', type: 'button', title: t('snow.zoomIn'), 'aria-label': t('snow.zoomIn'), onclick: () => applyQuizZoom(quizZoom * 1.2) }, 'A+')),
     el('button', { class: 'btn small secondary', onclick: closeSnowQuiz }, `⚔️ ${t('snow.back')}`));
   socket.emit('snow:question', null, (r) => {
     if (!snowUi?.sheet) return;

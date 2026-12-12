@@ -217,17 +217,45 @@ export const TYPE_INFO = {
 /** Telefony žáků: zakáže přibližování (roztažení dvěma prsty i dvojí ťuknutí) – při hře se stránka nemá nechtěně zvětšovat.
  *  iOS Safari ignoruje user-scalable=no ve viewportu, proto navíc blokujeme gesta a vícedotyková posunutí.
  *  Na počítači blokujeme Ctrl + kolečko / touchpad a klávesové zkratky přiblížení. */
+let zoomHandler = null;
+/** Kdo místo prohlížeče dostane gesta přiblížení (např. otevřená otázka v koulované): fn(factor), factor > 1 = zvětšit. */
+export function setZoomHandler(fn) { zoomHandler = fn; }
+
 export function noPinchZoom() {
   document.documentElement.classList.add('no-zoom');
-  const block = (e) => e.preventDefault();
-  for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, block, { passive: false });
-  document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  const opts = { passive: false, capture: true };
+  const zoom = (factor) => zoomHandler?.(factor);
+  // Safari (iPhone, iPad, Mac touchpad): gesta s měřítkem.
+  let gScale = 1;
+  window.addEventListener('gesturestart', (e) => { e.preventDefault(); gScale = 1; }, opts);
+  window.addEventListener('gesturechange', (e) => { e.preventDefault(); if (e.scale) { zoom(e.scale / gScale); gScale = e.scale; } }, opts);
+  window.addEventListener('gestureend', (e) => e.preventDefault(), opts);
+  // Dotykové displeje: roztažení dvěma prsty.
+  let pinch = 0;
+  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  window.addEventListener('touchstart', (e) => { if (e.touches.length > 1) pinch = dist(e.touches); }, opts);
+  window.addEventListener('touchmove', (e) => {
+    if (e.touches.length < 2) return;
+    e.preventDefault();
+    const d = dist(e.touches);
+    if (pinch) zoom(d / pinch);
+    pinch = d;
+  }, opts);
   // Počítač: Ctrl + kolečko (i roztažení dvěma prsty na touchpadu) a Ctrl/Cmd + plus, minus.
   // Ctrl + 0 necháváme – vrací přiblížení na 100 %, kdyby si ho žák zvětšil přes nabídku prohlížeče.
-  document.addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); }, { passive: false });
-  document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && ['+', '-', '=', '_'].includes(e.key) || ((e.ctrlKey || e.metaKey) && ['NumpadAdd', 'NumpadSubtract'].includes(e.code))) e.preventDefault();
-  });
+  window.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    zoom(Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) / 300));
+  }, opts);
+  window.addEventListener('keydown', (e) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    const plus = ['+', '='].includes(e.key) || ['NumpadAdd', 'Equal'].includes(e.code);
+    const minus = ['-', '_'].includes(e.key) || ['NumpadSubtract', 'Minus'].includes(e.code);
+    if (!plus && !minus) return;
+    e.preventDefault();
+    zoom(plus ? 1.15 : 1 / 1.15);
+  }, opts);
 }
 
 /** YouTube přehrávač bez Referer hlavičky odmítne hrát (chyba 153) – server má jinak Referrer-Policy: same-origin. */

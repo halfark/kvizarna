@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="cs" translate="no" class="notranslate">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="google" content="notranslate">
+<meta name="description" content="Jak aplikace {{APP_NAME}} zachází s osobními údaji žáků a učitelů (GDPR).">
+<link rel="canonical" href="{{PUBLIC_URL}}/gdpr">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="theme-color" content="#3a1fd1">
+<title>Ochrana osobních údajů – {{APP_NAME}}</title>
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="logo" href="/">{{APP_NAME}}</a>
+  <span class="spacer"></span>
+  <a class="btn ghost small" href="/">← Úvodní stránka</a>
+</header>
+<main class="container gdpr">
+  <h1>Ochrana osobních údajů</h1>
+  <p class="lead">Prohlášení o zpracování osobních údajů v aplikaci <b>{{APP_NAME}}</b> podle obecného nařízení o ochraně osobních údajů (GDPR).</p>
+
+  <div class="gdpr-sum card">
+    <h2>Ve zkratce</h2>
+    <ul>
+      <li>🏫 <b>Všechna data jsou uložená na serveru školy.</b> Nejsou v žádném cizím cloudu.</li>
+      <li>🚫 <b>Údaje neposkytujeme třetím stranám</b>, neprodáváme je a nepoužíváme k reklamě.</li>
+      <li>🔑 <b>Přihlášení zajišťuje Microsoft</b> přes školní účet Microsoft 365. Heslo zadáváte jen u Microsoftu, aplikace ho nikdy nevidí.</li>
+      <li>🍪 Aplikace nemá reklamy, analytické nástroje ani sledovací cookies.</li>
+      <li>🗓️ <b>Začátkem každého školního roku</b> se výsledky žáků anonymizují, zůstanou jen počty beze jmen.</li>
+      <li>🎮 Žák může hrát i bez přihlášení, jen pod přezdívkou.</li>
+    </ul>
+  </div>
+
+  <h2>Kdo údaje zpracovává</h2>
+  <p><b>Správce:</b> Základní škola Moravský Beroun, okres Olomouc, příspěvková organizace, IČO 60802693, e-mail <a href="mailto:reditelka@zsmorberoun.cz">reditelka@zsmorberoun.cz</a>, datová schránka b2th8j9.</p>
+  <p><b>Pověřenec pro ochranu osobních údajů:</b> Ing. Naděžda Studecká, e-mail <a href="mailto:studecka@mikroregion-sternbersko.cz">studecka@mikroregion-sternbersko.cz</a>, telefon +420 602 543 560.</p>
+  <p>Další informace najdete na stránce školy <a href="https://www.zsmorberoun.cz/dokumenty/ochrana-osobnich-udaju/" target="_blank" rel="noopener">Ochrana osobních údajů</a>.</p>
+
+  <h2>Jaké údaje ukládáme a proč</h2>
+  <div class="table-wrap">
+  <table class="gdpr-table">
+    <thead><tr><th>Kdo</th><th>Jaké údaje</th><th>K čemu</th></tr></thead>
+    <tbody>
+      <tr><td>Žák bez přihlášení</td><td>přezdívka, kterou sám zadá, odpovědi a body ve hře, hodnocení kvízu (známka a nepovinný vzkaz)</td><td>průběh hry, výsledky pro učitele, zlepšování kvízů</td></tr>
+      <tr><td>Žák přihlášený školním účtem</td><td>jméno, školní e-mail a identifikátor účtu Microsoft; přehled odehraných her a chybných odpovědí; sebehodnocení po kvízu</td><td>stránka „Můj pokrok“ s opakováním chyb; učitel vidí, komu pomoct</td></tr>
+      <tr><td>Učitel</td><td>jméno, školní e-mail, identifikátor účtu Microsoft, vytvořené kvízy, výsledky odehraných her, poděkování kolegům</td><td>tvorba a vedení kvízů, sdílení s kolegy</td></tr>
+      <tr><td>Přihlášení uživatelé</td><td>dny, kdy byl uživatel v aplikaci aktivní (bez dalších podrobností)</td><td>souhrnná statistika využití aplikace pro správce (počty aktivních učitelů a žáků)</td></tr>
+      <tr><td>Všichni</td><td>přihlašovací cookie (platí nejvýš 30 dní); nastavení v prohlížeči, např. přezdívka, tmavý režim nebo velikost písma; počet lidí připojených najednou (jen číslo)</td><td>aby zůstal uživatel přihlášený a aplikace si pamatovala nastavení; statistika využití</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>Údaje zpracováváme v rámci vzdělávání, které škola poskytuje (plnění úkolu ve veřejném zájmu podle čl. 6 odst. 1 písm. e) GDPR a školského zákona). Zpracováváme jen to, co aplikace k výuce potřebuje.</p>
+
+  <h2>Kdo údaje vidí</h2>
+  <ul>
+    <li><b>Učitel</b> vidí výsledky, hodnocení a sebehodnocení jen u her, které sám vedl.</li>
+    <li><b>Žák</b> vidí jen svůj vlastní pokrok a chyby.</li>
+    <li><b>Správce aplikace</b> ve škole spravuje účty a server.</li>
+    <li>Na projektoru se během hry ukazují jen přezdívky nebo křestní jména a body.</li>
+  </ul>
+
+  <h2>Kde jsou data uložená</h2>
+  <p>Aplikace i databáze běží na <b>serveru školy</b>. Obrázky v kvízech (i ty převzaté z Wikimedia Commons) se ukládají také na školní server, takže si je žákovská zařízení nestahují odjinud.</p>
+
+  <h2>Přihlášení přes Microsoft</h2>
+  <p>Učitelé a žáci se přihlašují <b>jednotným školním účtem Microsoft 365</b> (Microsoft Entra ID). Jméno a heslo ověřuje Microsoft, aplikace heslo nikdy nedostane. Po přihlášení aplikace od Microsoftu získá jen jméno, e-mail a identifikátor účtu. Microsoft zpracovává školní účty na základě smlouvy se školou, stejně jako u ostatních služeb Microsoft 365.</p>
+
+  <h2>Kdy se aplikace spojí s jinou službou</h2>
+  <ul>
+    <li><b>Video z YouTube</b>: pokud učitel do kvízu vloží video, přehraje se v režimu rozšířené ochrany soukromí (youtube-nocookie.com). YouTube přitom vidí adresu zařízení, na kterém se video přehrává, obvykle počítače u projektoru. Žádné údaje z aplikace se YouTube nepředávají.</li>
+    <li><b>Pomoc umělé inteligence</b> při tvorbě kvízu: učitel do AI posílá jen zadání (téma, ročník, počet otázek), nikdy údaje žáků.</li>
+  </ul>
+
+  <h2>Jak dlouho údaje uchováváme</h2>
+  <p><b>Údaje žáků v přehledu učitele platí jen pro aktuální školní rok.</b> Začátkem nového školního roku (1. září) je aplikace sama anonymizuje a za uplynulý školní rok zůstanou jen počty beze jmen:</p>
+  <ul>
+    <li>ve výsledcích her zmizí přezdívky, jména, e-maily a napsané odpovědi, zůstanou jen body, pořadí a počty správných odpovědí;</li>
+    <li>sebehodnocení, dotazy a příspěvky žáků se smažou, zůstane jen jejich počet;</li>
+    <li>přehled pokroku a evidence chyb jednotlivých žáků se smažou;</li>
+    <li>záznamy o dnech aktivity jednotlivých uživatelů se smažou;</li>
+    <li>u hodnocení kvízu zůstane jen známka a schválený vzkaz bez přezdívky.</li>
+  </ul>
+  <p>Kvízy vytvořené učiteli zůstávají, dokud je autor nesmaže. Přihlášení vyprší nejpozději po 30 dnech. Kdo už aplikaci nepotřebuje, může požádat o smazání svého účtu a všech údajů.</p>
+
+  <h2>Vaše práva</h2>
+  <p>Máte právo na přístup ke svým údajům, jejich opravu nebo výmaz, omezení zpracování a právo vznést námitku. Žádost pošlete škole nebo pověřenci (kontakty výše). Pokud máte pocit, že s údaji nezacházíme správně, můžete podat stížnost u <a href="https://uoou.gov.cz" target="_blank" rel="noopener">Úřadu pro ochranu osobních údajů</a>.</p>
+
+  <p class="muted small">Platné od 12. 12. 2026 · Verze aplikace {{APP_VERSION}}</p>
+</main>
+</body>
+</html>

@@ -17,7 +17,9 @@ import { normalizeQuestions } from './questions.js';
 import { availableProviders, generateQuestions, extractJson } from './ai.js';
 import { mcpRouter, issueToken, revokeToken, hasToken, mcpUrl } from './mcp.js';
 import { manualPrompt } from './format.js';
-import { createGameServer } from './game.js';
+import { createGameServer, liveGames } from './game.js';
+import { markSeen, onlineCounts, startUsageSampler, dayKey } from './online.js';
+import { scheduleAnonymize } from './anonymize.js';
 import { progressRouter } from './progress.js';
 import { noticesRouter } from './notices.js';
 import { searchCommons, importCommons } from './commons.js';
@@ -54,6 +56,9 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'same-origin');
   next();
 });
+
+// Aktivita přihlášených (počet připojených uživatelů pro učitele).
+app.use('/api', (req, res, next) => { markSeen(req.session); next(); });
 
 app.use('/auth', authRouter);
 
@@ -353,16 +358,19 @@ api.get('/presentations/pdf/:id', requireTeacher, (req, res) => {
   res.sendFile(file, () => dropPdf(req.params.id));
 });
 
+// Kolik lidí právě aplikaci používá (žáci ve hrách + přihlášení aktivní za posledních 5 minut).
+api.get('/online', requireTeacher, (req, res) => res.json(onlineCounts(liveGames())));
+
 api.get('/games', requireTeacher, (req, res) => {
   const rows = db.prepare(`SELECT id, quiz_title, mode, started_at, ended_at, json_array_length(results, '$.players') players,
     coalesce(json_array_length(results, '$.qa'), 0) qa,
     (SELECT avg(rating) FROM feedback f WHERE f.game_id = g.id AND f.status != 'rejected') rating,
     (SELECT count(*) FROM feedback f WHERE f.game_id = g.id AND f.status != 'rejected') rating_count,
-    (SELECT count(*) FROM reflections r WHERE r.game_id = g.id) reflections
+    (SELECT count(*) FROM reflections r WHERE r.game_id = g.id) reflections, json_extract(results, '$.anonymized') anonymized
     FROM games g WHERE host_id = ? AND ended_at IS NOT NULL ORDER BY started_at DESC LIMIT 100`).all(req.user.id);
   res.json(rows.map((r) => ({
     id: r.id, title: r.quiz_title, mode: r.mode, startedAt: r.started_at, endedAt: r.ended_at,
-    players: r.players ?? 0, rating: r.rating, ratingCount: r.rating_count, qa: r.qa, reflections: r.reflections,
+    players: r.players ?? 0, rating: r.rating, ratingCount: r.rating_count, qa: r.qa, reflections: r.reflections, anonymized: r.anonymized || null,
   })));
 });
 
@@ -430,7 +438,7 @@ api.get('/games/:id/csv', requireTeacher, (req, res) => {
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   // Odpověď čitelně: text možnosti místo indexu, pořadí jako seznam, špendlík jako souřadnice v %.
   const fmt = (q, a) => {
-    if (a == null) return '';
+    if (a?.answer == null) return '';
     const v = a.answer;
     if (q.type === 'order' && q.items) return v.map((i) => q.items[i]).join(' → ');
     if (q.type === 'match' && q.pairs) {
@@ -454,7 +462,70 @@ api.get('/games/:id/csv', requireTeacher, (req, res) => {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="vysledky-${r.id}.csv"`);
   // BOM + středník, aby se CSV správně otevřelo v českém Excelu.
+  if (r.results.includes('"anonymized"')) lines.unshift([`Anonymizováno – školní rok ${JSON.parse(r.results).anonymized}, jména a napsané odpovědi byly smazány`]);
   res.send('﻿' + [head, ...lines].map((l) => l.map(esc).join(';')).join('\r\n'));
+});
+
+// ---------- Využití aplikace žáky a učiteli (jen správce) ----------
+api.get('/admin/usage', requireAdmin, (req, res) => {
+  const DAY = 86400_000, t = now();
+  const ago = (d) => dayKey(t - d * DAY);
+  // Aktivní = zaznamenaná aktivita v daném dni, přihlášení, vedená hra (učitel) nebo hra se školním účtem (žák).
+  const dayStart = (key) => new Date(`${key}T00:00:00`).getTime();
+  const activeSql = (role) => role === 'teacher'
+    ? `SELECT user_id FROM user_days WHERE role = 'teacher' AND day >= ?1 AND day < ?2
+       UNION SELECT host_id FROM games WHERE started_at >= ?3 AND started_at < ?4
+       UNION SELECT id FROM users WHERE role IN ('teacher', 'admin') AND last_login >= ?3 AND last_login < ?4`
+    : `SELECT user_id FROM user_days WHERE role = 'student' AND day >= ?1 AND day < ?2
+       UNION SELECT user_id FROM student_games WHERE at >= ?3 AND at < ?4
+       UNION SELECT id FROM users WHERE role = 'student' AND last_login >= ?3 AND last_login < ?4`;
+  const activeBetween = (role, a, b) => db.prepare(`SELECT count(*) n FROM (${activeSql(role)})`).get(a, b, dayStart(a), dayStart(b)).n;
+  const tomorrow = dayKey(t + DAY);
+  const active = (role, days) => activeBetween(role, ago(days - 1), tomorrow);
+  const startOfWeek = (x) => { const d = new Date(x); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
+  const thisWeek = startOfWeek(t);
+  const weeks = Array.from({ length: 12 }, (_, i) => {
+    const from = thisWeek - (11 - i) * 7 * DAY;
+    const [a, b] = [dayKey(from), dayKey(from + 7 * DAY)];
+    return { from, teachers: activeBetween('teacher', a, b), students: activeBetween('student', a, b), players: 0, loggedIn: 0, games: 0 };
+  });
+  // Účasti žáků ve hrách (i bez přihlášení) z výsledků her za 12 týdnů a za 7/30 dní.
+  const games = db.prepare('SELECT host_id, started_at, results FROM games WHERE ended_at IS NOT NULL AND started_at >= ?').all(weeks[0].from);
+  let p7 = 0, p30 = 0, logged30 = 0;
+  const hosts30 = new Set();
+  const weekday = [0, 0, 0, 0, 0, 0, 0], hours = Array(24).fill(0);
+  for (const g of games) {
+    let r = null;
+    try { r = JSON.parse(g.results || 'null'); } catch {}
+    const ps = r?.players || [];
+    const logged = ps.filter((p) => p.email).length;
+    const w = weeks.find((x) => g.started_at >= x.from && g.started_at < x.from + 7 * DAY);
+    if (w) { w.players += ps.length; w.loggedIn += logged; w.games++; }
+    if (g.started_at > t - 30 * DAY) {
+      p30 += ps.length; logged30 += logged; hosts30.add(g.host_id);
+      const d = new Date(g.started_at);
+      weekday[(d.getDay() + 6) % 7]++;
+      hours[d.getHours()]++;
+    }
+    if (g.started_at > t - 7 * DAY) p7 += ps.length;
+  }
+  const peaks = db.prepare('SELECT day, peak, peak_at peakAt, players, teachers, students FROM usage_daily WHERE day > ? ORDER BY day').all(ago(30));
+  const best = peaks.reduce((m, x) => (!m || x.peak > m.peak ? x : m), null);
+  const count = (sql) => db.prepare(sql).get().n;
+  res.json({
+    teachers: {
+      total: count("SELECT count(*) n FROM users WHERE role IN ('teacher', 'admin')"),
+      today: active('teacher', 1), week: active('teacher', 7), month: active('teacher', 30), hosting30: hosts30.size,
+    },
+    students: {
+      accounts: count("SELECT count(*) n FROM users WHERE role = 'student'"),
+      today: active('student', 1), week: active('student', 7), month: active('student', 30),
+      participations7: p7, participations30: p30, loggedIn30: logged30,
+    },
+    peak: { today: peaks.find((x) => x.day === dayKey(t))?.peak ?? 0, best },
+    peaks, weeks, weekday, hours,
+    trackedSince: db.prepare('SELECT min(day) d FROM user_days').get().d,
+  });
 });
 
 // ---------- Statistiky používání ----------
@@ -625,7 +696,7 @@ app.get(/^\/(\d{6})\/?$/, (req, res) => res.redirect(302, `/play.html?pin=${req.
 app.get('/robots.txt', (req, res) => res.type('text/plain').send(
   ['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Disallow: /auth/', 'Disallow: /mcp/', 'Disallow: /socket.io/', '', `Sitemap: ${config.publicUrl}/sitemap.xml`, ''].join('\n')));
 app.get('/sitemap.xml', (req, res) => res.type('application/xml').send(
-  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${config.publicUrl}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n</urlset>\n`));
+  `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${config.publicUrl}/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>\n  <url><loc>${config.publicUrl}/gdpr</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>\n</urlset>\n`));
 const seoVerify = [config.googleVerify && `<meta name="google-site-verification" content="${escHtml(config.googleVerify)}">`,
   config.bingVerify && `<meta name="msvalidate.01" content="${escHtml(config.bingVerify)}">`].filter(Boolean).join('\n');
 // HTML stránky obsahují {{APP_NAME}}, {{APP_VERSION}}, {{APP_DESCRIPTION}}, {{PUBLIC_URL}} a {{SEO_VERIFY}} – doplníme je z .env a package.json.
@@ -656,6 +727,9 @@ app.use((err, req, res, next) => {
 const io = new Server(server, { maxHttpBufferSize: 64 * 1024 });
 io.engine.use(sessionMiddleware);
 createGameServer(io);
+// Začátkem školního roku zůstanou z minulých let jen počty bez jmen (viz /gdpr).
+scheduleAnonymize();
+startUsageSampler(liveGames);
 
 server.listen(config.port, () => {
   console.log(`${config.appName} běží na ${config.publicUrl} (port ${config.port})`);
