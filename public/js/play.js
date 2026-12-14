@@ -900,10 +900,20 @@ function updateSnowHud(s) {
 
 /* ---------- Zvuky koulovaní (krátké syntetické, bez souborů) ---------- */
 let sfxCtx = null;
+// Safari (iPad, iPhone) pustí zvuk jen ze zvuku spuštěného dotykem: první klepnutí do hry zvuky odemkne.
+for (const ev of ['pointerdown', 'keydown']) {
+  window.addEventListener(ev, function unlockSfx() {
+    try {
+      sfxCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+      sfxCtx.resume().then(() => { if (sfxCtx.state === 'running') window.removeEventListener(ev, unlockSfx, true); }).catch(() => {});
+    } catch {}
+  }, true);
+}
 function sfx(kind) {
   try {
     sfxCtx ||= new (window.AudioContext || window.webkitAudioContext)();
     const ctx = sfxCtx, t0 = ctx.currentTime;
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
     const gain = ctx.createGain();
     gain.connect(ctx.destination);
     if (kind === 'throw' || kind === 'dash') {
@@ -1266,6 +1276,7 @@ function loadSnowQuestion() {
       setTimeout(loadSnowQuestion, r.wait + 50);
       return;
     }
+    if (r?.nearFlag) { ui.sheet.replaceChildren(head, msg('🚩', t('snow.nearFlag', { m: r.r }))); return; }
     if (!r?.question) { ui.sheet.replaceChildren(head, msg('😕', r?.error || t('sendFailed'))); return; }
     const q = r.question;
     const fake = { showOnDevices: true, startedAt: clock.now(), endsAt: clock.now() + 15000 };

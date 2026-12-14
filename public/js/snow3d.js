@@ -186,7 +186,10 @@ export class SnowScene {
     this.local = null; // { x, z, r } – vlastní postavička se kreslí hned, bez čekání na server
     this.aim = null;
     const phone = !overview;
-    this.maxRatio = Math.min(window.devicePixelRatio || 1, phone ? 1.5 : 2);
+    this.baseRatio = Math.min(window.devicePixelRatio || 1, phone ? 1.5 : 2);
+    // Strop počtu vykreslených pixelů (telefon ~1,3 Mpx, projektor ~3,5 Mpx): tablet s velkým displejem nekreslí zbytečně ostře.
+    this.pixelBudget = phone ? 1.3e6 : 3.5e6;
+    this.maxRatio = this.baseRatio;
     this.ratio = this.maxRatio;
     this.renderer = new THREE.WebGLRenderer({ antialias: overview, powerPreference: phone ? 'default' : 'high-performance' });
     this.renderer.setPixelRatio(this.ratio);
@@ -209,6 +212,9 @@ export class SnowScene {
     this.initTracks();
     this.resize = this.resize.bind(this);
     window.addEventListener('resize', this.resize);
+    // Otočení iPadu/telefonu: Safari hlásí novou velikost někdy až po události resize – hlídá se i samotný kontejner.
+    this.resizeObs = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.resize()) : null;
+    this.resizeObs?.observe(container);
     this.resize();
     this.clock = performance.now();
     this.fps = { frames: 0, since: performance.now() };
@@ -231,6 +237,9 @@ export class SnowScene {
   resize() {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
+    const cap = Math.floor(Math.sqrt(this.pixelBudget / (w * h)) * 4) / 4;
+    this.maxRatio = Math.min(this.baseRatio, Math.max(1, cap));
+    if (this.ratio > this.maxRatio) { this.ratio = this.maxRatio; this.renderer.setPixelRatio(this.ratio); }
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -383,19 +392,79 @@ export class SnowScene {
       }
     } else {
       // Měšťanské domy kolem náměstí (na severu vždy, na jihu jen na telefonu – na projektoru by zakrývaly hřiště)
-      const facades = ['#f2c14e', '#e88d67', '#8ecae6', '#f7f0d8', '#c7d59f', '#e5989b', '#a3c4bc', '#ffd6a5'];
+      const facades = ['#f0cf7a', '#e9a07a', '#9cc6dc', '#f4ecd6', '#c6d6a0', '#e6aeb0', '#a8cbbe', '#f6cf9a'];
       const roofMat = lambert('#b5543c');
       const winMat = lambert('#3d5a80');
+      // Měšťanské domy: sokl, římsy, okna s rámy a zasněženými parapety, dveře, komíny a zasněžené sedlové střechy.
+      // Některá okna svítí (zimní odpoledne), každý třetí dům má k náměstí štít. Tvary jsou společné, vše se pak sloučí.
+      const frame = lambert('#fbf8ef'), plinth = lambert('#8f877b'), doorMat = lambert('#6b4a33'), chimneyMat = lambert('#9a5a45');
+      const warm = lambert('#ffe3a3', { emissive: '#ff9f2e', emissiveIntensity: 0.55 });
+      const HG = {
+        frame: new THREE.BoxGeometry(1.08, 1.42, 0.08), glass: new THREE.BoxGeometry(0.84, 1.18, 0.1), cross: new THREE.BoxGeometry(0.07, 1.18, 0.12),
+        sill: new THREE.BoxGeometry(1.24, 0.1, 0.3), sillSnow: new THREE.BoxGeometry(1.18, 0.09, 0.26),
+        shop: new THREE.BoxGeometry(1.5, 1.5, 0.1), shopFrame: new THREE.BoxGeometry(1.72, 1.72, 0.08),
+        door: new THREE.BoxGeometry(1.1, 1.9, 0.1), doorTop: new THREE.CylinderGeometry(0.55, 0.55, 0.1, 10, 1, false, -Math.PI / 2, Math.PI),
+        portal: new THREE.BoxGeometry(1.4, 2.2, 0.07), chimney: new THREE.BoxGeometry(0.6, 1.6, 0.6), chimneyCap: new THREE.BoxGeometry(0.78, 0.22, 0.78),
+      };
+      const houseWindow = (x, y, fz, out, lit) => {
+        add(HG.frame, frame, x, y, fz + out * 0.04);
+        add(HG.glass, lit ? warm : winMat, x, y, fz + out * 0.06);
+        add(HG.cross, frame, x, y, fz + out * 0.08);
+        add(HG.sill, frame, x, y - 0.76, fz + out * 0.13);
+        add(HG.sillSnow, white, x, y - 0.67, fz + out * 0.14);
+      };
       let i = 0;
       for (const z of this.overview ? [-hd - 6] : [-hd - 6, hd + 6]) {
+        const out = z < 0 ? 1 : -1, fz = z + out * 3.5; // průčelí k náměstí
         for (let x = -hw - 4; x <= hw + 4; x += 6.2) {
           if (z < 0 && (Math.abs(x - 1) < 13 || (x > -27 && x < -14))) { i++; continue; } // místo pro kostel, sochu a radnici
-          const h = 6 + ((i * 37) % 3);
-          add(new THREE.BoxGeometry(5.8, h, 7), lambert(facades[i % facades.length]), x, h / 2, z);
-          add(new THREE.ConeGeometry(4.6, 3.2, 4, 1), roofMat, x, h + 1.6, z, Math.PI / 4).scale.set(1, 1, 1.35);
-          add(new THREE.ConeGeometry(4.65, 1.1, 4, 1), white, x, h + 2.75, z, Math.PI / 4).scale.set(0.42, 1, 0.55);
-          const face = z < 0 ? 3.51 : -3.51;
-          for (const wx of [-1.5, 1.5]) for (const wy of [h * 0.35, h * 0.7]) add(new THREE.BoxGeometry(1, 1.3, 0.1), winMat, x + wx, wy, z + face);
+          const h = 6.6 + ((i * 37) % 3) * 0.9, wallMat = lambert(facades[i % facades.length]);
+          const gableFront = i % 3 === 1;
+          add(new THREE.BoxGeometry(5.8, h, 7), wallMat, x, h / 2, z);
+          add(new THREE.BoxGeometry(5.9, 0.65, 7.1), plinth, x, 0.32, z);                   // sokl
+          add(new THREE.BoxGeometry(5.9, 0.16, 7.1), frame, x, 2.85, z);                    // kordonová římsa nad přízemím
+          add(new THREE.BoxGeometry(6.05, 0.3, 7.25), frame, x, h - 0.1, z);                // hlavní římsa
+          // Přízemí: dveře s obloukem (střídavě vlevo/vpravo) a výloha.
+          const dx = i % 2 ? -1.6 : 1.6;
+          add(HG.portal, frame, x + dx, 1.1, fz + out * 0.035);
+          add(HG.door, doorMat, x + dx, 0.95, fz + out * 0.06);
+          add(HG.doorTop, doorMat, x + dx, 1.9, fz + out * 0.06).rotation.x = Math.PI / 2;
+          add(new THREE.BoxGeometry(1.4, 0.12, 0.5), white, x + dx, 0.06, fz + out * 0.3);   // odhrnutý práh
+          add(HG.shopFrame, frame, x - dx * 0.75, 1.55, fz + out * 0.04);
+          add(HG.shop, (i * 7) % 3 ? warm : winMat, x - dx * 0.75, 1.55, fz + out * 0.06);
+          add(HG.sillSnow, white, x - dx * 0.75, 0.66, fz + out * 0.12).scale.set(1.4, 1, 1);
+          // Patra: tři okna v každém, některá svítí.
+          const floors = 2, fh = (h - 3.2) / floors;
+          for (let f = 0; f < floors; f++) for (const wx of [-1.8, 0, 1.8]) {
+            houseWindow(x + wx, 3.1 + fh * (f + 0.5), fz, out, ((i * 5 + f * 3 + wx * 2) % 7) === 0);
+          }
+          if (gableFront) {
+            // Štít do náměstí: hřeben kolmo k ulici, ve štítu kulaté okénko.
+            // Střecha i sníh končí těsně za průčelím, štít (barva domu) je před nimi a střecha ho lemuje.
+            gable(6.5, 3.4, 6.9, roofMat, x, h, z - out * 0.05);
+            gable(4.1, 2.15, 6.8, white, x, h + 1.3, z - out * 0.1);
+            gable(5.8, 3.0, 0.1, wallMat, x, h, fz + out * 0.05);
+            add(new THREE.CylinderGeometry(0.42, 0.42, 0.1, 14), frame, x, h + 1.15, fz + out * 0.01).rotation.x = Math.PI / 2;
+            add(new THREE.CylinderGeometry(0.32, 0.32, 0.12, 14), (i * 3) % 2 ? warm : winMat, x, h + 1.15, fz + out * 0.03).rotation.x = Math.PI / 2;
+          } else {
+            // Okapová střecha s přesahem; sníh pokrývá horní část svahů, dole je vidět taška.
+            gable(8.2, 3.3, 6.5, roofMat, x, h, z, Math.PI / 2);
+            gable(5.3, 2.15, 6.6, white, x, h + 1.2, z, Math.PI / 2);
+            add(new THREE.BoxGeometry(6.5, 0.12, 0.35), white, x, h + 0.06, z + out * 4.0);    // sněhový okraj u okapu
+            if (i % 2 === 0) {
+              // Vikýř ve svahu k náměstí
+              const vz = z + out * 1.6, vy = h + 1.7;
+              add(new THREE.BoxGeometry(1.5, 1.3, 1.6), wallMat, x, vy, vz);
+              add(HG.frame, frame, x, vy - 0.05, vz + out * 0.8).scale.set(0.75, 0.7, 1);
+              add(HG.glass, winMat, x, vy - 0.05, vz + out * 0.82).scale.set(0.75, 0.7, 1);
+              gable(1.9, 0.8, 1.8, roofMat, x, vy + 0.65, vz);
+              gable(1.2, 0.5, 1.85, white, x, vy + 0.97, vz);
+            }
+          }
+          // Komín se sněhovou čepicí
+          const cx = x + (i % 2 ? 1.6 : -1.6), cz2 = z - out * 1.2;
+          add(HG.chimney, chimneyMat, cx, h + 2.4, cz2);
+          add(HG.chimneyCap, white, cx, h + 3.3, cz2);
           i++;
         }
       }
@@ -414,7 +483,18 @@ export class SnowScene {
         add(new THREE.BoxGeometry(1.3, 4.2, 0.12), winMat, wx, 5.4, cz + 4.52);
         add(sph(0.65, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2), winMat, wx, 7.5, cz + 4.52).scale.set(1, 1, 0.1);
       }
-      for (const wx of [-8.5, 4.5]) add(new THREE.BoxGeometry(0.8, 6, 1.2), wall, wx, 3, cz + 4.9);
+      for (const wx of [-8.5, 4.5]) {
+        add(new THREE.BoxGeometry(0.8, 6, 1.2), wall, wx, 3, cz + 4.9);
+        add(new THREE.BoxGeometry(0.85, 0.12, 1.25), white, wx, 6.06, cz + 4.9);         // sníh na opěráku
+      }
+      add(new THREE.BoxGeometry(13.2, 0.8, 9.2), plinth, -2, 0.4, cz);                    // kamenný sokl lodi
+      add(new THREE.BoxGeometry(13.4, 0.35, 9.4), frame, -2, 9.95, cz);                  // korunní římsa
+      add(new THREE.BoxGeometry(13.4, 0.12, 0.5), white, -2, 10.18, cz + 4.6);           // sníh na římse
+      for (const wx of [-6.5, -3, 0.5, 3.6]) add(new THREE.BoxGeometry(1.5, 0.1, 0.35), white, wx, 3.25, cz + 4.65); // parapety
+      // Portál v západním průčelí (k radnici)
+      add(new THREE.BoxGeometry(0.14, 3.4, 2.4), frame, -8.56, 1.7, cz);
+      add(new THREE.BoxGeometry(0.16, 2.6, 1.7), doorMat, -8.6, 1.3, cz);
+      add(new THREE.CylinderGeometry(0.85, 0.85, 0.16, 12, 1, false, 0, Math.PI), doorMat, -8.6, 2.6, cz).rotation.z = Math.PI / 2;
       const tx = 4.5, tz = cz - 6.3;                                              // věž v koutě mezi lodí a kněžištěm
       add(new THREE.BoxGeometry(4.2, 21, 4.2), wall, tx, 10.5, tz);
       add(new THREE.BoxGeometry(4.6, 0.5, 4.6), white, tx, 21.2, tz);
@@ -443,8 +523,9 @@ export class SnowScene {
         const ax = rx - 4.6 + k * 2.3;
         add(new THREE.BoxGeometry(1.7, 2.4, 0.12), shade, ax, 1.2, front);
         add(new THREE.CircleGeometry(0.85, 12, 0, Math.PI), shade, ax, 2.4, front + 0.07);
-        add(new THREE.BoxGeometry(1.1, 1.7, 0.12), winMat, ax, 5.6, front);   // okna patra
+        add(new THREE.BoxGeometry(1.1, 1.7, 0.12), k === 2 || k === 4 ? warm : winMat, ax, 5.6, front);   // okna patra (některá svítí)
         add(new THREE.BoxGeometry(1.5, 0.18, 0.3), pillar, ax, 6.6, front + 0.05);
+        add(new THREE.BoxGeometry(1.4, 0.1, 0.3), white, ax, 4.72, front + 0.12);         // sníh na parapetu
       }
       for (let k = 0; k < 6; k++) add(new THREE.BoxGeometry(0.4, 3.3, 0.35), pillar, rx - 5.75 + k * 2.3, 1.65, front + 0.1);
       add(new THREE.BoxGeometry(11.6, 0.3, 0.3), pillar, rx, 3.45, front + 0.12);
@@ -1270,6 +1351,7 @@ export class SnowScene {
   dispose() {
     this.running = false;
     window.removeEventListener('resize', this.resize);
+    this.resizeObs?.disconnect();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

@@ -232,6 +232,8 @@ a odhalování obrázku s možnostmi.
   zásobník pojme nejméně 12 koulí), po špatné 3 s počká.
 - **📖 Kdo odpovídá, je chráněný**: po otevření otázky nejde žáka zasáhnout (nejvýš 20 s na otázku); ochrana končí odpovědí,
   rozběhnutím, hodem nebo zavřením otázek. Nad hlavou má 📖 a nejde na něj zamířit. Nosič vlajky ochranu nemá.
+- Ve hře o vlajky se u vlastní vlajky (do 8 m od základny nebo od vlajky ležící na zemi) odpovídat nedá –
+  chráněný hráč nesmí vlajku hlídat. Po oživení na základně tedy žák nejdřív kousek odejde.
 - Arény zdobí stavby Moravského Berouna: kostel Nanebevzetí Panny Marie, radnice s podloubím, Immaculata,
   Křížový vrch s kaplí, kamenný železniční most, hora Slunečná a tabule „Moravský Beroun“.
 - Zásah = 1 bod pro tým, třetí zásah soupeře ho na 4 s zmrazí (+2 body) a pak se objeví na základně svého týmu.

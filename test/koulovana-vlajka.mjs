@@ -78,8 +78,13 @@ async function walk(p, to, until) {
 }
 
 const [home0, home1] = BASES[2];
+// U vlastní vlajky se odpovídat nedá (hráči se objevují na své základně).
+const nf = await new Promise((x) => guard.emit('snow:question', null, x));
+ok(nf?.nearFlag && !nf.question, 'u vlastní vlajky nejde odpovídat');
 const took = await walk(thief, home0, () => thief.events.some((e) => e.ev === 'take'));
 ok(took && thief.events.find((e) => e.ev === 'take')?.team === 0, 'zloděj sebral vlajku soupeře');
+const far = await new Promise((x) => thief.emit('snow:question', null, x));
+ok(Boolean(far?.question), 'daleko od vlastní vlajky odpovídat jde');
 await w(300);
 ok(thief.world.f[0][2] === thief.st.snow.n, 'vlajka se v datech hýbe s nosičem');
 const dash = await new Promise((x) => thief.emit('snow:dash', null, x));

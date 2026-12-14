@@ -18,6 +18,8 @@ const WRONG_WAIT = 3000;     // po špatné odpovědi chvíli počkat (hádání
 const START_AMMO = 3;
 // Kdo stojí a odpovídá na otázku, je chvíli chráněný (za učení se nemá trestat). Ochrana končí odpovědí, pohybem nebo hodem.
 const READ_SHIELD_MS = 20000;
+// Hra o vlajky: u vlastní vlajky se odpovídat nedá (nezranitelný hlídač by vlajku „zamkl“).
+const FLAG_GUARD_R = 8;
 // Ukořisti vlajku: vlajku soupeře sebereš dotykem, doneseš ji na svou základnu (+10 bodů týmu).
 const FLAG_R = 1.8;          // jak blízko k vlajce musí hráč doběhnout
 const CAPTURE_R = 3;         // základna = barevný kruh
@@ -266,6 +268,14 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
     return null;
   };
 
+  /** Stojí hráč u vlastní vlajky (u základny, nebo tam, kde vlajka leží na zemi)? */
+  function nearOwnFlag(g, p, body) {
+    const f = g.snow.ctf && g.teams ? g.snow.flags[p.team] : null;
+    if (!f) return false;
+    const near = (x, z) => Math.hypot(body.x - x, body.z - z) < FLAG_GUARD_R;
+    return near(f.hx, f.hz) || (!f.carrier && near(f.x, f.z));
+  }
+
   const snowHandlers = {
     // Klient posílá polohu ~10× za sekundu; server ji jen ověří (rychlost, překážky).
     'snow:move': (g, p, data) => {
@@ -330,6 +340,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
       const wait = p.snow.waitUntil - now();
       if (wait > 0) return ack?.({ wait });
       const body = bodyOf(g, p);
+      if (body && nearOwnFlag(g, p, body)) return ack?.({ nearFlag: true, r: FLAG_GUARD_R });
       // Ochrana při odpovídání – ne pro nosiče vlajky (jinak by se s ní dalo „schovat“ do otázky).
       if (body && body.frozenUntil <= now() && !(g.snow.ctf && g.snow.flags.some((f) => f.carrier === p.id))) body.readingUntil = now() + READ_SHIELD_MS;
       ack?.({ question: nextQuestion(g, p) });

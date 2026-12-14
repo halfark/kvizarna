@@ -39,13 +39,13 @@ label.inline input { width: auto; }
   border: 0; border-radius: 10px; padding: .6em 1.1em; cursor: pointer; font-weight: 600;
   background: var(--brand); color: #fff; text-decoration: none; transition: transform .05s, background .15s;
 }
-.btn:hover { background: var(--brand-dark); }
+@media (hover: hover) { .btn:hover { background: var(--brand-dark); } }
 .btn:active { transform: translateY(1px); }
 .btn:disabled { opacity: .5; cursor: default; }
 .btn.secondary { background: #ece9fb; color: var(--brand-dark); }
-.btn.secondary:hover { background: #ddd7fa; }
+@media (hover: hover) { .btn.secondary:hover { background: #ddd7fa; } }
 .btn.ghost { background: transparent; color: var(--muted); }
-.btn.ghost:hover { background: #ece9fb; }
+@media (hover: hover) { .btn.ghost:hover { background: #ece9fb; } }
 .btn.danger { background: #fde8e8; color: #b91c1c; }
 .btn.big { font-size: 1.25em; padding: .75em 1.6em; }
 .btn.small { padding: .35em .7em; font-size: .85em; }
@@ -423,21 +423,31 @@ html[data-dark="1"] .quiz-fb { color: #d6ceff; }
 .lb-name { display: flex; align-items: center; gap: .5em; min-width: 0; }
 
 /* ---------- Hráč ---------- */
-body.player { background: linear-gradient(170deg, #3a1fd1, #7b3fd0); background-attachment: fixed; color: #fff; min-height: 100vh; }
+body.player { background: linear-gradient(170deg, #3a1fd1, #7b3fd0); background-attachment: fixed; color: #fff; min-height: 100vh; min-height: 100dvh; }
 /* Zpětná vazba na konci hry (telefon) */
 .fb-card { color: var(--text); width: 100%; text-align: center; }
 .fb-card h3 { margin: 0 0 .2em; }
 .fb-faces { display: flex; justify-content: center; gap: .3em; margin: .6em 0 .2em; }
 .fb-face { font-size: 2.1em; line-height: 1; border: 2px solid transparent; background: #f4f2fb; border-radius: 14px; padding: .15em .2em; cursor: pointer; transition: transform .15s; }
-.fb-face:hover { transform: scale(1.1); }
+@media (hover: hover) { .fb-face:hover { transform: scale(1.1); } }
 .fb-face.on { border-color: var(--brand); background: #ece9fb; transform: scale(1.15); }
 .fb-label { min-height: 1.4em; font-weight: 700; color: var(--brand-dark); margin-bottom: .4em; }
-.player-screen { min-height: 100vh; display: flex; flex-direction: column; padding: 1em; max-width: 700px; margin: 0 auto; }
+.player-screen { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; padding: 1em; max-width: 700px; margin: 0 auto; }
 .player-head { display: flex; justify-content: space-between; font-weight: 700; margin-bottom: .8em; }
 .player-body { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 1em; }
 .player .card { color: var(--text); }
 .player .qtext { font-size: 1.3em; font-weight: 800; text-align: center; }
-.player .answer-grid { flex: 1; max-height: 70vh; }
+.player .answer-grid { flex: 1; max-height: 70vh; max-height: 70dvh; }
+/* Rychlé klepání na odpovědi: žádné označování textu, bublina „Kopírovat“ ani šedé bliknutí (iPad, iPhone). */
+.player .answer, .player .btn, .snow-hud button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+/* Tablet (iPad): kvíz využije šířku displeje, písmo a odpovědi jsou větší. */
+@media (min-width: 740px) and (min-height: 560px) {
+  .player-screen { max-width: min(1100px, 94vw); padding: 1.2em 2em; }
+  .player .player-body { font-size: 1.18em; }
+  .player .answer { min-height: 5em; font-size: 1.35em; }
+  .player .qtext { font-size: 1.55em; }
+  .player .answer-grid { gap: 1em; }
+}
 .player .answer { font-size: 1.2em; justify-content: center; }
 .player .answer.with-text { justify-content: flex-start; }
 .big-msg { text-align: center; font-size: 1.6em; font-weight: 800; }
@@ -726,7 +736,7 @@ html[data-dark="1"] .qa-votes { background: #2e2948; color: #d6ceff; }
 
 /* ---------- Berounská koulovaná ---------- */
 body.snow-on { overflow: hidden; }
-.snow-stage { position: fixed; inset: 0; z-index: 2; background: #bcd7ee; touch-action: none; user-select: none; -webkit-user-select: none; }
+.snow-stage { position: fixed; inset: 0; height: 100dvh; z-index: 2; background: #bcd7ee; touch-action: none; user-select: none; -webkit-user-select: none; }
 .snow-stage canvas { display: block; width: 100%; height: 100%; }
 .snow-hud { position: absolute; inset: 0; pointer-events: none; color: #fff; font-weight: 800; text-shadow: 0 1px 3px rgba(0,0,0,.55); }
 .snow-hud button, .snow-hud .snow-stick, .snow-hud .snow-quiz { pointer-events: auto; }
