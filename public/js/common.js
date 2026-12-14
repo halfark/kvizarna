@@ -448,6 +448,38 @@ export function metaPicker(me, meta, onChange, extraSubjects = []) {
     el('div', { style: { flex: 1, minWidth: '9em' } }, el('label', {}, 'do'), to));
 }
 
+/** Odpočet k další otázce v kvízu: prvek s textem, který se sám obnovuje každou čtvrtsekundu. */
+export function nextCountdown(s, tr, cls = 'next-count') {
+  if (!s?.nextAt || !s.nextStep) return null;
+  const node = document.createElement('span');
+  node.className = cls;
+  node.setAttribute('role', 'timer');
+  // Poslední 3 s před další otázkou: velké 3 – 2 – 1 přes celou obrazovku.
+  let big = null, shown = 0;
+  const hideBig = () => { big?.remove(); big = null; shown = 0; };
+  const tick = () => {
+    if (!node.isConnected && node.dataset.started) { hideBig(); return clearInterval(iv); }
+    node.dataset.started = '1';
+    const n = Math.max(0, Math.ceil((s.nextAt - clock.now()) / 1000));
+    node.textContent = tr(`next.${s.nextStep}`, { n });
+    if (s.nextStep !== 'question' || n < 1 || n > 3) return n < 1 && hideBig();
+    if (n === shown) return;
+    shown = n;
+    if (!big) {
+      big = document.createElement('div');
+      big.className = 'count-321';
+      big.setAttribute('aria-live', 'assertive');
+      document.body.append(big);
+    }
+    const num = document.createElement('b');
+    num.textContent = String(n);
+    big.replaceChildren(num);
+  };
+  const iv = setInterval(tick, 100);
+  tick();
+  return node;
+}
+
 /** Obrazovka nezhasne, dokud je stránka otevřená (projektor i telefon během hry). */
 export function keepAwake() {
   if (!('wakeLock' in navigator)) return;

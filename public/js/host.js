@@ -1,4 +1,4 @@
-import { $, el, toast, SHAPES, shapeIcon, clock, renderMedia, youtubeEmbed, YT_REFERRER, revealImage, renderWordcloud, keepAwake, preloadImage, motionSetting, setMotion, applyTheme, TEAMS, teamName, creditLine } from './common.js';
+import { $, el, toast, SHAPES, shapeIcon, clock, renderMedia, youtubeEmbed, YT_REFERRER, revealImage, renderWordcloud, keepAwake, nextCountdown, preloadImage, motionSetting, setMotion, applyTheme, TEAMS, teamName, creditLine } from './common.js';
 import * as audio from './audio.js';
 import { t, setLang, lang, optionText } from './i18n.js';
 import { avatarEl } from './avatar.js';
@@ -186,6 +186,12 @@ function renderControls(q) {
     c.push(btn(t('h.close'), () => emit('host:close'), 'big'));
   } else if (s.phase !== 'end') {
     c.push(btn(s.index >= s.total - 1 && s.phase !== 'leaderboard' && (s.phase === 'results' || isSlide) ? t('h.finish') : t('h.next'), () => emit('host:next'), 'big'));
+    // Kvíz: odpočet k další otázce s možností ho zastavit (třeba když chce učitel otázku vysvětlit).
+    if (s.mode === 'quiz' && !s.manual && ['results', 'leaderboard'].includes(s.phase) && !isSlide) {
+      if (s.autoPaused) c.push(el('span', { class: 'next-count paused' }, t('next.paused')));
+      else { const cd = nextCountdown(s, t); if (cd) c.push(cd); }
+      c.push(el('button', { class: 'btn secondary', title: t('next.pauseHint'), onclick: () => emit('host:autoNext', !s.autoPaused) }, s.autoPaused ? t('next.resume') : t('next.pause')));
+    }
   }
   if (s.mode === 'present' && s.index > 0 && s.phase !== 'end' && s.phase !== 'lobby') c.unshift(btn(t('h.prev'), () => emit('host:prev'), 'secondary'));
   c.push(el('span', { style: { flex: 1 } }));

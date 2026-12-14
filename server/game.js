@@ -343,6 +343,7 @@ export function createGameServer(io) {
       matchOrder: q?.type === 'match' && game.qPublic?.id === q.id ? { left: game.qPublic.left.map((x) => x.i), right: game.qPublic.right.map((x) => x.i) } : null,
       startedAt: game.qStartedAt,
       endsAt: game.qEndsAt,
+      nextAt: game.nextAt ?? null, nextStep: game.nextStep ?? null, autoPaused: Boolean(game.autoPaused),
       noTimer: game.noTimer,
       manual: game.manual,
       serverNow: now(),
@@ -362,7 +363,7 @@ export function createGameServer(io) {
       pin: game.pin, lang: game.lang, theme: game.theme, look: game.look, avatar: p.avatar, title: game.quiz.title, mode: game.mode, phase: game.phase,
       index: game.index, total: game.quiz.questions.length,
       nick: p.nick, score: p.score, showOnDevices: game.showOnDevices, needsNick: Boolean(p.needsNick),
-      startedAt: game.qStartedAt, endsAt: game.qEndsAt, serverNow: now(),
+      startedAt: game.qStartedAt, endsAt: game.qEndsAt, nextAt: game.nextAt ?? null, nextStep: game.nextStep ?? null, serverNow: now(),
       nextImage: game.showOnDevices ? nextImage(game, { slidesOnly: true }) : null,
       scored: game.scored,
       feedback: game.feedback && game.phase === 'end' ? { sent: Boolean(p.feedback) } : null,
@@ -427,8 +428,29 @@ export function createGameServer(io) {
     broadcast(game);
   }
 
+  /* Kvíz: po výsledcích otázky a po průběžném pořadí běží odpočet, pak se samo pokračuje dál.
+     Jen v kvízu bez ručního řízení; učitel může odpočet pozastavit. Prezentace a koulovaná ho nemají. */
+  // Výsledky 5 s, pak 3 – 2 – 1 (během průběžného pořadí, u nebodované otázky rovnou po výsledcích) a další otázka.
+  const RESULTS_MS = 5000, COUNT_MS = 3000;
+  function syncAutoNext(game) {
+    const q = current(game);
+    const on = game.mode === 'quiz' && !game.manual && !game.autoPaused && q && q.type !== 'slide' && ['results', 'leaderboard'].includes(game.phase);
+    const last = game.index >= game.quiz.questions.length - 1;
+    const toBoard = game.phase === 'results' && q?.points !== 'none' && !last;
+    const ms = !on ? 0 : game.phase === 'leaderboard' ? COUNT_MS : toBoard || last ? RESULTS_MS : RESULTS_MS + COUNT_MS;
+    const key = ms ? `${game.phase}|${game.index}` : '';
+    if (key === game.autoKey) return;
+    game.autoKey = key;
+    clearTimeout(game.autoTimer);
+    game.nextAt = ms ? now() + ms : null;
+    // Co přijde po odpočtu (stejná pravidla jako next()): pořadí, další otázka, nebo konec.
+    game.nextStep = !ms ? null : toBoard ? 'leaderboard' : last ? 'end' : 'question';
+    if (ms) game.autoTimer = setTimeout(() => { if (game.autoKey === key) next(game); }, ms);
+  }
+
   function broadcast(game) {
     game.activity = now();
+    syncAutoNext(game);
     io.to(roomHost(game.pin)).emit('host:state', hostSnapshot(game));
     for (const p of game.players.values()) {
       if (p.kicked) continue;
@@ -702,6 +724,14 @@ export function createGameServer(io) {
     socket.on('host:prev', () => { const g = hostGame(); if (g) prev(g); });
     socket.on('host:close', () => { const g = hostGame(); if (g) closeAnswers(g); });
     socket.on('host:end', () => { const g = hostGame(); if (g && g.phase !== 'end') end(g); });
+    // Pozastavení / obnovení odpočtu k další otázce (kvíz). Po obnovení běží odpočet znovu celý.
+    socket.on('host:autoNext', (paused) => {
+      const g = hostGame();
+      if (!g || g.mode !== 'quiz') return;
+      g.autoPaused = Boolean(paused);
+      g.autoKey = null;
+      broadcast(g);
+    });
     socket.on('host:lock', (locked) => { const g = hostGame(); if (g) { g.locked = Boolean(locked); broadcast(g); } });
     // Časovač zap/vyp. Vypnutí zastaví odpočet i u běžící otázky; zapnutí ho u běžící otázky spustí znovu od začátku.
     const setTimer = (g, on) => {

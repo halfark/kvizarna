@@ -44,6 +44,8 @@ const DICT = {
 
     'h.startPresent': '▶ Začít prezentaci', 'h.startQuiz': '▶ Spustit kvíz', 'h.unlock': '🔒 Odemknout připojování',
     'h.lock': '🔓 Zamknout připojování', 'h.openAnswers': '▶ Spustit odpovídání', 'h.close': '⏹ Ukončit odpovídání',
+    'next.question': '⏭️ Další otázka za {n} s', 'next.leaderboard': '🏆 Pořadí za {n} s', 'next.end': '🏁 Konečné výsledky za {n} s', 'next.paused': '⏸ Odpočet stojí',
+    'next.pause': '⏸ Počkat', 'next.resume': '▶ Pokračovat samo', 'next.pauseHint': 'Zastaví odpočet – další otázku spustíte sami (mezerník)',
     'h.finish': '🏁 Dokončit', 'h.next': 'Další ▶', 'h.prev': '◀ Zpět', 'h.joinAt': 'Připojte se: {host} • PIN {pin}',
     'h.end': 'Ukončit', 'h.endConfirm': 'Opravdu ukončit hru?',
     'h.endEarly': '🏆 Vyhlásit výsledky', 'h.endEarlyConfirm': 'Ukončit kvíz předčasně a vyhlásit výsledky? Zbývá ještě {n} otázek – body za ně už nikdo nezíská.',
@@ -146,6 +148,8 @@ const DICT = {
 
     'h.startPresent': '▶ Start presentation', 'h.startQuiz': '▶ Start quiz', 'h.unlock': '🔒 Unlock joining',
     'h.lock': '🔓 Lock joining', 'h.openAnswers': '▶ Start answering', 'h.close': '⏹ Stop answering',
+    'next.question': '⏭️ Next question in {n} s', 'next.leaderboard': '🏆 Ranking in {n} s', 'next.end': '🏁 Final results in {n} s', 'next.paused': '⏸ Countdown paused',
+    'next.pause': '⏸ Wait', 'next.resume': '▶ Continue automatically', 'next.pauseHint': 'Stops the countdown – start the next question yourself (Space)',
     'h.finish': '🏁 Finish', 'h.next': 'Next ▶', 'h.prev': '◀ Back', 'h.joinAt': 'Join at {host} • PIN {pin}',
     'h.end': 'End', 'h.endConfirm': 'End the game?',
     'h.endEarly': '🏆 Show results', 'h.endEarlyConfirm': 'End the quiz early and show the results? {n} questions are left – nobody will get points for them.',

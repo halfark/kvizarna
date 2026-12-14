@@ -1,4 +1,4 @@
-import { $, el, api, toast, SHAPES, shapeIcon, clock, revealImage, renderWordcloud, keepAwake, preloadImage, applyTheme, TEAMS, teamName, creditLine, noPinchZoom, setZoomHandler } from './common.js';
+import { $, el, api, toast, SHAPES, shapeIcon, clock, revealImage, renderWordcloud, keepAwake, nextCountdown, preloadImage, applyTheme, TEAMS, teamName, creditLine, noPinchZoom, setZoomHandler } from './common.js';
 noPinchZoom();
 import { t, tn, setLang, lang, optionText } from './i18n.js';
 import { ANIMALS, COLORS, EYES, ACCS, NECKS, avatarEl, avatarSvg, randomAvatar, normalizeAvatar } from './avatar.js';
@@ -205,7 +205,7 @@ socket.on('game:state', (s) => {
   const isOpen = !s.needsNick && s.question?.type === 'open' && (s.phase === 'question' || s.phase === 'results');
   const lobbyKey = s.phase === 'lobby' ? JSON.stringify([s.team, s.teamCounts, (s.others || []).map((x) => [x.id, x.nick, x.team])]) : '';
   const key = isOpen ? `${s.phase}|${s.index}|open`
-    : `${s.phase}|${s.index}|${s.answered}|${s.needsNick}|${lobbyKey}|${s.phase === 'results' ? JSON.stringify(s.stats || '') : ''}|${s.phase === 'end' ? JSON.stringify([s.feedback, s.teamRanking, s.reflect]) : ''}`;
+    : `${s.phase}|${s.index}|${s.answered}|${s.needsNick}|${lobbyKey}|${s.phase === 'results' ? JSON.stringify(s.stats || '') : ''}|${s.nextAt || ''}|${s.phase === 'end' ? JSON.stringify([s.feedback, s.teamRanking, s.reflect]) : ''}`;
   if (key === lastKey) { if (isOpen) openUpdate?.(s); return; }
   openUpdate = null;
   lastKey = key;
@@ -264,7 +264,8 @@ function render(s) {
       return show(timerBar(s), questionHeader(s, q), ...answerUI(s, q));
     case 'results':
     case 'leaderboard':
-      return show(resultView(s));
+      // Kvíz: kdy přijde další otázka (učitel může odpočet zastavit – pak se neukazuje).
+      return show(resultView(s), s.mode === 'quiz' ? nextCountdown(s, t) : null);
     case 'end':
       return show(endView(s));
   }
