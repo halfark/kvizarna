@@ -6,6 +6,7 @@
 //  – přehled pokroku a evidence chyb jednotlivých žáků z minulých let se smažou.
 import { db } from './db.js';
 import './online.js'; // tabulka user_days
+import './homework.js'; // tabulky úkolů
 
 /** Začátek školního roku (1. září, místní čas), do kterého patří čas t. */
 export function schoolYearStart(t = Date.now()) {
@@ -59,6 +60,9 @@ export function anonymizeOldYears(t = Date.now()) {
     }
     const old = 'SELECT id FROM games WHERE started_at < ?';
     db.prepare(`DELETE FROM reflections WHERE game_id IN (${old})`).run(start);
+    // Úkoly z minulých let: jména a odpovědi žáků pryč, výsledky (počty) zůstanou v games.results.
+    db.prepare(`DELETE FROM homework_attempts WHERE game_id IN (${old})`).run(start);
+    db.prepare(`UPDATE homework SET closed_at = coalesce(closed_at, ?) WHERE game_id IN (${old})`).run(start, start);
     db.prepare(`UPDATE feedback SET nick = '' WHERE nick != '' AND game_id IN (${old})`).run(start);
     db.prepare('DELETE FROM student_games WHERE at < ?').run(start);
     db.prepare('DELETE FROM mistakes WHERE last_at < ?').run(start);

@@ -21,6 +21,18 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
 - **Zdroj informací**: u každé otázky a snímku lze v editoru vyplnit „Zdroj informací“ – na projektoru se ukáže malým písmem dole
 - **Ochrana osobních údajů** (`/gdpr`): prohlášení pro žáky, rodiče a učitele, odkaz je na úvodní a přihlašovací stránce. Začátkem každého školního roku (1. září) server sám anonymizuje údaje z minulých let: ve výsledcích her zůstanou jen body a počty správných odpovědí beze jmen, sebehodnocení, dotazy, pokrok a chyby žáků se smažou (`server/anonymize.js`).
 - **Právě online**: v horní liště učitele je počet lidí, kteří právě používají aplikaci (žáci připojení do her a přihlášení aktivní za posledních 5 minut); po najetí myší nebo klepnutí se ukáže rozpis.
+- **🏠 Domácí úkol**: v nabídce ⋯ u kvízu *Zadat jako domácí úkol* – termín, volitelně jen se školním účtem. Žáci dostanou
+  odkaz `/ukol/KÓD` (i QR kód), kvíz projdou sami bez projektoru a časovače a po každé odpovědi hned vidí, jestli byla správně
+  (a jaká je správná odpověď). Ankety, myšlenkové mapy a otevřené otázky se vynechají. Úkol je ve *Výsledcích her* (🔗 odkaz,
+  termín, kdo neodevzdal; 📉 Rozbor; CSV), přihlášeným žákům se zapíše do *Můj pokrok* a chyby k procvičení.
+- **📉 Rozbor hry**: ve *Výsledcích her* úspěšnost třídy u každé otázky od nejtěžší; z vybraných (předvybrané pod 70 %)
+  jedním klikem vznikne kvíz *Opakování – …*.
+- **🖨️ Tisk jako písemka** (⋯ u kvízu): verze pro žáky s místem na jméno a odpovědi a verze s řešením; tisk nebo uložení do PDF.
+- **📚 Banka otázek** (editor → + Přidat otázku): hledání v otázkách vlastních a sdílených kvízů, vložená otázka je kopie.
+- **Čitelnost na zařízení žáka**: tlačítko **Aa** nahoře přepíná písmo 100 / 125 / 150 %; ve větším písmu je otázka
+  i odpovědi přímo na zařízení (nejen na projektoru). Nová otázka se oznámí čtečce obrazovky.
+- **🪞 Nová sebehodnocení**: v horní liště učitele upozornění, když žák ve hře, kterou vedl, napsal sebehodnocení nebo dotaz.
+- **🔗 Kontrola médií** (správce, karta Uživatelé): najde smazaná nebo nevložitelná videa z YouTube a nenačítající se obrázky.
 - **Ochrana a zálohy**: po 10 špatných PINech z jednoho zařízení (nebo 60 za 10 minut z jedné adresy) server další pokusy
   na chvíli odmítne – PIN hry nejde uhodnout zkoušením. Přihlášení heslem se po 8 chybách na 15 minut zablokuje. Databáze
   se každý den sama zálohuje (správce: Uživatelé → 💾 Zálohy databáze).

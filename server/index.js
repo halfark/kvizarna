@@ -13,15 +13,17 @@ import { config, msConfigured } from './config.js';
 import { db, SqliteStore, now, insertQuiz, cleanMeta, cleanLang, lookJson, tagsJson, parseTags } from './db.js';
 import { quizLook, cleanLook } from '../public/js/pastel.js';
 import { authRouter, getUser, requireUser, requireTeacher, requireAdmin, devLoginAllowed } from './auth.js';
-import { normalizeQuestions } from './questions.js';
+import { normalizeQuestions, SCORED, normText } from './questions.js';
 import { availableProviders, generateQuestions, extractJson } from './ai.js';
 import { mcpRouter, issueToken, revokeToken, hasToken, mcpUrl } from './mcp.js';
 import { manualPrompt } from './format.js';
 import { createGameServer, liveGames } from './game.js';
 import { markSeen, onlineCounts, startUsageSampler, dayKey } from './online.js';
 import { scheduleAnonymize } from './anonymize.js';
+import { checkMedia } from './mediacheck.js';
 import { listBackups, backupNow, scheduleBackups, backupDir, BACKUP_NAME } from './backup.js';
 import { progressRouter } from './progress.js';
+import { homeworkRouter } from './homework.js';
 import { noticesRouter } from './notices.js';
 import { searchCommons, importCommons } from './commons.js';
 import { PRESENTATION_EXT, findSoffice, convertToPdf, parsePptx, keepPdf, takePdf, dropPdf, looksLikePresentation } from './slides.js';
@@ -160,6 +162,33 @@ api.get('/tags', requireTeacher, (req, res) => {
     }
   }
   res.json([...count.values()].sort((a, b) => b.n - a.n || a.tag.localeCompare(b.tag, 'cs')).slice(0, 200));
+});
+
+// Banka otázek: hledání v otázkách vlastních a sdílených kvízů (vloží se jako kopie do právě upravovaného kvízu).
+api.get('/question-bank', requireTeacher, (req, res) => {
+  const words = normText(req.query.q).split(' ').filter(Boolean).slice(0, 8);
+  const subject = String(req.query.subject || '');
+  const exclude = Number(req.query.exclude) || 0;
+  const rows = db.prepare(`SELECT q.id, q.title, q.subject, q.grade, q.grade_to, q.questions, q.owner_id, u.name owner FROM quizzes q LEFT JOIN users u ON u.id = q.owner_id
+    WHERE (q.owner_id = ? OR q.shared = 1) AND q.id != ? ${subject ? 'AND q.subject = ?' : ''} ORDER BY q.updated_at DESC`).all(req.user.id, exclude, ...(subject ? [subject] : []));
+  const out = [];
+  const seen = new Set();
+  for (const r of rows) {
+    let qs; try { qs = JSON.parse(r.questions); } catch { continue; }
+    for (const q of qs) {
+      if (q.type === 'slide' && !q.text) continue;
+      const hay = normText([q.text, q.body, ...(q.options || []).map((o) => o.text), ...(q.items || []), ...(q.accepted || []),
+        ...(q.pairs || []).flatMap((p) => [p.left?.text, p.right?.text]), r.title].join(' '));
+      if (!words.every((w) => hay.includes(w))) continue;
+      const key = normText(q.type + q.text + (q.options || []).map((o) => o.text).join());
+      if (seen.has(key)) continue; // stejná otázka zkopírovaná do více kvízů
+      seen.add(key);
+      out.push({ quizId: r.id, quizTitle: r.title, owner: r.owner_id === req.user.id ? 'vy' : (r.owner || 'kolega'), subject: r.subject, grade: r.grade, gradeTo: r.grade_to, question: q });
+      if (out.length >= 60) break;
+    }
+    if (out.length >= 60) break;
+  }
+  res.json(out);
 });
 
 api.get('/quizzes/:id', requireTeacher, (req, res) => {
@@ -432,6 +461,48 @@ api.put('/feedback/:id', requireTeacher, (req, res) => {
   res.json({ ok: true });
 });
 
+// Rozbor hry: úspěšnost třídy u každé bodované otázky (od nejtěžší) – podklad pro opakování.
+const hostedGame = (req) => {
+  const r = db.prepare('SELECT * FROM games WHERE id = ?').get(Number(req.params.id));
+  return r && r.results && (r.host_id === req.user.id || req.user.role === 'admin') ? r : null;
+};
+function gameAnalysis(r) {
+  const res = JSON.parse(r.results);
+  const players = res.players || [];
+  const questions = (res.questions || []).filter((q) => SCORED.has(q.type)).map((q, i) => {
+    const answers = players.map((p) => p.answers?.[q.id]).filter((a) => a && a.correct != null);
+    const correct = answers.filter((a) => a.correct).length;
+    return { id: q.id, n: i + 1, type: q.type, text: q.text, answered: answers.length, correct, pct: answers.length ? Math.round((correct / answers.length) * 100) : null };
+  }).filter((q) => q.answered);
+  return { title: r.quiz_title, quizIds: res.quizIds || (r.quiz_id ? [r.quiz_id] : []), players: players.length, questions };
+}
+api.get('/games/:id/analysis', requireTeacher, (req, res) => {
+  const r = hostedGame(req);
+  if (!r) return res.status(404).json({ error: 'Hra nenalezena' });
+  const a = gameAnalysis(r);
+  // Otázky jde zopakovat, jen pokud kvíz ještě existuje a otázka v něm je.
+  const have = new Set(a.quizIds.flatMap((id) => JSON.parse(db.prepare('SELECT questions FROM quizzes WHERE id = ?').get(id)?.questions || '[]').map((q) => q.id)));
+  a.questions.forEach((q) => { q.canRepeat = have.has(q.id); });
+  res.json(a);
+});
+// Opakovací kvíz z vybraných otázek hry (kopie otázek z původního kvízu, uloží se učiteli).
+api.post('/games/:id/repeat', requireTeacher, (req, res) => {
+  const r = hostedGame(req);
+  if (!r) return res.status(404).json({ error: 'Hra nenalezena' });
+  const ids = new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(String));
+  const a = gameAnalysis(r);
+  const src = a.quizIds.map((id) => db.prepare('SELECT * FROM quizzes WHERE id = ?').get(id)).filter(Boolean);
+  const byId = new Map(src.flatMap((qz) => JSON.parse(qz.questions).map((q) => [String(q.id), q])));
+  const picked = a.questions.filter((q) => ids.has(String(q.id)) && byId.has(String(q.id))).map((q) => byId.get(String(q.id)));
+  if (!picked.length) return res.status(400).json({ error: 'Vyberte aspoň jednu otázku z kvízu, který ještě existuje.' });
+  const base = src[0];
+  const id = insertQuiz({ ownerId: req.user.id, title: `Opakování – ${a.title}`.slice(0, 200),
+    description: `Otázky, které třídě dělaly potíže ve hře ${new Date(r.started_at).toLocaleDateString('cs-CZ')}.`,
+    questions: normalizeQuestions(picked.map((q) => ({ ...q, id: undefined }))), shared: false,
+    subject: base?.subject, grade: base?.grade, gradeTo: base?.grade_to, lang: base?.lang, look: base?.look ? JSON.parse(base.look) : undefined, tags: [...parseTags(base?.tags), 'opakování'] });
+  res.json({ id, count: picked.length });
+});
+
 api.get('/games/:id/csv', requireTeacher, (req, res) => {
   const r = db.prepare('SELECT * FROM games WHERE id = ?').get(Number(req.params.id));
   if (!r || (r.host_id !== req.user.id && req.user.role !== 'admin') || !r.results) return res.status(404).end();
@@ -468,6 +539,13 @@ api.get('/games/:id/csv', requireTeacher, (req, res) => {
 });
 
 // ---------- Využití aplikace žáky a učiteli (jen správce) ----------
+// ---------- Kontrola médií v kvízech (správce) ----------
+let mediaRun = null;
+api.get('/admin/media-check', requireAdmin, async (req, res) => {
+  mediaRun ??= checkMedia().finally(() => { mediaRun = null; });
+  try { res.json(await mediaRun); } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // ---------- Zálohy databáze (správce) ----------
 api.get('/admin/backups', requireAdmin, (req, res) => res.json({ backups: listBackups() }));
 api.post('/admin/backups', requireAdmin, (req, res) => {
@@ -601,7 +679,22 @@ api.get('/stats', requireTeacher, (req, res) => {
 api.get('/games/:id/reflections', requireTeacher, (req, res) => {
   const g = db.prepare('SELECT host_id FROM games WHERE id = ?').get(Number(req.params.id));
   if (!g || (g.host_id !== req.user.id && req.user.role !== 'admin')) return res.status(404).json({ error: 'Hra nenalezena' });
-  res.json(db.prepare('SELECT nick, pct, improve, unclear, question, created_at createdAt FROM reflections WHERE game_id = ? ORDER BY pct, nick').all(Number(req.params.id)));
+  const list = db.prepare('SELECT nick, pct, improve, unclear, question, created_at createdAt FROM reflections WHERE game_id = ? ORDER BY pct, nick').all(Number(req.params.id));
+  if (g.host_id === req.user.id) db.prepare('UPDATE reflections SET read_at = ? WHERE game_id = ? AND read_at IS NULL').run(now(), Number(req.params.id));
+  res.json(list);
+});
+
+// Nová sebehodnocení z her, které učitel vedl (upozornění v horní liště). Přečtením se označí jako viděná.
+api.get('/reflections/new', requireTeacher, (req, res) => {
+  const items = db.prepare(`SELECT r.id, r.game_id gameId, g.quiz_title title, r.nick, r.pct, r.improve, r.unclear, r.question, r.created_at createdAt
+    FROM reflections r JOIN games g ON g.id = r.game_id WHERE g.host_id = ? AND r.read_at IS NULL ORDER BY r.created_at DESC LIMIT 100`).all(req.user.id);
+  res.json({ count: items.length, questions: items.filter((x) => x.question).length, items });
+});
+api.post('/reflections/read', requireTeacher, (req, res) => {
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number).filter(Number.isInteger).slice(0, 200) : [];
+  const st = db.prepare('UPDATE reflections SET read_at = ? WHERE id = ? AND read_at IS NULL AND game_id IN (SELECT id FROM games WHERE host_id = ?)');
+  for (const id of ids) st.run(now(), id, req.user.id);
+  res.json({ ok: true });
 });
 
 // Dotazy žáků (Q&A) z odehrané hry.
@@ -638,6 +731,7 @@ api.post('/admin/users/:id/transfer', requireAdmin, (req, res) => {
     moved.quizzes = Number(db.prepare('UPDATE quizzes SET owner_id = ? WHERE owner_id = ?').run(to.id, from.id).changes);
     moved.games = Number(db.prepare('UPDATE games SET host_id = ? WHERE host_id = ?').run(to.id, from.id).changes);
     // Tabulky s jedinečností na uživatele: co by se zdvojilo, u nového účtu už je – zbytek smažeme.
+    db.prepare('UPDATE OR IGNORE homework_attempts SET user_id = ? WHERE user_id = ?').run(to.id, from.id);
     for (const t of ['thanks', 'student_games', 'mistakes']) {
       db.prepare(`UPDATE OR IGNORE ${t} SET user_id = ? WHERE user_id = ?`).run(to.id, from.id);
       db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(from.id);
@@ -653,13 +747,14 @@ api.post('/admin/users/:id/transfer', requireAdmin, (req, res) => {
 });
 
 app.use('/api', progressRouter);
+app.use('/api', homeworkRouter);
 app.use('/api', noticesRouter);
 app.use('/api', api);
 app.use('/mcp', mcpRouter);
 
 // ---------- Statické soubory ----------
 app.use('/uploads', express.static(uploadDir, { maxAge: '7d', immutable: true }));
-app.get(['/teacher.html', '/editor.html', '/host.html', '/teacher', '/editor', '/host'], (req, res, next) => {
+app.get(['/teacher.html', '/editor.html', '/host.html', '/print.html', '/teacher', '/editor', '/host', '/print'], (req, res, next) => {
   const u = getUser(req.session);
   if (!u) return res.redirect(`/auth/login?return=${encodeURIComponent(req.originalUrl)}`);
   if (u.role === 'student') return res.status(403).send('Tato stránka je jen pro učitele. <a href="/auth/logout">Odhlásit</a>');
@@ -704,6 +799,8 @@ const escHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;',
 const htmlCache = new Map();
 // Krátký odkaz do hry: /123456 → připojení s vyplněným PINem (stačí poslat odkaz, nic se neopisuje).
 app.get(/^\/(\d{6})\/?$/, (req, res) => res.redirect(302, `/play.html?pin=${req.params[0]}`));
+// Domácí úkol: /ukol/KÓD → stránka úkolu (kód si přečte ze své adresy).
+app.get(/^\/ukol\/([\w]{6,12})\/?$/, (req, res) => res.redirect(302, `/ukol.html?c=${req.params[0]}`));
 // Vyhledávače: robots.txt a mapa webu. Indexovat se má jen úvodní stránka; stránky učitele, hry a přihlášení mají noindex.
 app.get('/robots.txt', (req, res) => res.type('text/plain').send(
   ['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Disallow: /auth/', 'Disallow: /mcp/', 'Disallow: /socket.io/', '', `Sitemap: ${config.publicUrl}/sitemap.xml`, ''].join('\n')));

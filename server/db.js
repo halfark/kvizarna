@@ -140,6 +140,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS reflections (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS reflections_game ON reflections(game_id);`);
+// Kdy učitel sebehodnocení viděl (upozornění na nová v horní liště).
+if (!db.prepare('PRAGMA table_info(reflections)').all().some((c) => c.name === 'read_at')) db.exec('ALTER TABLE reflections ADD COLUMN read_at INTEGER');
 const feedbackCols = db.prepare('PRAGMA table_info(feedback)').all().map((c) => c.name);
 if (!feedbackCols.includes('status')) {
   db.exec("ALTER TABLE feedback ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'");

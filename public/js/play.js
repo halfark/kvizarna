@@ -23,13 +23,44 @@ const store = {
 };
 let myAvatar = normalizeAvatar(store.get('kvz:avatar') || randomAvatar());
 
-const show = (...nodes) => { stopTicker(); screen.replaceChildren(...nodes.flat().filter(Boolean)); };
+const show = (...nodes) => { stopTicker(); screen.replaceChildren(...nodes.flat().filter(Boolean)); announce(); };
+
+// Čitelnost: tlačítko Aa přepíná větší písmo (125 %, 150 %). Ve větším písmu se text otázky a odpovědí ukazuje i na zařízení
+// (nejen na projektoru) – pomůže slabozrakým a čtečkám obrazovky. Nová obrazovka se čtečce oznámí (oblast aria-live).
+const A11Y_SIZES = [100, 125, 150];
+let a11y = Math.min(2, Number(localStorage.getItem('kvz:a11y')) || 0);
+function applyA11y() {
+  document.documentElement.style.fontSize = `${A11Y_SIZES[a11y]}%`;
+  document.body.classList.toggle('a11y', a11y > 0);
+  const b = $('#btnA11y');
+  b.textContent = ['Aa', 'Aa+', 'Aa++'][a11y];
+  b.setAttribute('aria-pressed', String(a11y > 0));
+  b.title = t('a11y.toggle', { n: A11Y_SIZES[a11y] });
+  b.setAttribute('aria-label', b.title);
+}
+$('#btnA11y').onclick = () => {
+  a11y = (a11y + 1) % A11Y_SIZES.length;
+  localStorage.setItem('kvz:a11y', a11y);
+  applyA11y();
+  if (state) { lastKey = ''; render(withA11y(state)); }
+};
+const withA11y = (s) => (a11y && s ? { ...s, showOnDevices: true } : s);
+let lastSaid = '';
+function announce() {
+  const head = screen.querySelector('.qtext, .big-msg, h1, h2');
+  const opts = [...screen.querySelectorAll('button.answer')].map((b) => b.textContent.trim()).filter(Boolean);
+  const say = [head?.textContent.trim(), opts.length ? opts.join(', ') : ''].filter(Boolean).join('. ').slice(0, 400);
+  if (!say || say === lastSaid) return;
+  lastSaid = say;
+  $('#sr').textContent = say;
+}
 const msg = (icon, text, sub) => el('div', { class: 'big-msg' }, el('span', { class: 'icon' }, icon), text, sub ? el('div', { style: { fontSize: '.6em', fontWeight: 600, marginTop: '.5em' } }, sub) : null);
 function stopTicker() { if (ticker) cancelAnimationFrame(ticker); ticker = null; }
 const errText = (res, fallback) => (res?.code ? t(`err.${res.code}`) : res?.error) || fallback;
 
 if (!pin) location.href = '/';
 keepAwake();
+applyA11y();
 
 /** Klíč žáka ke hře vzniká v telefonu ještě před prvním připojením. Když se při špatné wifi ztratí odpověď serveru,
  *  další pokus pošle stejný klíč a server žáka pozná – nevznikne dvojník. */
@@ -178,7 +209,7 @@ socket.on('game:state', (s) => {
   if (key === lastKey) { if (isOpen) openUpdate?.(s); return; }
   openUpdate = null;
   lastKey = key;
-  render(s);
+  render(withA11y(s));
 });
 
 function sendAnswer(answer) {

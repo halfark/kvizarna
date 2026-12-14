@@ -17,8 +17,9 @@
 </head>
 <body class="player">
 <div class="player-screen">
-  <div class="player-head"><span id="hNick"></span><span id="hScore"></span></div>
+  <div class="player-head"><span id="hNick"></span><button class="a11y-btn" id="btnA11y" type="button">Aa</button><span id="hScore"></span></div>
   <div class="player-body" id="screen"></div>
+  <div class="sr-only" id="sr" aria-live="polite"></div>
 </div>
 <script src="/socket.io/socket.io.min.js" defer></script>
 <script type="module" src="/js/play.js"></script>

@@ -39,6 +39,7 @@ async function init() {
   });
   $('#btnGuide').onclick = guide;
   showOnline();
+  watchReflections();
   $('#btnDemo').onclick = () => { $('#createMenu').open = false; offerDemo(); };
   // Nový učitel dostane nejdřív průvodce (ukázka se nabídne po jeho zavření), ostatní rovnou nabídku ukázky – každý jen jednou.
   if (!continuePin) {
@@ -206,6 +207,8 @@ function quizCard(q) {
     el('div', { class: 'menu-items' },
       quizMine ? el('button', { class: 'btn small ghost', onclick: () => openMove(q) }, '🏷️ Složka a klíčová slova') : null,
       quizMine ? el('button', { class: 'btn small ghost', onclick: () => copy(q) }, '📄 Vytvořit kopii') : null,
+      el('button', { class: 'btn small ghost', onclick: () => homeworkDialog(q) }, '🏠 Zadat jako domácí úkol'),
+      el('a', { class: 'btn small ghost', href: `/print.html?id=${q.id}`, target: '_blank' }, '🖨️ Tisk jako písemka'),
       el('a', { class: 'btn small ghost', href: `/api/quizzes/${q.id}/export` }, '⬇ Export (JSON)'),
       quizMine ? el('button', { class: 'btn small ghost danger-text', onclick: () => remove(q) }, '🗑 Smazat') : null));
   // Počet odehraných her a zpětná vazba žáků přímo na kartě; čekající vzkazy autor schvaluje (kolegové vidí jen schválené).
@@ -373,12 +376,109 @@ function renderGames(list) {
     el('tbody', {}, list.map((g) => el('tr', {},
       el('td', {}, g.title, g.anonymized ? el('span', { class: 'tag anon', title: 'Začátkem školního roku zůstaly jen počty bez jmen' }, `🔒 anonymizováno ${g.anonymized}`) : null, g.qa ? el('button', { class: 'btn small ghost', title: 'Dotazy žáků', onclick: () => openQa(g) }, `❓ ${g.qa}`) : null,
         g.reflections ? el('button', { class: 'btn small ghost', title: 'Sebehodnocení žáků pod 90 %', onclick: () => openReflections(g) }, `🪞 ${g.reflections}`) : null),
-      el('td', {}, { present: 'Prezentace', snow: 'Koulovaná' }[g.mode] || 'Kvíz'),
+      el('td', {}, { present: 'Prezentace', snow: 'Koulovaná', homework: '🏠 Úkol' }[g.mode] || 'Kvíz',
+        g.mode === 'homework' ? el('button', { class: 'btn small ghost', title: 'Odkaz, termín a kdo ještě neodevzdal', onclick: () => homeworkManage(g.id, g.title) }, '🔗') : null),
       el('td', {}, fmtDate(g.startedAt)),
       el('td', {}, g.players),
       el('td', {}, g.ratingCount ? el('button', { class: 'btn small ghost', title: 'Zobrazit zpětnou vazbu', onclick: () => openFeedback(`/games/${g.id}/feedback`, g.title, () => show(tab)) },
         ratingText(g.rating, g.ratingCount)) : el('span', { class: 'muted' }, '—')),
-      el('td', {}, el('a', { class: 'btn small secondary', href: `/api/games/${g.id}/csv` }, 'Stáhnout CSV'))))))));
+      el('td', { class: 'row', style: { gap: '.3em', flexWrap: 'nowrap' } },
+        g.mode !== 'present' && g.players ? el('button', { class: 'btn small secondary', title: 'Které otázky dělaly třídě potíže', onclick: () => openAnalysis(g) }, '📉 Rozbor') : null,
+        el('a', { class: 'btn small secondary', href: `/api/games/${g.id}/csv` }, 'Stáhnout CSV'))))))));
+}
+
+// ---------- Domácí úkol ----------
+const dueInput = (ms) => { const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60_000); return d.toISOString().slice(0, 16); };
+function homeworkDialog(q) {
+  const def = new Date(); def.setDate(def.getDate() + 7); def.setHours(20, 0, 0, 0);
+  const due = el('input', { type: 'datetime-local', value: dueInput(def.getTime()) });
+  const login = el('input', { type: 'checkbox', checked: true });
+  const go = el('button', { class: 'btn', onclick: async () => {
+    go.disabled = true;
+    try {
+      const r = await api('/homework', { body: { quizId: q.id, due: new Date(due.value).getTime(), requireLogin: login.checked } });
+      dlg.close();
+      homeworkManage(r.gameId, q.title, true);
+    } catch (e) { toast(e.message, true); go.disabled = false; }
+  } }, '🏠 Zadat úkol');
+  const dlg = el('dialog', { style: { maxWidth: 'min(560px,94vw)' } },
+    el('h2', {}, '🏠 Zadat jako domácí úkol'),
+    el('p', {}, el('b', {}, q.title)),
+    el('p', { class: 'muted' }, 'Žáci kvíz projdou sami přes odkaz, bez projektoru a bez časovače. Po každé odpovědi hned vidí, jestli byla správně. Ankety, myšlenkové mapy a otevřené otázky se vynechají.'),
+    el('label', {}, 'Odevzdat do:', due),
+    el('label', { class: 'inline' }, login, ' Jen se školním účtem (výsledek uvidíte u jména žáka a zapíše se do jeho pokroku)'),
+    el('p', { class: 'muted', style: { fontSize: '.88em' } }, 'Bez školního účtu žák jen napíše jméno – nelze ověřit, kdo úkol vyplnil.'),
+    el('div', { class: 'row', style: { justifyContent: 'flex-end', gap: '.5em', marginTop: '1em' } }, el('button', { class: 'btn secondary', onclick: () => dlg.close() }, 'Zrušit'), go));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+}
+async function homeworkManage(gameId, title, fresh = false) {
+  let h;
+  try { h = await api(`/homework/${gameId}`); } catch (e) { return toast(e.message, true); }
+  const due = el('input', { type: 'datetime-local', value: dueInput(h.due) });
+  const copyBtn = el('button', { class: 'btn small', onclick: async () => { try { await navigator.clipboard.writeText(h.url); toast('Odkaz zkopírován'); } catch { toast(h.url); } } }, '📋 Kopírovat');
+  const dlg = el('dialog', { style: { maxWidth: 'min(620px,94vw)' } },
+    el('h2', {}, fresh ? '✅ Úkol je zadaný' : '🏠 Domácí úkol'),
+    el('p', {}, el('b', {}, title), el('span', { class: 'muted' }, h.open ? ` · otevřený do ${fmtDate(h.due)}` : ' · uzavřený')),
+    el('p', { class: 'muted', style: { marginBottom: '.3em' } }, 'Pošlete žákům odkaz (Teams, e-mail, Bakaláři) nebo ukažte QR kód:'),
+    el('div', { class: 'row', style: { gap: '.5em', alignItems: 'center', flexWrap: 'wrap' } }, el('code', { class: 'hw-link' }, h.url), copyBtn),
+    el('img', { src: `/api/homework/${gameId}/qr.svg`, alt: 'QR kód úkolu', style: { width: '160px', height: '160px', margin: '.6em 0' } }),
+    el('p', {}, `Odevzdalo: ${h.finished}`, h.started > h.finished ? ` · rozpracováno: ${h.started - h.finished}` : ''),
+    h.unfinished.length ? el('p', { class: 'muted', style: { fontSize: '.9em' } }, `Rozpracované: ${h.unfinished.map((u) => u.nick).join(', ')}`) : null,
+    el('div', { class: 'row', style: { gap: '.5em', alignItems: 'end', flexWrap: 'wrap' } },
+      el('label', { style: { margin: 0 } }, 'Termín:', due),
+      el('button', { class: 'btn small secondary', onclick: async () => {
+        try { await api(`/homework/${gameId}`, { method: 'PUT', body: { due: new Date(due.value).getTime() } }); toast('Termín změněn'); dlg.close(); } catch (e) { toast(e.message, true); }
+      } }, h.open ? 'Změnit termín' : 'Znovu otevřít do'),
+      h.open ? el('button', { class: 'btn small secondary danger-text', onclick: async () => {
+        if (!confirm('Uzavřít úkol? Žáci už nebudou moct odpovídat.')) return;
+        try { await api(`/homework/${gameId}`, { method: 'PUT', body: { close: true } }); toast('Úkol uzavřen'); dlg.close(); } catch (e) { toast(e.message, true); }
+      } }, 'Uzavřít teď') : null),
+    el('p', { class: 'muted', style: { fontSize: '.88em', marginTop: '1em' } }, 'Výsledky najdete v záložce Výsledky her u tohoto úkolu (📉 Rozbor, CSV).'),
+    el('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '.6em' } }, el('button', { class: 'btn', onclick: () => dlg.close() }, 'Zavřít')));
+  dlg.addEventListener('close', () => { dlg.remove(); if (tab === 'games') show(tab); });
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
+/** Rozbor hry: úspěšnost třídy u každé otázky od nejtěžší; z vybraných jde jedním klikem udělat opakovací kvíz. */
+async function openAnalysis(g) {
+  let a;
+  try { a = await api(`/games/${g.id}/analysis`); } catch (e) { return toast(e.message, true); }
+  const sorted = [...a.questions].sort((x, y) => x.pct - y.pct || x.n - y.n);
+  const picks = new Set(sorted.filter((q) => q.canRepeat && q.pct < 70).slice(0, 5).map((q) => q.id));
+  const color = (p) => (p < 50 ? '#dc2626' : p < 75 ? '#d97706' : '#0e9f6e');
+  const make = el('button', { class: 'btn', onclick: async () => {
+    make.disabled = true;
+    try {
+      const r = await api(`/games/${g.id}/repeat`, { body: { ids: [...picks] } });
+      toast(`Opakovací kvíz vytvořen (${plural(r.count, 'otázka', 'otázky', 'otázek')})`);
+      location.href = `/editor.html?id=${r.id}`;
+    } catch (e) { toast(e.message, true); make.disabled = false; }
+  } });
+  const sync = () => { make.textContent = `🔁 Opakovací kvíz z vybraných (${picks.size})`; make.disabled = !picks.size; };
+  sync();
+  const avg = a.questions.length ? Math.round(a.questions.reduce((s, q) => s + q.pct, 0) / a.questions.length) : null;
+  const dlg = el('dialog', { style: { maxWidth: 'min(760px,94vw)' } },
+    el('h2', {}, `📉 Rozbor – ${g.title}`),
+    a.questions.length
+      ? el('p', { class: 'muted' }, `${plural(a.players, 'žák', 'žáci', 'žáků')}, průměrná úspěšnost ${avg} %. Otázky jsou seřazené od nejtěžší. Zaškrtnuté (pod 70 %) můžete příště zopakovat.`)
+      : el('p', { class: 'muted' }, 'V této hře nejsou žádné bodované odpovědi.'),
+    el('div', { class: 'analysis-list' }, sorted.map((q) => {
+      const box = el('input', { type: 'checkbox', checked: picks.has(q.id), disabled: !q.canRepeat, title: q.canRepeat ? 'Zařadit do opakovacího kvízu' : 'Otázka už v kvízu není',
+        onchange: (e) => { e.target.checked ? picks.add(q.id) : picks.delete(q.id); sync(); } });
+      return el('label', { class: 'analysis-row' }, box,
+        el('span', { class: 'analysis-text' }, el('span', { class: 'muted' }, `${q.n}. ${TYPE_INFO[q.type]?.ico || ''} `), q.text || '(bez textu)'),
+        el('span', { class: 'analysis-bar', title: `${q.correct} z ${q.answered} správně` },
+          el('span', { style: { width: `${Math.max(q.pct, 2)}%`, background: color(q.pct) } })),
+        el('b', { class: 'analysis-pct' }, `${q.pct} %`));
+    })),
+    el('div', { class: 'row', style: { justifyContent: 'flex-end', gap: '.5em', marginTop: '1em', flexWrap: 'wrap' } },
+      el('button', { class: 'btn secondary', onclick: () => dlg.close() }, 'Zavřít'), a.questions.some((q) => q.canRepeat) ? make : null));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
 }
 
 /**
@@ -442,7 +542,33 @@ function renderUsers(list) {
         try { await api(`/admin/users/${u.id}`, { method: 'PUT', body: { role: e.target.value } }); toast('Uloženo'); } catch (err) { toast(err.message, true); }
       } }, ['student', 'teacher', 'admin'].map((r) => el('option', { value: r, selected: u.role === r }, { student: 'Student', teacher: 'Učitel', admin: 'Správce' }[r])))),
       el('td', {}, el('button', { class: 'btn secondary small', title: 'Přenést kvízy a hry na jiný účet', onclick: () => transferDialog(u, list) }, '⇄ Přenést')))))),
-  backupCard()));
+  mediaCheckCard(), backupCard()));
+}
+
+// Kontrola médií: videa z YouTube a obrázky ve všech kvízech, které se už nenačtou.
+function mediaCheckCard() {
+  const box = el('div', {});
+  const run = el('button', { class: 'btn secondary small', onclick: async () => {
+    run.disabled = true;
+    box.replaceChildren(el('p', { class: 'muted' }, 'Kontroluji… (může to trvat i minutu)'));
+    try {
+      const r = await api('/admin/media-check');
+      const byQuiz = Map.groupBy ? Map.groupBy(r.broken, (b) => b.quizId) : r.broken.reduce((m, b) => m.set(b.quizId, [...(m.get(b.quizId) || []), b]), new Map());
+      box.replaceChildren(
+        el('p', {}, `Zkontrolováno ${plural(r.checked, 'médium', 'média', 'médií')} (z toho ${r.youtube} z YouTube). `,
+          r.broken.length ? el('b', {}, `Nefunkční: ${r.broken.length}`) : el('b', {}, '✅ Vše funguje.')),
+        ...[...byQuiz.values()].map((list) => el('div', { class: 'fb-item' },
+          el('div', {}, el('a', { href: `/editor.html?id=${list[0].quizId}`, target: '_blank' }, el('b', {}, list[0].title)), el('span', { class: 'muted' }, ` • ${list[0].owner}`)),
+          list.map((b) => el('div', { class: 'muted', style: { fontSize: '.9em', overflowWrap: 'anywhere' } },
+            `Otázka ${b.q}: ${b.kind === 'youtube' ? '▶️' : '🖼️'} ${b.reason} – ${b.url}`)))));
+    } catch (e) { box.replaceChildren(el('p', { class: 'muted' }, e.message)); }
+    run.disabled = false;
+  } }, '🔍 Zkontrolovat');
+  return el('div', { class: 'card', style: { marginTop: '1em' } },
+    el('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'center', gap: '.5em', flexWrap: 'wrap' } },
+      el('h3', { style: { margin: 0 } }, '🔗 Kontrola médií v kvízech'), run),
+    el('p', { class: 'muted', style: { fontSize: '.9em' } }, 'Najde videa z YouTube, která byla smazána nebo je autor nedovolí vložit, a obrázky, které se už nenačtou. Odkaz otevře kvíz v editoru.'),
+    box);
 }
 
 // Zálohy databáze: server je dělá sám jednou denně, správce si je může stáhnout nebo vytvořit hned.
@@ -643,6 +769,43 @@ async function openReflections(g) {
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);
   dlg.showModal();
+}
+
+/** Upozornění na nová sebehodnocení (hlavně dotazy žáků) z her, které učitel vedl. */
+function watchReflections() {
+  const btn = $('#btnRefl');
+  const refresh = async () => {
+    try {
+      const r = await api('/reflections/new');
+      btn.classList.toggle('hidden', !r.count);
+      $('#reflCount').textContent = r.count > 99 ? '99+' : r.count;
+      btn.title = r.questions
+        ? `Nová sebehodnocení žáků: ${r.count}, z toho ${plural(r.questions, 'dotaz', 'dotazy', 'dotazů')} na vás`
+        : `Nová sebehodnocení žáků: ${r.count}`;
+      return r;
+    } catch { return null; }
+  };
+  refresh();
+  setInterval(() => { if (!document.hidden) refresh(); }, 60_000);
+  btn.onclick = async () => {
+    const r = await refresh();
+    if (!r?.count) return;
+    const row = (label, text) => (text ? el('div', { style: { marginTop: '.3em' } }, el('b', {}, label), ' ', text) : null);
+    const dlg = el('dialog', { style: { maxWidth: 'min(720px,94vw)' } },
+      el('h2', {}, '🪞 Nová sebehodnocení žáků'),
+      el('p', { class: 'muted' }, 'Žáci s výsledkem pod 90 % napsali, co mohou zlepšit, čemu nerozumí a na co se chtějí zeptat. Dotazy na vás jsou nahoře.'),
+      el('div', { class: 'fb-list' }, [...r.items].sort((a, b) => Boolean(b.question) - Boolean(a.question)).map((x) => el('div', { class: 'fb-item' },
+        el('div', { class: 'muted' }, `${x.nick} • ${x.title} • úspěšnost ${x.pct} % • ${fmtDate(x.createdAt)}`),
+        row('❓ Otázka:', x.question), row('Nerozumí:', x.unclear), row('Zlepšit:', x.improve)))),
+      el('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '1em' } }, el('button', { class: 'btn', autofocus: true, onclick: () => dlg.close() }, 'Přečteno')));
+    dlg.addEventListener('close', async () => {
+      dlg.remove();
+      await api('/reflections/read', { body: { ids: r.items.map((x) => x.id) } }).catch(() => {});
+      refresh();
+    });
+    document.body.append(dlg);
+    dlg.showModal();
+  };
 }
 
 /** Nabídka ukázkového kvízu se všemi typy otázek – učitel dostane vlastní kopii a hned ji spustí na projektoru. */
@@ -944,7 +1107,7 @@ async function renderStats() {
   const st = await api(`/stats?scope=${statsScope}`);
   const T = st.totals;
   const tile = (v, l) => el('div', { class: 'stat-tile' }, el('div', { class: 'v' }, v), el('div', { class: 'l' }, l));
-  const MODE = { quiz: '🏆 Kvíz', present: '📽 Prezentace', snow: '❄️ Koulovaná' };
+  const MODE = { quiz: '🏆 Kvíz', present: '📽 Prezentace', snow: '❄️ Koulovaná', homework: '🏠 Úkol' };
   const scopeTabs = me.user.role === 'admin' ? el('div', { class: 'tabs', style: { marginBottom: '.6em' } },
     ...[['me', 'Moje hry'], ['school', 'Celá škola']].map(([k, l]) => el('button', { class: statsScope === k ? 'active' : '', onclick: () => { statsScope = k; show('stats'); } }, l))) : null;
   content.replaceChildren(scopeTabs,

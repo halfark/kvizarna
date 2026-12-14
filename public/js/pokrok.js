@@ -4,7 +4,7 @@ import { $, el, api, toast, fmtDate, plural, darkToggle, renderMedia } from './c
 
 const main = $('#main');
 const studentId = new URLSearchParams(location.search).get('zak');
-const MODE = { quiz: '🏆 Kvíz', present: '📽 Prezentace', snow: '❄️ Koulovaná' };
+const MODE = { quiz: '🏆 Kvíz', present: '📽 Prezentace', snow: '❄️ Koulovaná', homework: '🏠 Úkol' };
 const pct = (v) => (v == null ? '—' : `${Math.round(v * 100)} %`);
 let data = null;
 let view = { tab: 'open', quiz: '' };

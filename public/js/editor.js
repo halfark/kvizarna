@@ -121,6 +121,55 @@ function addQuestion(type) {
 }
 $('#btnAdd').onclick = () => $('#dlgType').showModal();
 
+// Banka otázek: hledání v otázkách vlastních a sdílených kvízů, vybrané se vloží jako kopie za vybranou otázku.
+$('#btnBank').onclick = () => {
+  $('#dlgType').close();
+  const input = el('input', { type: 'search', placeholder: 'Hledat např. „fotosyntéza“, „Present Simple“, „zlomky“…', style: { flex: 1 } });
+  const onlySubject = el('input', { type: 'checkbox', checked: Boolean(quiz.subject) });
+  const list = el('div', { class: 'bank-list' });
+  let added = 0, timer;
+  const search = async () => {
+    const qs = new URLSearchParams({ q: input.value, exclude: quiz.id || 0, ...(onlySubject.checked && quiz.subject ? { subject: quiz.subject } : {}) });
+    list.replaceChildren(el('p', { class: 'muted' }, 'Hledám…'));
+    try {
+      const items = await api(`/question-bank?${qs}`);
+      list.replaceChildren(...(items.length ? items.map((it) => {
+        const q = it.question;
+        const detail = q.options?.length ? q.options.map((o) => (o.correct ? `✔ ${o.text}` : o.text)).join(' · ')
+          : q.items?.length ? q.items.join(' → ') : q.pairs?.length ? q.pairs.map((p) => `${p.left.text || '🖼️'} – ${p.right.text || '🖼️'}`).join(' · ')
+            : q.accepted?.length ? `✔ ${q.accepted.join(' / ')}` : '';
+        const btn = el('button', { class: 'btn small', onclick: () => {
+          const c = structuredClone(q); c.id = crypto.randomUUID();
+          quiz.questions.splice(sel + 1, 0, c); sel = quiz.questions.length === 1 ? 0 : sel + 1;
+          added++; changed(); renderList(); renderEdit();
+          btn.textContent = '✔ Vloženo'; btn.disabled = true;
+        } }, '+ Vložit');
+        return el('div', { class: 'bank-item' },
+          el('div', { class: 'bank-main' },
+            el('div', {}, el('span', { title: TYPE_INFO[q.type]?.label }, `${TYPE_INFO[q.type]?.ico || ''} `), el('b', {}, q.text || '(bez textu)')),
+            detail ? el('div', { class: 'muted bank-detail' }, detail) : null,
+            el('div', { class: 'muted bank-src' }, `z kvízu „${it.quizTitle}“ (${it.owner}${it.grade ? `, ${gradeLabel(it.grade, it.gradeTo)}` : ''})`)),
+          q.media?.kind === 'image' ? el('img', { class: 'bank-thumb', src: q.media.url, alt: '' }) : null,
+          btn);
+      }) : [el('p', { class: 'muted' }, input.value ? 'Nic nenalezeno. Zkuste jiné slovo nebo vypněte filtr předmětu.' : 'Žádné otázky k nabídnutí.')]));
+    } catch (e) { list.replaceChildren(el('p', { class: 'muted' }, e.message)); }
+  };
+  input.oninput = () => { clearTimeout(timer); timer = setTimeout(search, 300); };
+  onlySubject.onchange = search;
+  const dlg = el('dialog', { class: 'bank-dlg' },
+    el('h2', {}, '📚 Banka otázek'),
+    el('p', { class: 'muted', style: { marginTop: 0 } }, 'Otázky z vašich kvízů a z kvízů, které kolegové sdílejí. Vložená otázka je kopie – můžete ji upravit, originál se nezmění.'),
+    el('div', { class: 'row', style: { gap: '.6em', alignItems: 'center', flexWrap: 'wrap' } }, input,
+      quiz.subject ? el('label', { class: 'inline', style: { margin: 0 } }, onlySubject, ` jen ${quiz.subject}`) : null),
+    list,
+    el('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '1em' } }, el('button', { class: 'btn', onclick: () => dlg.close() }, 'Hotovo')));
+  dlg.addEventListener('close', () => { dlg.remove(); if (added) toast(`Vloženo: ${added}`); });
+  document.body.append(dlg);
+  dlg.showModal();
+  input.focus();
+  search();
+};
+
 function renderList() {
   const qs = quiz.questions;
   $('#qList').replaceChildren(...qs.map((q, i) => el('div', {
