@@ -321,11 +321,14 @@ export const sfx = {
     for (const f of [N.C5, N.E5, N.G5]) tone(f, 0.02, 0.9, { type: 'triangle', vol: 0.12 });
     [N.G5, N.C6, N.E6, N.G6].forEach((f, i) => tone(f, 0.08 + i * 0.06, 0.35, { type: 'sine', vol: 0.12 }));
   },
-  /** Nový hráč v lobby: dvě veselé „drnknutí“. */
-  join() {
+  /** Nový hráč v lobby: bublinkové „pop“ (rychle stoupající tón s cvaknutím). at = zpoždění v s, k = 0…1 výška
+      (víc hráčů naráz → každý pop trochu jinak vysoko, ať to zní jako bublinky). */
+  join(at = 0, k = 0.5) {
     if (!ready() || play('join')) return;
-    tone(N.G5, 0, 0.18, { type: 'triangle', vol: 0.45 });
-    tone(N.C6, 0.08, 0.25, { type: 'triangle', vol: 0.45 });
+    const f = 380 + k * 260;
+    tone(f, at, 0.09, { type: 'sine', vol: 0.75, to: f * 3.2, attack: 0.002 });
+    tone(f * 2, at + 0.012, 0.05, { type: 'triangle', vol: 0.18, to: f * 5 });
+    noise(at, 0.018, { vol: 0.18, type: 'bandpass', freq: 2500, q: 1.5 });
   },
   /** Odpočet 3 – 2 – 1 před otázkou: krátké pípnutí; na poslední číslo se rovnou naplánuje vyšší dlouhý tón na start (za goIn sekund). */
   countBeep(goIn = null) {

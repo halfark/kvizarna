@@ -829,7 +829,9 @@ function soundForState(fresh) {
   audio.duck(s.phase === 'results');
 
   if (s.phase === 'lobby') {
-    if (lastPlayerCount != null && s.players.length > lastPlayerCount) audio.sfx.join();
+    // Každý nově připojený žák = jedno „pop“ (víc naráz rychle za sebou, nejvýš 6, ať to není kakofonie).
+    const added = lastPlayerCount == null ? 0 : Math.min(6, s.players.length - lastPlayerCount);
+    for (let i = 0; i < added; i++) audio.sfx.join(i * 0.11, Math.random());
     lastPlayerCount = s.players.length;
   }
   if (!fresh) return;
