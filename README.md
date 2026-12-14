@@ -81,7 +81,7 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
 - **Řízení otázek**: automaticky (časovač), bez časovače, nebo ✋ ručně – otázka neskončí sama ani když odpoví všichni
   (např. ať dohraje video). Přepíná se při spuštění i během hry. Kvíz jde kdykoli ukončit tlačítkem 🏆 Vyhlásit výsledky.
 - **⏭️ Odpočet k další otázce** (jen kvíz, ne ruční řízení): výsledky otázky zůstanou 5 s, pak přes průběžné pořadí
-  běží velké 3 – 2 – 1 a začne další otázka (u nebodované otázky 3 – 2 – 1 rovnou po výsledcích). Odpočet vidí projektor i žáci; učitel ho tlačítkem ⏸ Počkat zastaví (třeba když chce
+  běží velké 3 – 2 – 1 a začne další otázka (u nebodované otázky 3 – 2 – 1 rovnou po výsledcích). Odpočet vidí projektor i žáci, projektor k 3 – 2 – 1 pípá (ztlumí se s ostatními zvuky); učitel ho tlačítkem ⏸ Počkat zastaví (třeba když chce
   otázku vysvětlit). Prezentace ani koulovaná odpočet nemají.
 - **Motivy** projektoru a mobilních zařízení (🎨 Pastelový – výchozí, Klasický, 🎄 Vánoce – sníh na tlačítkách a sněžení na úvodní obrazovce, Zima, Les, Vesmír, Moře, Podzim) a **tmavý režim** stránek učitele.
 - **Průvodce pro učitele** (❓ Průvodce v horní liště): obrázková prohlídka – jak vytvořit kvíz, typy otázek, média, spuštění se třídou a zařízení (školní PC s ikonkou na ploše, tablety, projektor, mobilní zařízení žáků). Při prvním přihlášení učitele se nabídne sám.

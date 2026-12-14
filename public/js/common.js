@@ -449,28 +449,39 @@ export function metaPicker(me, meta, onChange, extraSubjects = []) {
 }
 
 /** Odpočet k další otázce v kvízu: prvek s textem, který se sám obnovuje každou čtvrtsekundu. */
-export function nextCountdown(s, tr, cls = 'next-count') {
+export function nextCountdown(s, tr, cls = 'next-count', { onCount = null } = {}) {
   if (!s?.nextAt || !s.nextStep) return null;
   const node = document.createElement('span');
   node.className = cls;
   node.setAttribute('role', 'timer');
+  node.dataset.countdown = '1';
   // Poslední 3 s před další otázkou: velké 3 – 2 – 1 přes celou obrazovku.
   let big = null, shown = 0;
   const hideBig = () => { big?.remove(); big = null; shown = 0; };
   const tick = () => {
-    if (!node.isConnected && node.dataset.started) { hideBig(); return clearInterval(iv); }
+    if (!node.isConnected && node.dataset.started) {
+      // Velké číslo zmizí, jen když už odpočet nikde neběží (po překreslení ho převezme nový odpočet).
+      if (!document.querySelector('[data-countdown]')) document.querySelector('.count-321')?.remove();
+      return clearInterval(iv);
+    }
     node.dataset.started = '1';
     const n = Math.max(0, Math.ceil((s.nextAt - clock.now()) / 1000));
     node.textContent = tr(`next.${s.nextStep}`, { n });
     if (s.nextStep !== 'question' || n < 1 || n > 3) return n < 1 && hideBig();
     if (n === shown) return;
     shown = n;
+    // Když se ovládání během odpočtu překreslí (nový odpočet pro stejný čas), číslo se nezopakuje ani znovu nepípne.
+    if (!big?.isConnected) big = document.querySelector('.count-321');
     if (!big) {
       big = document.createElement('div');
       big.className = 'count-321';
       big.setAttribute('aria-live', 'assertive');
       document.body.append(big);
     }
+    const key = `${s.nextAt}|${n}`;
+    if (big.dataset.key === key) return;
+    big.dataset.key = key;
+    onCount?.(n, (s.nextAt - clock.now()) / 1000);
     const num = document.createElement('b');
     num.textContent = String(n);
     big.replaceChildren(num);

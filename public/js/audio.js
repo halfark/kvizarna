@@ -327,6 +327,12 @@ export const sfx = {
     tone(N.G5, 0, 0.18, { type: 'triangle', vol: 0.45 });
     tone(N.C6, 0.08, 0.25, { type: 'triangle', vol: 0.45 });
   },
+  /** Odpočet 3 – 2 – 1 před otázkou: krátké pípnutí; na poslední číslo se rovnou naplánuje vyšší dlouhý tón na start (za goIn sekund). */
+  countBeep(goIn = null) {
+    if (!ready()) return;
+    tone(660, 0, 0.16, { type: 'square', vol: 0.1, filter: 3200 });
+    if (goIn != null) tone(990, Math.max(0, goIn), 0.6, { type: 'square', vol: 0.1, filter: 3200 });
+  },
   /** Načítání skóre – výška tónu roste s průběhem (0–1). */
   scoreTick(p) {
     if (!ready() || play('scoreTick', { rate: 0.85 + p * 0.6, volume: 0.6 })) return;

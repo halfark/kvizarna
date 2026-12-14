@@ -189,7 +189,8 @@ function renderControls(q) {
     // Kvíz: odpočet k další otázce s možností ho zastavit (třeba když chce učitel otázku vysvětlit).
     if (s.mode === 'quiz' && !s.manual && ['results', 'leaderboard'].includes(s.phase) && !isSlide) {
       if (s.autoPaused) c.push(el('span', { class: 'next-count paused' }, t('next.paused')));
-      else { const cd = nextCountdown(s, t); if (cd) c.push(cd); }
+      // Projektor k 3 – 2 – 1 pípá (telefony ne – třicet pípajících telefonů by byl zmatek). Ztlumí se s ostatními efekty.
+      else { const cd = nextCountdown(s, t, 'next-count', { onCount: (n, left) => audio.sfx.countBeep(n === 1 ? left : null) }); if (cd) c.push(cd); }
       c.push(el('button', { class: 'btn secondary', title: t('next.pauseHint'), onclick: () => emit('host:autoNext', !s.autoPaused) }, s.autoPaused ? t('next.resume') : t('next.pause')));
     }
   }
