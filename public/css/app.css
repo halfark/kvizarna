@@ -1098,3 +1098,8 @@ img.emo { height: 1.2em; width: 1.2em; vertical-align: -.22em; display: inline-b
 .usage-h { font-size: 1em; margin: 1em 0 .5em; color: var(--muted); }
 .stat-tile .sub { font-size: .75em; color: var(--muted); margin-top: .2em; }
 .chart-note { font-size: .8em; margin: .4em 0 0; }
+
+/* Zálohy databáze (správce) */
+.backup-table { width: 100%; border-collapse: collapse; }
+.backup-table td { padding: .35em .4em; border-top: 1px solid var(--border); }
+.backup-table td:last-child { text-align: right; }

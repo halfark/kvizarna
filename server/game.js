@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { pinByIp, socketIp, PIN_PER_SOCKET } from './limits.js';
 import { markSeen } from './online.js';
 import { db, now, effectiveLang } from './db.js';
 import { config } from './config.js';
@@ -604,6 +605,7 @@ export function createGameServer(io) {
     const session = socket.request.session;
     markSeen(session);
     let hostPin = null;
+    let badPins = 0; // špatné PINy z tohoto spojení
     let playing = null; // { game, player }
 
     const hostGame = () => {
@@ -824,8 +826,14 @@ export function createGameServer(io) {
     });
 
     socket.on('player:join', ({ pin, nick, token, avatar } = {}, ack) => {
+      const ip = socketIp(socket);
+      if (badPins >= PIN_PER_SOCKET || pinByIp.blocked(ip)) return ack?.({ error: 'Příliš mnoho špatných PINů. Zkus to znovu za pár minut.', code: 'too_many' });
       const game = games.get(String(pin || '').trim());
-      if (!game || game.phase === 'end') return ack?.({ error: 'Hra s tímto PINem neexistuje.', code: 'not_found' });
+      if (!game || game.phase === 'end') {
+        badPins++;
+        pinByIp.fail(ip);
+        return ack?.({ error: 'Hra s tímto PINem neexistuje.', code: 'not_found' });
+      }
       const user = getUser(session);
       if (game.requireLogin && !user) return ack?.({ error: 'login', loginRequired: true, lang: game.lang });
 

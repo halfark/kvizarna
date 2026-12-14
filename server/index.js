@@ -20,6 +20,7 @@ import { manualPrompt } from './format.js';
 import { createGameServer, liveGames } from './game.js';
 import { markSeen, onlineCounts, startUsageSampler, dayKey } from './online.js';
 import { scheduleAnonymize } from './anonymize.js';
+import { listBackups, backupNow, scheduleBackups, backupDir, BACKUP_NAME } from './backup.js';
 import { progressRouter } from './progress.js';
 import { noticesRouter } from './notices.js';
 import { searchCommons, importCommons } from './commons.js';
@@ -467,6 +468,17 @@ api.get('/games/:id/csv', requireTeacher, (req, res) => {
 });
 
 // ---------- Využití aplikace žáky a učiteli (jen správce) ----------
+// ---------- Zálohy databáze (správce) ----------
+api.get('/admin/backups', requireAdmin, (req, res) => res.json({ backups: listBackups() }));
+api.post('/admin/backups', requireAdmin, (req, res) => {
+  try { res.json(backupNow({ manual: true })); } catch (e) { res.status(500).json({ error: `Zálohu se nepodařilo vytvořit: ${e.message}` }); }
+});
+api.get('/admin/backups/:name', requireAdmin, (req, res) => {
+  const name = String(req.params.name);
+  if (!BACKUP_NAME.test(name) || !fs.existsSync(path.join(backupDir, name))) return res.status(404).json({ error: 'Záloha neexistuje.' });
+  res.download(path.join(backupDir, name), name);
+});
+
 api.get('/admin/usage', requireAdmin, (req, res) => {
   const DAY = 86400_000, t = now();
   const ago = (d) => dayKey(t - d * DAY);
@@ -729,6 +741,7 @@ io.engine.use(sessionMiddleware);
 createGameServer(io);
 // Začátkem školního roku zůstanou z minulých let jen počty bez jmen (viz /gdpr).
 scheduleAnonymize();
+scheduleBackups();
 startUsageSampler(liveGames);
 
 server.listen(config.port, () => {

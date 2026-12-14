@@ -21,6 +21,9 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
 - **Zdroj informací**: u každé otázky a snímku lze v editoru vyplnit „Zdroj informací“ – na projektoru se ukáže malým písmem dole
 - **Ochrana osobních údajů** (`/gdpr`): prohlášení pro žáky, rodiče a učitele, odkaz je na úvodní a přihlašovací stránce. Začátkem každého školního roku (1. září) server sám anonymizuje údaje z minulých let: ve výsledcích her zůstanou jen body a počty správných odpovědí beze jmen, sebehodnocení, dotazy, pokrok a chyby žáků se smažou (`server/anonymize.js`).
 - **Právě online**: v horní liště učitele je počet lidí, kteří právě používají aplikaci (žáci připojení do her a přihlášení aktivní za posledních 5 minut); po najetí myší nebo klepnutí se ukáže rozpis.
+- **Ochrana a zálohy**: po 10 špatných PINech z jednoho zařízení (nebo 60 za 10 minut z jedné adresy) server další pokusy
+  na chvíli odmítne – PIN hry nejde uhodnout zkoušením. Přihlášení heslem se po 8 chybách na 15 minut zablokuje. Databáze
+  se každý den sama zálohuje (správce: Uživatelé → 💾 Zálohy databáze).
 - **Využití aplikace** (správce, Statistiky → Celá škola): aktivní učitelé a žáci dnes / za 7 / za 30 dní, účasti žáků ve hrách (i podíl se školním účtem), týdenní grafy, nejvíc lidí online najednou po dnech a kdy se nejčastěji hraje.
   (např. „Wikipedie: Moravský Beroun; Kudy z nudy“). Umí ho vyplnit i AI přes konektor (pole `source`).
 - **Typy otázek**: výběr odpovědi (i více správných), pravda/nepravda, seřazení, spojování dvojic (texty i obrázky,
@@ -105,6 +108,11 @@ z `docker-compose.yml` – vyplňte aspoň přihlášení (`MS_…` nebo `LOCAL_
 z domény a `SESSION_SECRET` Coolify vygeneruje sám. Svazek s databází (`/data`) je v **Persistent Storage** a nové nasazení
 ho nesmaže. Jde to i s Build Pack **Dockerfile** – pak ručně přidejte port 3000, svazek `/data` a proměnné. Healthcheck
 je v obrazu (`/healthz`).
+
+**Zálohy:** server sám jednou denně uloží kopii databáze do `/data/backups` a drží posledních 14 (`BACKUP_KEEP`,
+0 = vypnuto). Správce je stáhne nebo vytvoří ručně na kartě **Uživatelé → 💾 Zálohy databáze**. Kopie neobsahuje
+přihlášení (sessions). Obnova: zastavit aplikaci, nahradit `/data/kvizarna.db` zálohou a spustit. Nahraná média
+(`/data/uploads`) se zálohují spolu se svazkem `/data` – doporučeno zapnout zálohy svazku i v Coolify / na serveru.
 
 U **nginx** nezapomeňte na WebSockety:
 

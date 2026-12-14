@@ -38,7 +38,7 @@ const DICT = {
     true: 'Pravda', false: 'Nepravda',
     'av.title': 'Tvůj avatar', 'av.random': 'Náhodně', 'av.animal': 'Zvíře', 'av.color': 'Barva', 'av.eyes': 'Oči',
     'av.acc': 'Doplněk', 'av.done': 'Hotovo',
-    'err.not_found': 'Hra s tímto PINem neexistuje.', 'err.kicked': 'Byli jste z této hry odebráni.',
+    'err.not_found': 'Hra s tímto PINem neexistuje.', 'err.too_many': 'Příliš mnoho špatných PINů. Zkus to znovu za pár minut.', 'err.kicked': 'Byli jste z této hry odebráni.',
     'err.locked': 'Hra je uzamčená, nové připojení není možné.', 'err.nick_taken': 'Tuto přezdívku už někdo má.',
     'err.nick_same': 'Zvol jinou přezdívku.',
 
@@ -140,7 +140,7 @@ const DICT = {
     true: 'True', false: 'False',
     'av.title': 'Your avatar', 'av.random': 'Random', 'av.animal': 'Animal', 'av.color': 'Colour', 'av.eyes': 'Eyes',
     'av.acc': 'Accessory', 'av.done': 'Done',
-    'err.not_found': 'There is no game with this PIN.', 'err.kicked': 'You were removed from this game.',
+    'err.not_found': 'There is no game with this PIN.', 'err.too_many': 'Too many wrong PINs. Try again in a few minutes.', 'err.kicked': 'You were removed from this game.',
     'err.locked': 'The game is locked – no new players can join.', 'err.nick_taken': 'Someone already has this nickname.',
     'err.nick_same': 'Choose a different nickname.',
 

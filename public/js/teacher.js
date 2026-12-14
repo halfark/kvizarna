@@ -441,7 +441,36 @@ function renderUsers(list) {
       el('td', {}, el('select', { onchange: async (e) => {
         try { await api(`/admin/users/${u.id}`, { method: 'PUT', body: { role: e.target.value } }); toast('Uloženo'); } catch (err) { toast(err.message, true); }
       } }, ['student', 'teacher', 'admin'].map((r) => el('option', { value: r, selected: u.role === r }, { student: 'Student', teacher: 'Učitel', admin: 'Správce' }[r])))),
-      el('td', {}, el('button', { class: 'btn secondary small', title: 'Přenést kvízy a hry na jiný účet', onclick: () => transferDialog(u, list) }, '⇄ Přenést'))))))));
+      el('td', {}, el('button', { class: 'btn secondary small', title: 'Přenést kvízy a hry na jiný účet', onclick: () => transferDialog(u, list) }, '⇄ Přenést')))))),
+  backupCard()));
+}
+
+// Zálohy databáze: server je dělá sám jednou denně, správce si je může stáhnout nebo vytvořit hned.
+function backupCard() {
+  const box = el('div', {}, el('p', { class: 'muted' }, 'Načítám…'));
+  const size = (b) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} kB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
+  const load = async () => {
+    try {
+      const { backups } = await api('/admin/backups');
+      box.replaceChildren(backups.length
+        ? el('table', { class: 'backup-table' }, el('tbody', {}, backups.map((b) => el('tr', {},
+          el('td', {}, fmtDate(b.at)), el('td', { class: 'muted' }, size(b.size)),
+          el('td', {}, el('a', { class: 'btn secondary small', href: `/api/admin/backups/${encodeURIComponent(b.name)}`, download: b.name }, '⬇ Stáhnout'))))))
+        : el('p', { class: 'muted' }, 'Zatím žádná záloha. První vznikne do hodiny po spuštění serveru.'));
+    } catch (e) { box.replaceChildren(el('p', { class: 'muted' }, e.message)); }
+  };
+  load();
+  return el('div', { class: 'card', style: { marginTop: '1em' } },
+    el('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'center', gap: '.5em', flexWrap: 'wrap' } },
+      el('h3', { style: { margin: 0 } }, '💾 Zálohy databáze'),
+      el('button', { class: 'btn secondary small', onclick: async (e) => {
+        e.target.disabled = true;
+        try { await api('/admin/backups', { method: 'POST' }); toast('Záloha vytvořena'); await load(); } catch (err) { toast(err.message, true); }
+        e.target.disabled = false;
+      } }, '＋ Zálohovat teď')),
+    el('p', { class: 'muted', style: { fontSize: '.9em' } },
+      'Server ukládá kopii databáze jednou denně a drží posledních 14. Obsahuje kvízy, výsledky, pokrok žáků i účty – stažený soubor uložte jen na bezpečné místo (např. školní OneDrive). Nahrané obrázky a média ve zálohách nejsou, jsou ve složce /data/uploads.'),
+    box);
 }
 
 // Přenos účtu (např. z místního účtu na školní Microsoft): vše z účtu „from“ přejde na vybraný účet.
