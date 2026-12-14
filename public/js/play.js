@@ -1071,8 +1071,11 @@ function snowStep(ui, dt) {
   ui.target = (ui.info?.ammo ?? 0) > 0 && !ui.frozen ? ui.scene.findTarget(p.x, p.z, p.r, ui.team) : null;
   ui.scene.setAimTarget(ui.target?.n ?? null);
   const t0 = performance.now();
-  if (t0 - ui.lastSend > 100) {
+  // Poloha serveru ~10× za sekundu, ale jen když se hráč hýbe (stojícího stačí potvrdit jednou za sekundu).
+  const pose = `${p.x.toFixed(2)},${p.z.toFixed(2)},${p.r.toFixed(2)}`;
+  if (t0 - ui.lastSend > (pose === ui.lastPose ? 1000 : 100)) {
     ui.lastSend = t0;
+    ui.lastPose = pose;
     socket.volatile.emit('snow:move', { x: +p.x.toFixed(2), z: +p.z.toFixed(2), r: +p.r.toFixed(3) });
   }
   if (ui.endsAt) ui.timer.textContent = `⏱ ${fmtClock(ui.endsAt - clock.now())}`;
@@ -1218,6 +1221,8 @@ function openSnowQuiz() {
   const ui = snowUi;
   if (!ui || ui.quizOpen || ui.frozen) return;
   ui.quizOpen = true;
+  ui.scene?.setLowPower(true);
+  if (!ui.readHint) { ui.readHint = true; showSnowMsg(t('snow.readSafe'), 3500); }
   const sheet = el('div', { class: 'snow-quiz' });
   ui.sheet = sheet;
   ui.hud.append(sheet);
@@ -1239,6 +1244,8 @@ function closeSnowQuiz() {
   const ui = snowUi;
   if (!ui?.quizOpen) return;
   ui.quizOpen = false;
+  ui.scene?.setLowPower(false);
+  socket.emit('snow:read');
   ui.sheet?.remove();
   ui.sheet = null;
   setZoomHandler(null);

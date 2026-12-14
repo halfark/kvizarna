@@ -16,6 +16,8 @@ const SEND_EVERY = 2;        // polohy hráčům každý 2. krok = 10× za sekun
 const THROW_COOLDOWN = 380;
 const WRONG_WAIT = 3000;     // po špatné odpovědi chvíli počkat (hádání nahodilými odpověďmi se nevyplatí)
 const START_AMMO = 3;
+// Kdo stojí a odpovídá na otázku, je chvíli chráněný (za učení se nemá trestat). Ochrana končí odpovědí, pohybem nebo hodem.
+const READ_SHIELD_MS = 20000;
 // Ukořisti vlajku: vlajku soupeře sebereš dotykem, doneseš ji na svou základnu (+10 bodů týmu).
 const FLAG_R = 1.8;          // jak blízko k vlajce musí hráč doběhnout
 const CAPTURE_R = 3;         // základna = barevný kruh
@@ -128,7 +130,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
         b.vy -= GRAVITY * h;
         for (const body of s.bodies.values()) {
           const target = body.p;
-          if (target === b.by || (g.teams && target.team === b.by.team) || body.frozenUntil > t || body.shieldUntil > t || target.kicked) continue;
+          if (target === b.by || (g.teams && target.team === b.by.team) || body.frozenUntil > t || body.shieldUntil > t || body.readingUntil > t || target.kicked) continue;
           const reach = HIT_R + BALL_R + (b.kind === 'big' ? BIG_HIT_EXTRA : 0);
           if (b.y > 0 && b.y < PLAYER_H + BALL_R && Math.hypot(b.x - body.x, b.z - body.z) < reach) { done = { hit: body }; break; }
         }
@@ -183,11 +185,18 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
       for (const body of s.bodies.values()) {
         if (!body.p.sockets.size && t - body.lastMove > 15000) continue;
         list.push([body.p.snow.n, +body.x.toFixed(2), +body.z.toFixed(2), +body.r.toFixed(2), body.hp,
-          (body.frozenUntil > t ? 1 : 0) | (body.shieldUntil > t ? 2 : 0) | (body.slowUntil > t ? 4 : 0)]);
+          (body.frozenUntil > t ? 1 : 0) | (body.shieldUntil > t ? 2 : 0) | (body.slowUntil > t ? 4 : 0) | (body.readingUntil > t ? 8 : 0)]);
       }
       const w = { s: s.teamScore, p: list };
       if (s.ctf) w.f = s.flags.map((f) => [+f.x.toFixed(2), +f.z.toFixed(2), f.carrier ? s.bodies.get(f.carrier)?.p.snow.n ?? 0 : 0]);
-      toAll(g, 'snow:w', w, true);
+      // Když se nic nezměnilo (všichni stojí, třeba odpovídají), stejný stav se neposílá – jen jednou za sekundu pro jistotu.
+      // Po každé změně se stav ještě 3× zopakuje (~0,3 s): zprávy o poloze se při vytížené síti smí zahodit a nesmí pak chybět.
+      const key = JSON.stringify(w);
+      let send = true;
+      if (key !== s.lastW) { s.lastW = key; s.repeats = 3; }
+      else if (s.repeats > 0) s.repeats--;
+      else send = t - (s.lastWAt || 0) >= 1000;
+      if (send) { s.lastWAt = t; toAll(g, 'snow:w', w, true); }
     }
     if (changed) broadcastSoon(g);
   }
@@ -261,16 +270,20 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
     // Klient posílá polohu ~10× za sekundu; server ji jen ověří (rychlost, překážky).
     'snow:move': (g, p, data) => {
       const body = bodyOf(g, p);
-      if (!body || g.phase !== 'play' || body.frozenUntil > now()) return;
+      const t = now();
+      if (!body || g.phase !== 'play' || body.frozenUntil > t) return;
+      // Víc než ~25 zpráv za sekundu od jednoho hráče je zbytečných (nebo zlomyslných) – přebytečné se zahodí.
+      if (t - (body.lastMsg || 0) < 40) return;
+      body.lastMsg = t;
       const x = Number(data?.x), z = Number(data?.z), r = Number(data?.r);
       if (!Number.isFinite(x) || !Number.isFinite(z)) return;
-      const t = now();
       // Úhyb dovolí krátce rychlejší pohyb, ledová koule zpomalí.
       const factor = body.dashUntil > t - 150 ? DASH_SPEED : body.slowUntil > t ? SLOW_FACTOR : 1;
       const maxStep = SPEED * factor * Math.min(1, (t - body.lastMove) / 1000) * 1.5 + 0.4;
       let dx = x - body.x, dz = z - body.z;
       const d = Math.hypot(dx, dz);
       if (d > maxStep) { dx *= maxStep / d; dz *= maxStep / d; }
+      if (d > 0.3) body.readingUntil = 0; // kdo se rozběhne, už neodpovídá
       [body.x, body.z] = collide(getArena(g.snow.arena), body.x + dx, body.z + dz);
       if (Number.isFinite(r)) body.r = r;
       body.lastMove = t;
@@ -285,6 +298,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
       p.snow.throws++;
       g.snow.totals.throws++;
       body.shieldUntil = 0; // kdo útočí, ztrácí ochranu po oživení
+      body.readingUntil = 0;
       const yaw = Number.isFinite(Number(data?.r)) ? Number(data.r) : body.r;
       // Speciální koule (za sérii správných odpovědí) – použije se jen ta, kterou hráč opravdu má.
       const kind = data?.power && p.snow.power ? p.snow.power : null;
@@ -315,6 +329,9 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
       if (g.phase !== 'play') return ack?.({ error: 'Hra neběží' });
       const wait = p.snow.waitUntil - now();
       if (wait > 0) return ack?.({ wait });
+      const body = bodyOf(g, p);
+      // Ochrana při odpovídání – ne pro nosiče vlajky (jinak by se s ní dalo „schovat“ do otázky).
+      if (body && body.frozenUntil <= now() && !(g.snow.ctf && g.snow.flags.some((f) => f.carrier === p.id))) body.readingUntil = now() + READ_SHIELD_MS;
       ack?.({ question: nextQuestion(g, p) });
     },
     'snow:answer': (g, p, data, ack) => {
@@ -324,6 +341,8 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
       const answer = sanitizeAnswer(q, data.answer);
       if (answer == null || (Array.isArray(answer) && !answer.length)) return ack?.({ error: 'Neplatná odpověď' });
       p.snow.q = null;
+      const rb = bodyOf(g, p);
+      if (rb) rb.readingUntil = 0;
       const ev = evaluate(q, answer);
       const correct = Boolean(ev?.correct);
       if (!p.answers[q.id]) p.answers[q.id] = { answer, correct, points: 0, at: now() - cur.at };
@@ -348,6 +367,8 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
       ack?.({ correct, ammo: p.snow.ammo, wait: correct ? 0 : WRONG_WAIT, solution: correct ? null : solutionText(q), power: p.snow.power, gained, streak: p.snow.streak });
       broadcastSoon(g);
     },
+    // Hráč zavřel otázky (zpět do hry) – ochrana končí hned.
+    'snow:read': (g, p) => { const body = bodyOf(g, p); if (body) body.readingUntil = 0; },
     // Klient po načtení 3D scény požádá o seznam hráčů (jména, avatary, týmy).
     'snow:hello': (g, p, data, ack) => ack?.({ roster: roster(g) }),
     'host:snowHello': (g, p, data, ack) => ack?.({ roster: roster(g) }),
