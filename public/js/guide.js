@@ -16,6 +16,17 @@ const MOCK = {
   poll: () => el('div', { class: 'gm-stack' }, [80, 45, 25].map((w, i) => el('span', { class: 'gm-poll', style: `width:${w}%;background:${SHAPE_COLORS[i + 1]}` }))),
   wordcloud: () => el('div', { class: 'gm-cloud' }, el('b', { style: 'font-size:1.5em;color:#5b3df5' }, 'Vánoce'), ' ', el('span', { style: 'color:#e8505b' }, 'sníh'), ' ', el('span', { style: 'font-size:1.15em;color:#22a06b' }, 'dárky'), ' ', el('span', { style: 'color:#e8a400' }, 'cukroví')),
   open: () => el('div', { class: 'gm-notes' }, el('span', { style: 'background:#fff3a8' }, 'Můj nápad… 👍3'), el('span', { style: 'background:#c9f2df' }, 'Já bych… 👍1')),
+  number: () => el('div', { class: 'gm-input' }, '12,5 cm', el('i', { class: 'gm-caret' })),
+  expr: () => el('div', { class: 'gm-input', style: 'font-family:Georgia,serif' }, el('i', {}, '2(x+3)'), ' = 2', el('i', {}, 'x'), '+6'),
+  numline: () => el('div', { class: 'gm-line' }, el('span', {}), el('b', {}, '▼')),
+  fraction: () => el('div', { class: 'gm-pie' }),
+  angle: () => el('div', { class: 'gm-angle' }, el('span', {}), el('span', {})),
+  grid: () => el('div', { class: 'gm-gridq' }, el('span', {})),
+  cloze: () => el('div', { class: 'gm-input', style: 'font-size:.95em' }, 'ps', el('b', { style: 'color:#5b3df5;border-bottom:2px solid' }, ' i/y '), ' štěkali'),
+  sort: () => el('div', { class: 'gm-grid2' }, el('span', { class: 'gm-tile', style: 'background:#4263eb' }, '🐶 🐱'), el('span', { class: 'gm-tile', style: 'background:#e8590c' }, '🐦 🦉')),
+  label: () => el('div', { class: 'gm-pic' }, el('span', { class: 'gm-pin' }, '①'), ' ', el('span', { class: 'gm-pin' }, '②')),
+  scale: () => el('div', { style: 'font-size:1.6em;color:#fcc419;text-align:center' }, '★★★★☆'),
+  draw: () => el('div', { style: 'font-size:2.4em;text-align:center' }, '🎨✏️'),
   slide: () => el('div', { class: 'gm-slide' }, el('b', {}, 'Nadpis'), el('span', {}), el('span', { style: 'width:70%' }), el('i', {}, '🖼️')),
 };
 
@@ -30,7 +41,7 @@ const STEPS = [
       el('div', { class: 'g-cards g-3' },
         card('🏆', 'Kvíz', 'Soutěž s body, časomírou a stupni vítězů.'),
         card('📽️', 'Prezentace', 'Výklad se snímky a otázkami, žáci se ptají z mobilního zařízení.'),
-        card('❄️', 'Berounská koulovaná', '3D hra – za správné odpovědi žáci dostávají sněhové koule.')),
+        card('🎮', 'Procvičovací hry', 'Koulovaná ❄️, rybaření 🎣 a kavárna ☕ – za správné odpovědi žáci postupují ve hře.')),
       el('div', { class: 'g-welcome' }, el('img', { src: '/img/logo-skoly.jpg', alt: '' }),
         el('p', {}, 'Průvodce zabere asi minutu. Kdykoli ho znovu otevřete tlačítkem ', el('b', {}, '❓ Průvodce'), ' vpravo nahoře.'))),
   },
@@ -56,6 +67,16 @@ const STEPS = [
     body: () => el('div', { class: 'g-types' }, ['poll', 'wordcloud', 'open', 'slide'].map(typeCard)),
   },
   {
+    title: '🧮 Matematika a geometrie',
+    lead: 'Otázky za body, které ve výsledcích ukážou, jak třída počítala: odpovědi na ose, úhly všech žáků, nejčastější výsledky.',
+    body: () => el('div', { class: 'g-types' }, ['number', 'expr', 'numline', 'fraction', 'angle', 'grid'].map(typeCard)),
+  },
+  {
+    title: '✍️ Doplňování, třídění, popisky, škála a kreslení',
+    lead: 'Doplňování do textu (i na i/y), třídění do skupin a popisky na obrázek jsou za body. Škála a kreslení jsou bez bodů – na hodnocení, názor a nápady.',
+    body: () => el('div', { class: 'g-types' }, ['cloze', 'sort', 'label', 'scale', 'draw'].map(typeCard)),
+  },
+  {
     title: '🖼️ Obrázky, GIFy a videa',
     lead: 'Ke každé otázce můžete přidat obrázek nebo video – žáci je uvidí na projektoru i na svém mobilním zařízení.',
     body: () => el('div', { class: 'g-cards g-4' },
@@ -79,7 +100,7 @@ const STEPS = [
   },
   {
     title: '💻 Kde to funguje',
-    lead: 'Kvízy i Berounská koulovaná běží v prohlížeči – nic se neinstaluje.',
+    lead: 'Kvízy i procvičovací hry běží v prohlížeči – nic se neinstaluje.',
     body: () => el('div', {},
       el('div', { class: 'g-cards g-4' },
         card('🖥️', 'Školní PC', 'Na ploše najdete ikonku Kvízů – jedním kliknutím jste tu.'),

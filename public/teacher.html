@@ -59,16 +59,31 @@
     <h2>▶ Spustit „<span id="startTitle"></span>“</h2>
     <p class="muted">Vyberte, jak chcete hrát. Nastavení si pamatujeme pro příště.</p>
   </header>
-  <div class="mode-tiles" role="radiogroup" aria-label="Režim">
-    <label class="mode-tile"><input type="radio" name="mode" value="quiz" checked><span class="mt-ico">🏆</span><b>Kvíz</b><small>body, časomíra, pořadí a stupně vítězů</small></label>
-    <label class="mode-tile"><input type="radio" name="mode" value="present"><span class="mt-ico">📽️</span><b>Prezentace</b><small>krokujete šipkami, bez časomíry, dotazy žáků</small></label>
-    <label class="mode-tile"><input type="radio" name="mode" value="snow"><span class="mt-ico">❄️</span><b>Berounská koulovaná</b><small>3D hra na mobilních zařízeních, koule za správné odpovědi</small></label>
+  <div role="radiogroup" aria-label="Režim">
+    <h4 class="mode-group">📺 Se třídou na projektoru</h4>
+    <div class="mode-tiles">
+      <label class="mode-tile"><input type="radio" name="mode" value="quiz" checked><span class="mt-ico">🏆</span><b>Kvíz</b><small>body, časomíra, pořadí a stupně vítězů</small></label>
+      <label class="mode-tile"><input type="radio" name="mode" value="present"><span class="mt-ico">📽️</span><b>Prezentace</b><small>krokujete šipkami, bez časomíry, dotazy žáků</small></label>
+    </div>
+    <h4 class="mode-group">🎮 Procvičovací hry <small>každý odpovídá svým tempem na svém zařízení, projektor ukazuje pořadí</small></h4>
+    <div class="mode-tiles">
+      <label class="mode-tile"><input type="radio" name="mode" value="snow"><span class="mt-ico">❄️</span><b>Berounská koulovaná</b><small>3D sněhová bitva, koule za správné odpovědi</small></label>
+      <label class="mode-tile"><input type="radio" name="mode" value="fish"><span class="mt-ico">🎣</span><b>Rybaření</b><small>moře, řeka nebo rybník – odpovědi nahazují prut</small></label>
+      <label class="mode-tile"><input type="radio" name="mode" value="cafe"><span class="mt-ico">☕</span><b>Kavárna</b><small>suroviny za odpovědi, objednávky, vylepšení a triky na soupeře</small></label>
+    </div>
   </div>
 
   <section class="start-sec">
     <h3>🎮 Hra</h3>
-    <div id="snowOpts" class="opt-grid hidden">
+    <div id="cafeOpts" class="opt-grid hidden">
+      <div class="opt"><span class="opt-label">🏁 Konec hry</span><div><select id="optLimit" class="seg-src"><option value="time" data-hint="Vyhraje kavárna s nejvíc mincemi po uplynutí času.">⏳ Časový limit</option><option value="money" data-hint="Vyhraje, kdo první vydělá cílovou částku (nejvýš 30 minut).">🪙 Cílová částka</option></select></div></div>
+      <div class="opt" id="targetOpt"><span class="opt-label">🪙 Cílová částka</span><div><select id="optTarget" class="seg-src"><option value="300">300 mincí</option><option value="500" selected>500 mincí</option><option value="800">800 mincí</option></select></div></div>
+      <div class="opt"><span class="opt-label">😈 Triky na soupeře</span><div><select id="optSabotage" class="seg-src"><option value="1" data-hint="Hygienická kontrola, špatná recenze, prohozená sůl – proti nim chrání ochranka.">Povolit</option><option value="0" data-hint="Každý hraje jen sám za sebe.">Vypnout</option></select></div></div>
+    </div>
+    <div id="minutesOpts" class="opt-grid hidden">
       <div class="opt"><span class="opt-label">⏳ Délka hry</span><div><select id="optMinutes" class="seg-src"><option value="3">3 min</option><option value="5" selected>5 min</option><option value="7">7 min</option><option value="10">10 min</option><option value="15">15 min</option></select></div></div>
+    </div>
+    <div id="snowOpts" class="opt-grid hidden">
       <div class="opt"><span class="opt-label">👥 Týmy</span><div><select id="optSnowTeams" class="seg-src"><option value="2" selected>2 týmy</option><option value="3">3 týmy</option><option value="4">4 týmy</option><option value="0" data-hint="Každý hraje sám za sebe – bez základen a vlajek.">👤 Všichni proti všem</option></select></div></div>
       <div class="opt"><span class="opt-label">📜 Pravidla</span><div><select id="optSnowRule" class="seg-src"><option value="hits" data-hint="Body za každý zásah soupeře.">❄️ Body za zásahy</option><option value="ctf" data-hint="Ukořistěte vlajku soupeře a doneste ji domů – zásahy se počítají také.">🚩 Ukořisti vlajku</option></select></div></div>
       <div class="opt"><span class="opt-label">⚪ Koule za odpověď</span><div><select id="optBalls" class="seg-src"><option value="1">1</option><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select></div></div>
@@ -83,6 +98,10 @@
           <option value="auto" data-hint="Běží časovač; otázka skončí, když odpoví všichni nebo vyprší čas. Jde přepnout i během hry.">⏱ Automaticky</option>
           <option value="notimer" data-hint="Bez časovače; otázka skončí, když odpoví všichni, nebo ji ukončíte tlačítkem.">⏸ Bez časovače</option>
           <option value="manual" data-hint="Otázka neskončí sama – hodí se, když má dohrát video nebo píseň.">✋ Ručně</option>
+        </select></div></div>
+      <div class="opt" id="tempoOpt"><span class="opt-label">🏃 Tempo výsledků</span><div><select id="optTempo" class="seg-src">
+          <option value="normal" data-hint="Výsledky 8 s, pořadí 5 s a pak 3 – 2 – 1. Jde přepnout i během hry.">🚶 Normální</option>
+          <option value="fast" data-hint="Výsledky 5 s, během pořadí rovnou 3 – 2 – 1. Jde přepnout i během hry.">⚡ Rychlé</option>
         </select></div></div>
       <div class="opt"><span class="opt-label">🎨 Motiv</span><div><select id="optTheme"></select></div></div>
     </div>

@@ -1,13 +1,13 @@
 {
   "name": "kvizarna",
-  "version": "1.26.2",
+  "version": "1.30.0",
   "description": "Školní kvízová a prezentační aplikace – živé kvízy, QR připojení, Microsoft přihlášení, AI otázky",
   "type": "module",
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "test": "node test/zpetna-vazba.mjs && node test/spojovani.mjs && node test/fotobanka.mjs && node test/koulovana-ffa.mjs && node test/koulovana-bonusy.mjs && node test/koulovana-vlajka.mjs && node test/koulovana-odpovidani.mjs && node test/podekovani.mjs && node test/casovac-vysledky.mjs && node test/dvojnici.mjs && node test/pokracovani.mjs && node test/klicova-slova.mjs && node test/pokrok.mjs && node test/uspesnost-tridy.mjs && node test/oznameni.mjs && node test/prenos-uctu.mjs && node test/pruvodce.mjs && node test/zdroj.mjs && node test/anonymizace.mjs && node test/online.mjs && node test/ukazka.mjs && node test/sebehodnoceni.mjs && node test/vyhledavace.mjs && node test/ochrana.mjs && node test/ukol.mjs && node test/odpocet.mjs"
+    "test": "node test/zpetna-vazba.mjs && node test/spojovani.mjs && node test/fotobanka.mjs && node test/koulovana-ffa.mjs && node test/koulovana-bonusy.mjs && node test/koulovana-vlajka.mjs && node test/koulovana-odpovidani.mjs && node test/podekovani.mjs && node test/casovac-vysledky.mjs && node test/dvojnici.mjs && node test/pokracovani.mjs && node test/klicova-slova.mjs && node test/pokrok.mjs && node test/uspesnost-tridy.mjs && node test/oznameni.mjs && node test/prenos-uctu.mjs && node test/pruvodce.mjs && node test/zdroj.mjs && node test/anonymizace.mjs && node test/online.mjs && node test/ukazka.mjs && node test/sebehodnoceni.mjs && node test/vyhledavace.mjs && node test/ochrana.mjs && node test/ukol.mjs && node test/odpocet.mjs && node test/prepnuti-rezimu.mjs && node test/rybareni-kavarna.mjs && node test/matematika.mjs && node test/dalsi-typy.mjs"
   },
   "engines": {
     "node": ">=22.13"

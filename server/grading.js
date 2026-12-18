@@ -1,5 +1,7 @@
 // Vyhodnocení odpovědí – společné pro živý kvíz i Berounskou koulovanou.
 import { normText } from './questions.js';
+import { isMath, evaluateMath, sanitizeMath } from '../public/js/mathq.js';
+import { isMore, evaluateMore, sanitizeMore } from '../public/js/moreq.js';
 
 function levenshtein(a, b) {
   if (Math.abs(a.length - b.length) > 2) return 99;
@@ -28,6 +30,8 @@ function textMatches(answer, accepted) {
 
 /** Vyhodnotí odpověď. Vrací { correct, fraction } nebo null u nehodnocených typů. */
 export function evaluate(q, ans) {
+  if (isMath(q.type)) return evaluateMath(q, ans);
+  if (isMore(q.type)) return evaluateMore(q, ans);
   switch (q.type) {
     case 'choice': {
       const correct = q.options.map((o, i) => (o.correct ? i : -1)).filter((i) => i >= 0);
@@ -78,6 +82,8 @@ export function evaluate(q, ans) {
 }
 
 export function sanitizeAnswer(q, ans) {
+  if (isMath(q.type)) return sanitizeMath(q, ans);
+  if (isMore(q.type)) return sanitizeMore(q, ans);
   switch (q.type) {
     case 'choice':
       if (q.multi) return [...new Set((Array.isArray(ans) ? ans : []).map(Number))].filter((i) => i >= 0 && i < q.options.length);

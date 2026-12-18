@@ -8,6 +8,8 @@ import { config } from './config.js';
 import { getUser, requireTeacher } from './auth.js';
 import { publicQuestion, SCORED } from './questions.js';
 import { evaluate, sanitizeAnswer } from './grading.js';
+import { isMath, mathSolutionText } from '../public/js/mathq.js';
+import { MORE_SCORED, isMore, moreSolutionText, moreAnswerText } from '../public/js/moreq.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS homework (
   code          TEXT PRIMARY KEY,
@@ -46,6 +48,8 @@ const isOpen = (h) => !h.closed_at && h.due_at > now();
 
 /** Správná odpověď čitelně (zpětná vazba žákovi po odeslání). */
 function solution(q) {
+  if (isMath(q.type)) return mathSolutionText(q);
+  if (isMore(q.type)) return moreSolutionText(q);
   switch (q.type) {
     case 'choice': case 'truefalse': return q.options.filter((o) => o.correct).map((o) => o.text).join(', ');
     case 'reveal': return q.options.length ? q.options.filter((o) => o.correct).map((o) => o.text).join(', ') : q.accepted[0] || '';

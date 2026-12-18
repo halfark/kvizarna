@@ -36,3 +36,23 @@
   .print-page { background: #fff; }
   .sheet { box-shadow: none; margin: 0; padding: 0; max-width: none; }
 }
+.sheet .pq-math { margin: .3em 0; }
+.sheet .pq-math svg { max-width: 14cm; max-height: 8cm; width: 100%; height: auto; display: block; }
+.sheet .pq-math.small svg { max-width: 6cm; }
+.sheet .pq-num { display: flex; align-items: flex-end; gap: .3em; }
+.sheet .pq-num .line { width: 5cm; }
+.sheet .mx { font-family: Cambria, Georgia, serif; display: inline-flex; align-items: center; }
+.sheet .mx span { display: inline-flex; align-items: center; }
+.sheet .mx-frac { flex-direction: column; } .sheet .mx-frac > span:first-child { border-bottom: 1.5px solid currentColor; }
+.sheet .mx-rad { border-top: 1.5px solid currentColor; } .sheet .mx sup { font-size: .65em; align-self: flex-start; } .sheet .mx-op { padding: 0 .2em; }
+.sheet .pq-cloze { line-height: 2.2; }
+.sheet .blank.wide { display: inline-block; min-width: 3cm; border-bottom: 1px solid #555; }
+.sheet .pq-opts { font-style: italic; color: #333; }
+.sheet .pq-items { display: flex; flex-wrap: wrap; gap: .3em .8em; margin: .3em 0; }
+.sheet .pq-items span { border: 1px solid #999; border-radius: 4px; padding: 0 .4em; }
+.sheet .pq-sort { width: 100%; border-collapse: collapse; margin-top: .3em; }
+.sheet .pq-sort th, .sheet .pq-sort td { border: 1px solid #777; padding: .3em; vertical-align: top; width: 25%; }
+.sheet .pq-sort td { height: 3.2cm; }
+.sheet .pq-label { position: relative; display: inline-block; }
+.sheet .pq-mark { position: absolute; transform: translate(-50%, -50%); width: 1.5em; height: 1.5em; border-radius: 50%; background: #fff; border: 2px solid #000; font-weight: 700; font-size: .85em; display: flex; align-items: center; justify-content: center; }
+.sheet .pq-drawbox { height: 7cm; border: 1px solid #777; border-radius: 6px; }

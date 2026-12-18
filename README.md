@@ -40,7 +40,26 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
   (např. „Wikipedie: Moravský Beroun; Kudy z nudy“). Umí ho vyplnit i AI přes konektor (pole `source`).
 - **Typy otázek**: výběr odpovědi (i více správných), pravda/nepravda, seřazení, spojování dvojic (texty i obrázky,
   body poměrně za správné dvojice), špendlík na obrázku,
-  odhalování obrázku (dlaždice mizí s časem), napsaná odpověď (tolerance diakritiky a překlepu), word cloud, anketa, snímek.
+  odhalování obrázku (dlaždice mizí s časem), napsaná odpověď (tolerance diakritiky a překlepu), word cloud (žák posílá slova po jednom, až 5; projektor
+  skládá velký mrak, stejná slova rostou), anketa, snímek.
+- **Matematika a geometrie** (otázky za body, fungují i v domácím úkolu, procvičování chyb, tisku a procvičovacích hrách):
+  - *Číselná odpověď* s tolerancí a jednotkou – žák smí psát desetinnou čárku i tečku, zlomek (3/4) a jednotku za číslem.
+  - *Výraz / rovnice* – klávesy x, ^, √, zlomek a závorky, hezký náhled zápisu (zlomky pod sebou, mocniny);
+    uzná se každý rovnocenný zápis (2(x+3) = 2x+6, u rovnic i prohozené strany), volitelně jen přesný tvar (zkrácený zlomek).
+  - *Číselná osa* – žák táhne značku po dílcích; projektor ve výsledcích ukáže, kam ukázali všichni.
+  - *Zlomek v obrázku* – vybarvení dílů kruhu, obdélníku nebo pruhu (uzná i 6/8 místo 3/4).
+  - *Úhel* – rameno se táhne prstem, s úhloměrem nebo bez něj (odhad); ve výsledcích paprsky všech žáků.
+  - *Čtverečková síť* – obrazec s daným obsahem/obvodem, vyznačení bodů (i v souřadnicích), osová souměrnost
+    (částečné body za každý správný vrchol).
+- **Doplňování, třídění, popisky, škála, kreslení**:
+  - *Doplňování do textu* – `[slovo]` žák píše (varianty `[moře/moři]`), `[i|y]` vybírá z nabídky (první je správně);
+    body poměrně za správné mezery, diakritika se posuzuje přesně; projektor ukáže úspěšnost každé mezery.
+  - *Třídění do skupin* – 2–4 skupiny, žák ťukne na položku a pak na skupinu; body poměrně za správně zařazené.
+  - *Popisky na obrázek* – učitel kliká do obrázku a pojmenuje značky (i chybné popisky navíc); výsledky přímo v obrázku.
+  - *Škála* (bez bodů) – hvězdičky, čísla nebo posuvník 0–100; projektor ukáže graf a průměr.
+  - *Kreslení* (bez bodů) – žák kreslí prstem (barvy, tloušťka, guma, zpět; volitelně čtverečky nebo obrázek otázky
+    jako podklad); projektor průběžně skládá galerii, kliknutím se kresba zvětší, jména autorů lze zobrazit.
+    Kresby se do výsledků neukládají (v CSV jen „[kresba]“).
 - **Otevřená otázka** na delší odpovědi: odpovědi se zobrazují na projektoru v barevných boxech, učitel je může
   zobrazovat hned, nejdřív schvalovat, nebo sbírat skrytě a odkrýt později; jednotlivé odpovědi jde skrýt.
   Žáci i učitel dávají 👍 odpovědím ostatních, žák může poslat víc odpovědí (limit nastaví učitel), jména autorů lze skrýt.
@@ -68,7 +87,30 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
 - **Sebehodnocení žáků**: kdo má v kvízu (i v koulované) úspěšnost pod 90 %, se před hodnocením zamyslí – co může udělat,
   aby se zlepšil, čemu ještě nerozumí a případně položí otázku učiteli. Není anonymní (učitel má komu pomoct); učitel ho
   najde ve **Výsledcích her** u hry pod tlačítkem 🪞. Žák ho může přeskočit.
-- **Berounská koulovaná** (❄️): 3D týmová sněhová bitva na mobilních zařízeních. Žáci běhají po zasněžené aréně, koule získávají
+- **🎮 Procvičovací hry** – v dialogu ▶ Spustit mají vlastní skupinu. Každý žák odpovídá svým tempem na svém zařízení
+  (otázky ze stejného balíku jako koulovaná, po špatné odpovědi 3 s pauza a ukáže se správné řešení), projektor ukazuje pořadí.
+  Výsledky se ukládají do Výsledků her (CSV i se statistikou hry).
+- **🎣 Rybaření**: žák si vybere moře, řeku nebo rybník (jde kdykoli změnit) – na každém místě berou jiní živočichové
+  (makrela, treska, krab, chobotnice, tuňák… / pstruh, lipan, rak, štika, úhoř, sumec… / kapr, karas, lín, okoun, amur…).
+  Každá správná odpověď je krok k nahození (3 kroky), pak přijde záběr a je potřeba včas ťuknout na 🎣 Zasekni – moc brzy
+  ryba uteče, moc pozdě taky (pak stačí jedna odpověď na nové nahození). Ryby mají náhodnou velikost, body podle druhu
+  a velikosti; občas se vyloví odpad (bota, plechovka, PET lahev, pneumatika, rybářská síť…) – malé body za úklid.
+  Na místech se střídají **dočasné podmínky** (bouřka, silný vítr, mlha, medúzy, velká voda, silný proud, sinice, vedro,
+  led na hladině), které prodlouží nahazování, zkrátí čas na zaseknutí, zpomalí záběr nebo přidají odpad. Projektor ukazuje
+  pořadí, všechna tři místa s podmínkami a počtem rybářů, rekord hry a poslední úlovky. Délka 3–15 min, ±1 min během hry.
+- **☕ Kavárna**: za správnou odpověď 10 mincí; za ně žák nakupuje suroviny (do lednice se jich vejde 6), plní objednávky
+  hostů (espresso, latte, horká čokoláda, čaj, limonáda, croissant, palačinky, dort, toast – host čeká 1,5–2,5 min)
+  a vydělává víc, než suroviny stály. Vylepšení: lepší kávovar a trouba (+25 % za objednávku), větší lednice, další stůl
+  (víc objednávek najednou), ochranka. **Triky na soupeře** (učitel je může vypnout): hygienická kontrola (20 s nemůže
+  obsluhovat), špatná recenze (30 s poloviční tržby), prohozená sůl a cukr (přijde o 3 suroviny); ochranka útok zastaví,
+  napadený je pak chvíli chráněný a jeden hráč smí škodit nejvýš jednou za 20 s. Konec hry: **časový limit** (3–15 min),
+  nebo **cílová částka** (300 / 500 / 800 mincí – vyhraje, kdo ji vydělá první; pojistka 30 min).
+- **Grafika her**: rybaření má živou scénu (vlny, plovoucí ryby, oblaka, prut se splávkem, kruhy na vodě, šplouchnutí, výskok
+  úlovku, konfety u velkého kusu) a počasí podle podmínky (déšť a blesky, vítr, mlha, medúzy, kalná voda, proud, sinice, vedro, led).
+  Kavárna má výlohu s markýzou, pultem, vybavením podle vylepšení, hosty s bublinou objednávky a cedulí ZAVŘENO při kontrole;
+  mince a body „vyletí“ nahoru, trpělivost hostů ukazuje barevný pruh. Na projektoru se pořadí plynule přeskupuje a nové zprávy
+  se vysouvají. Animace jsou jen přes transform/opacity, ozdoby motivu se ve hře vypnou a „Omezit animace“ zastaví vše.
+- **Berounská koulovaná** (❄️, také mezi procvičovacími hrami): 3D týmová sněhová bitva na mobilních zařízeních. Žáci běhají po zasněžené aréně, koule získávají
   správnými odpověďmi a koulují soupeře; projektor ukazuje celou arénu a skóre týmů. **Arény**: Zasněžené náměstí,
   Lesní mýtina, Zamrzlý rybník, Školní dvůr, Sněhové bludiště, Sněhové závěje a pokaždé jiná náhodně vygenerovaná –
   učitel vybere při spuštění, nebo nechá 🎲 Překvapení. Do hry lze vybrat **víc sad kvízů**
@@ -80,9 +122,16 @@ po naskenování QR kódu (nebo zadání PINu). Běží celá na školním serve
   na kartě v knihovně, na projektoru i mobilních zařízeních. Vzhled se přidělí sám a v editoru jde změnit (🎲 Náhodně).
 - **Řízení otázek**: automaticky (časovač), bez časovače, nebo ✋ ručně – otázka neskončí sama ani když odpoví všichni
   (např. ať dohraje video). Přepíná se při spuštění i během hry. Kvíz jde kdykoli ukončit tlačítkem 🏆 Vyhlásit výsledky.
-- **⏭️ Odpočet k další otázce** (jen kvíz, ne ruční řízení): výsledky otázky zůstanou 5 s, pak přes průběžné pořadí
-  běží velké 3 – 2 – 1 a začne další otázka (u nebodované otázky 3 – 2 – 1 rovnou po výsledcích). Odpočet vidí projektor i žáci, projektor k 3 – 2 – 1 pípá (ztlumí se s ostatními zvuky); učitel ho tlačítkem ⏸ Počkat zastaví (třeba když chce
-  otázku vysvětlit). Prezentace ani koulovaná odpočet nemají.
+- **⏭️ Odpočet k další otázce** (jen kvíz, ne ruční řízení) ve dvou tempech: 🚶 **normální** – výsledky otázky 8 s, průběžné pořadí 5 s a pak
+  velké 3 – 2 – 1; ⚡ **rychlé** – výsledky 5 s a během pořadí rovnou 3 – 2 – 1. U nebodované otázky běží 3 – 2 – 1 hned po výsledcích.
+  Tempo se volí při spuštění i během hry (⚙️ Nastavení na projektoru). Odpočet vidí projektor i žáci, projektor k 3 – 2 – 1 pípá (ztlumí se s ostatními zvuky);
+  učitel ho tlačítkem ⏸ Počkat zastaví (třeba když chce otázku vysvětlit). Prezentace ani koulovaná odpočet nemají.
+- **⚙️ Nastavení na projektoru**: časovač, ruční řízení, tempo a přepnutí kvíz ⇄ prezentace jsou v jednom menu, aby se ovládání
+  vešlo na jeden řádek i na menším projektoru. Videa (soubor i YouTube) se na projektoru zvětší na celou volnou plochu 16 : 9.
+- **Méně posouvání**: otázky, spojování, stupně vítězů i čekárna se vejdou na obrazovku projektoru (1280 × 720) i telefonu
+  bez posouvání; na telefonu nejde stránku omylem přiblížit dvojím ťuknutím ani gestem (ani v čekárně a šatně).
+- **🔁 Přepnutí kvíz ⇄ prezentace** během hry tlačítkem na projektoru: žáci, body, odpovědi i místo v kvízu zůstávají. Prezentace
+  je bez časovače, průběžného pořadí a odpočtu; po přepnutí na kvíz uprostřed otázky začne její časovač od začátku.
 - **Motivy** projektoru a mobilních zařízení (🎨 Pastelový – výchozí, Klasický, 🎄 Vánoce – sníh na tlačítkách a sněžení na úvodní obrazovce, Zima, Les, Vesmír, Moře, Podzim) a **tmavý režim** stránek učitele.
 - **Průvodce pro učitele** (❓ Průvodce v horní liště): obrázková prohlídka – jak vytvořit kvíz, typy otázek, média, spuštění se třídou a zařízení (školní PC s ikonkou na ploše, tablety, projektor, mobilní zařízení žáků). Při prvním přihlášení učitele se nabídne sám.
 - **Úvodní obrazovka** s logem školy (`public/img/logo-skoly.jpg`) a číslem verze aplikace.
@@ -310,8 +359,15 @@ server/mcp.js        MCP konektor pro AI asistenty učitelů
 server/format.js     popis formátu kvízu pro AI
 server/slides.js     import prezentací: čtení .pptx, převod přes LibreOffice do PDF
 server/snow.js       Berounská koulovaná: pohyb, let koulí, zásahy, otázky za koule
+server/minigames.js  procvičovací hry rybaření a kavárna (pravidla, body, podmínky, objednávky, triky)
+public/js/minigame-data.js  ryby, odpad, podmínky, suroviny, menu a vylepšení (česky i anglicky, sdílí server i klient)
+public/js/minigame-ui.js    obrazovka rybaření / kavárny na zařízení žáka a přehled na projektoru
 server/progress.js   pokrok žáků se školním účtem: výsledky her, evidence chyb, procvičování
 server/grading.js    vyhodnocení odpovědí (kvíz i koulovaná)
+public/js/mathq.js   matematické otázky: rozbor výrazů, rovnocennost, síť, úhly, zlomky (sdílí server i klient)
+public/js/mathui.js  ovládání matematických otázek pro žáky a obrázky pro projektor, editor a tisk
+public/js/moreq.js   doplňování, třídění, popisky, škála, kreslení: kontrola a hodnocení (sdílí server i klient)
+public/js/moreui.js  ovládání těchto otázek pro žáky, projektor (i galerie kreseb)
 public/              stránky: index (vstup PINem), play (student), teacher, editor, host (projektor)
 public/js/slides-import.js  vykreslení PDF po snímcích (pdf.js) a nahrání jako obrázky
 public/js/snow3d.js  3D scéna koulované (three.js), public/js/snow-map.js mapa sdílená se serverem
@@ -324,7 +380,7 @@ Pro věrný import PowerPointu nainstalujte LibreOffice (najde se sám, jinak `S
 
 ## Verze a licence
 
-Aktuální verze je **1.15.1**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
+Aktuální verze je **1.30.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
 Projekt je pod licencí [MIT](LICENSE).
 
 Ikonky: [Fluent Emoji 3D](https://github.com/microsoft/fluentui-emoji) © Microsoft (MIT) a animované

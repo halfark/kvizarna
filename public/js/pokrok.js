@@ -1,4 +1,8 @@
 // Můj pokrok: výsledky her žáka přihlášeného školním účtem, graf úspěšnosti a evidence chyb s procvičováním.
+import { mathAnswerUI } from './mathui.js';
+import { isMath } from './mathq.js';
+import { moreAnswerUI } from './moreui.js';
+import { isMore } from './moreq.js';
 // S parametrem ?zak=ID stejný přehled vidí učitel (jen ke čtení, jen hry, které vedl; správce vše).
 import { $, el, api, toast, fmtDate, plural, darkToggle, renderMedia } from './common.js';
 
@@ -154,7 +158,7 @@ function practice(list) {
     const head = el('div', { class: 'row', style: { justifyContent: 'space-between' } },
       el('span', { class: 'muted' }, `${done} / ${done + queue.length} · ${m.quizTitle}`),
       el('button', { class: 'btn small ghost', onclick: () => dlg.close() }, '✕'));
-    const media = q.media ? el('div', { class: 'media practice-media' }, q.type === 'pin' ? pinImage(q) : renderMedia(q.media, { controls: true })) : null;
+    const media = q.media && q.type !== 'label' ? el('div', { class: 'media practice-media' }, q.type === 'pin' ? pinImage(q) : renderMedia(q.media, { controls: true })) : null;
     const after = (ok, solution) => {
       if (ok) { good++; m.fixedAt = Date.now(); }
       feedback.replaceChildren(el('div', { class: `practice-res ${ok ? 'ok' : 'bad'}` }, ok ? '✅ Správně! Otázka je mezi zvládnutými.' : '❌ Ještě ne.',
@@ -175,6 +179,8 @@ function practice(list) {
 /** Ovládání odpovědi podle typu otázky; po odeslání se ovládání zamkne. */
 function answerUi(q, send) {
   const wrap = el('div', { class: 'practice-answer' });
+  if (isMath(q.type)) { wrap.append(...mathAnswerUI(q, send)); return wrap; }
+  if (isMore(q.type)) { wrap.append(...moreAnswerUI(q, send, { toast: (m) => toast(m, true) })); return wrap; }
   const lock = () => wrap.querySelectorAll('button, input').forEach((x) => { x.disabled = true; });
   const submit = (a) => { lock(); send(a); };
   const options = q.options || [];

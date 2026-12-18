@@ -5,6 +5,8 @@ import { db, now } from './db.js';
 import { requireUser, requireTeacher } from './auth.js';
 import { publicQuestion, SCORED } from './questions.js';
 import { evaluate, sanitizeAnswer } from './grading.js';
+import { MATH_TYPES, isMath, mathSolutionText, mathAnswerText } from '../public/js/mathq.js';
+import { MORE_SCORED, isMore, moreSolutionText, moreAnswerText } from '../public/js/moreq.js';
 
 db.exec(`
 -- Výsledek žáka v jedné hře (jen hráči přihlášení účtem).
@@ -51,6 +53,8 @@ const cleanTitle = (t) => String(t || '').replace(/^❄️ /, '');
 /** Čitelná podoba odpovědi žáka. */
 export function answerText(q, ans) {
   if (ans == null) return '';
+  if (isMath(q.type)) return mathAnswerText(q, ans);
+  if (isMore(q.type)) return moreAnswerText(q, ans);
   switch (q.type) {
     case 'choice': case 'truefalse': case 'reveal':
       if (!q.options?.length) return String(ans);
@@ -67,6 +71,8 @@ const pairSide = (s) => s?.text || (s?.img ? '🖼️' : '');
 
 /** Čitelná správná odpověď. */
 export function solutionText(q) {
+  if (isMath(q.type)) return mathSolutionText(q);
+  if (isMore(q.type)) return moreSolutionText(q);
   switch (q.type) {
     case 'choice': case 'truefalse': case 'reveal':
       if (q.options?.length) return q.options.filter((o) => o.correct).map((o) => o.text).join(', ');
@@ -80,7 +86,7 @@ export function solutionText(q) {
 }
 
 /** Typy, které jde procvičit přímo na stránce pokroku (ostatní žák jen zopakuje a označí „Už to umím“). */
-const PRACTICE = new Set(['choice', 'truefalse', 'reveal', 'text', 'order']);
+const PRACTICE = new Set(['choice', 'truefalse', 'reveal', 'text', 'order', ...MATH_TYPES, ...MORE_SCORED]);
 
 /**
  * Po skončení hry: uloží výsledky přihlášených žáků a jejich chyby, správné odpovědi uzavřou dřívější chyby.

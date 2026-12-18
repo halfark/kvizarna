@@ -1,5 +1,8 @@
 // Tisk kvízu jako písemky: verze pro žáky (prázdná místa) a pro učitele (s řešením).
 import { el, api, loadTeacher } from './common.js';
+import { MATH_TYPES, mathSolutionText, expectedPoints } from './mathq.js';
+import { numberLine, angleView, fractionView, gridView, prettyExpr } from './mathui.js';
+import { sortItems, seededShuffle } from './moreq.js';
 
 await loadTeacher();
 const params = new URLSearchParams(location.search);
@@ -26,12 +29,12 @@ function shuffle(arr, seed) {
   return a;
 }
 const LETTERS = 'ABCDEFGH';
-const PRINTABLE = new Set(['choice', 'truefalse', 'order', 'match', 'pin', 'reveal', 'text', 'open']);
-const SCORED = new Set(['choice', 'truefalse', 'order', 'match', 'pin', 'reveal', 'text']);
+const PRINTABLE = new Set(['choice', 'truefalse', 'order', 'match', 'pin', 'reveal', 'text', 'open', ...MATH_TYPES, 'cloze', 'sort', 'label', 'draw']);
+const SCORED = new Set(['choice', 'truefalse', 'order', 'match', 'pin', 'reveal', 'text', ...MATH_TYPES, 'cloze', 'sort', 'label']);
 
 function media(q, pinKey) {
   const m = q.media;
-  if (!m) return null;
+  if (!m || q.type === 'label') return null;   // popisky mají obrázek se značkami přímo v zadání
   if (m.kind !== 'image') return el('div', { class: 'media-note' }, { youtube: '(K otázce patří video – v tisku není.)', video: '(K otázce patří video – v tisku není.)', audio: '(K otázce patří nahrávka – v tisku není.)' }[m.kind] || null);
   if (!state.images && q.type !== 'pin' && q.type !== 'reveal') return null;
   return el('div', { class: 'pq-img' }, el('img', { src: m.url, alt: '' }),
@@ -64,6 +67,43 @@ function body(q) {
       return k ? el('div', { class: 'ans' }, (q.accepted || []).join(' / ')) : el('div', { class: 'line' });
     case 'open':
       return el('div', {}, Array.from({ length: 3 }, () => el('div', { class: 'line' })));
+    case 'number':
+      return k ? el('div', { class: 'ans' }, mathSolutionText(q)) : el('div', { class: 'pq-num' }, el('span', { class: 'line' }), q.num.unit ? ` ${q.num.unit}` : '');
+    case 'expr':
+      return k ? el('div', { class: 'ans' }, prettyExpr(q.expr.answers[0] || '')) : el('div', {}, el('div', { class: 'line' }), el('div', { class: 'line' }));
+    case 'numline':
+      return el('div', { class: 'pq-math' }, numberLine(q.line, k ? { solution: q.line.value, solutionText: q.line.valueText } : {}).node);
+    case 'fraction':
+      return el('div', { class: 'pq-math small' }, fractionView(q.frac, k ? { filled: Math.round((q.frac.num / q.frac.den) * q.frac.parts) } : {}).node);
+    case 'angle':
+      return el('div', { class: 'pq-math small' }, k ? angleView({ protractor: false, solution: q.angle.value }).node : el('div', { class: 'line' }));
+    case 'cloze':
+      return el('div', { class: 'pq-cloze' }, q.cloze.parts.map((x) => {
+        if (typeof x === 'string') return x;
+        const g = q.cloze.gaps[x.g];
+        if (k) return el('span', { class: 'ans' }, g.answers[0]);
+        return g.options ? el('span', { class: 'pq-opts' }, `(${seededShuffle(g.options, `${q.id}:${x.g}`).join(' / ')})`) : el('span', { class: 'blank wide' });
+      }));
+    case 'sort': {
+      const items = sortItems(q);
+      return el('div', {}, k ? null : el('div', { class: 'pq-items' }, seededShuffle(items, q.id).map((it) => el('span', {}, it.text))),
+        el('table', { class: 'pq-sort' }, el('tr', {}, q.sort.groups.map((g) => el('th', {}, g.name))),
+          el('tr', {}, q.sort.groups.map((g, gi) => el('td', {}, k ? items.filter((it) => it.group === gi).map((it) => el('div', { class: 'ans' }, it.text)) : null)))));
+    }
+    case 'label': {
+      const pic = el('div', { class: 'pq-img pq-label' }, el('img', { src: q.media?.url || '', alt: '' }),
+        q.label.marks.map((m, i) => el('span', { class: 'pq-mark', style: { left: `${m.x}%`, top: `${m.y}%` } }, String(i + 1))));
+      const names = seededShuffle([...q.label.marks.map((m) => m.text), ...q.label.extra], q.id);
+      return el('div', {}, pic, k ? el('div', { class: 'ans' }, q.label.marks.map((m, i) => `${i + 1}. ${m.text}`).join(', '))
+        : el('div', {}, el('div', { class: 'pq-items' }, names.map((t) => el('span', {}, t))), q.label.marks.map((_, i) => el('div', {}, `${i + 1}. `, el('span', { class: 'blank wide' })))));
+    }
+    case 'draw':
+      return el('div', { class: 'pq-drawbox' });
+    case 'grid': {
+      const g = q.grid;
+      return el('div', { class: 'pq-math' }, gridView(g, { solution: k && g.mode !== 'polygon' ? expectedPoints(g) : null }).node,
+        k && g.mode === 'polygon' ? el('div', { class: 'ans' }, mathSolutionText(q)) : null);
+    }
     default: return null;
   }
 }
@@ -76,6 +116,16 @@ const hint = (q) => ({
   reveal: q.options?.length ? 'Co je na obrázku? Zaškrtni.' : 'Co je na obrázku? Napiš.',
   text: 'Napiš odpověď.',
   open: 'Odpověz celými větami.',
+  cloze: 'Doplň chybějící slova (u závorky zakroužkuj správnou možnost).',
+  sort: 'Roztřiď položky do správných skupin.',
+  label: 'Ke každému číslu napiš správný název.',
+  draw: 'Nakresli odpověď do rámečku.',
+  number: 'Vypočítej a zapiš výsledek.',
+  expr: 'Zapiš výraz nebo rovnici.',
+  numline: 'Vyznač číslo na číselné ose.',
+  fraction: 'Vybarvi správnou část obrázku.',
+  angle: q.angle?.protractor === false ? 'Odhadni a narýsuj úhel.' : 'Narýsuj úhel pomocí úhloměru.',
+  grid: { polygon: 'Narýsuj obrazec do sítě.', points: 'Vyznač body v síti.', mirror: 'Narýsuj obraz obrazce v osové souměrnosti.' }[q.grid?.mode],
 }[q.type]);
 
 function render() {

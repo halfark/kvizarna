@@ -3,6 +3,11 @@ noPinchZoom();
 import { t, tn, setLang, lang, optionText } from './i18n.js';
 import { ANIMALS, COLORS, EYES, ACCS, NECKS, avatarEl, avatarSvg, randomAvatar, normalizeAvatar } from './avatar.js';
 import { collide, aimPitch, SPEED, getArena, POWERS, DASH_SPEED, SLOW_FACTOR } from './snow-map.js';
+import { enterMini, exitMini } from './minigame-ui.js';
+import { mathAnswerUI } from './mathui.js';
+import { isMath } from './mathq.js';
+import { moreAnswerUI } from './moreui.js';
+import { isMore } from './moreq.js';
 import './install.js';
 
 const pin = new URLSearchParams(location.search).get('pin')?.trim();
@@ -196,17 +201,29 @@ socket.on('game:state', (s) => {
   preloadImage(s.nextImage);
   if (s.avatar) myAvatar = s.avatar;
   $('#hNick').replaceChildren(avatarEl(s.avatar, 28), el('span', {}, s.nick), s.team != null ? el('span', { class: 'team-tag', style: `--tc:${TEAMS[s.team].color}` }, TEAMS[s.team].emoji) : '');
-  $('#hScore').textContent = s.scored ? t('pts', { n: s.score }) : '';
+  $('#hScore').textContent = s.mode === 'cafe' ? `${s.score} 🪙` : s.scored ? t('pts', { n: s.score }) : '';
   qaButton(s);
   // Koulovaná: 3D scéna zůstává, mění se jen údaje v HUD.
   if (s.mode === 'snow' && s.phase === 'play' && !s.needsNick) { lastKey = 'play'; return enterSnow(s); }
   exitSnow();
+  // Rybaření / kavárna: obrazovka hry zůstává, rozepsaná odpověď se nepřekresluje.
+  if (s.mini?.kind && s.phase === 'play' && !s.needsNick) {
+    lastKey = 'play';
+    return enterMini(s, { screen, socket, answerUI, stopTicker, sfx });
+  }
+  exitMini();
   if (s.phase === 'lobby') updateLobbyAvatar(s);
   const isOpen = !s.needsNick && s.question?.type === 'open' && (s.phase === 'question' || s.phase === 'results');
   const lobbyKey = s.phase === 'lobby' ? JSON.stringify([s.team, s.teamCounts, (s.others || []).map((x) => [x.id, x.nick, x.team])]) : '';
   const key = isOpen ? `${s.phase}|${s.index}|open`
-    : `${s.phase}|${s.index}|${s.answered}|${s.needsNick}|${lobbyKey}|${s.phase === 'results' ? JSON.stringify(s.stats || '') : ''}|${s.nextAt || ''}|${s.phase === 'end' ? JSON.stringify([s.feedback, s.teamRanking, s.reflect]) : ''}`;
-  if (key === lastKey) { if (isOpen) openUpdate?.(s); return; }
+    : `${s.phase}|${s.index}|${s.answered}|${s.answered ? s.mode : ''}|${s.needsNick}|${lobbyKey}|${s.phase === 'results' ? JSON.stringify(s.stats || '') : ''}|${s.nextAt || ''}|${s.phase === 'end' ? JSON.stringify([s.feedback, s.teamRanking, s.reflect]) : ''}`;
+  if (key === lastKey) {
+    // Učitel mohl časovač zapnout / vypnout nebo přepnout kvíz ⇄ prezentaci: vyměníme jen pruh času, rozepsaná odpověď zůstane.
+    const bar = document.querySelector('.time-bar');
+    if (bar && bar.dataset.ends !== String(s.endsAt || '')) bar.replaceWith(timerBar(s));
+    if (isOpen) openUpdate?.(s);
+    return;
+  }
   openUpdate = null;
   lastKey = key;
   render(withA11y(s));
@@ -218,15 +235,17 @@ function sendAnswer(answer) {
 }
 
 function timerBar(s) {
-  if (!s.endsAt) return null;
+  if (!s.endsAt) return el('div', { class: 'time-bar', 'data-ends': '' });
   const fill = el('div', { style: { height: '100%', background: '#fff', borderRadius: '99px', width: '100%' } });
-  const bar = el('div', { style: { height: '8px', background: 'rgba(255,255,255,.25)', borderRadius: '99px' } }, fill);
+  const bar = el('div', { class: 'time-bar', 'data-ends': String(s.endsAt), style: { height: '8px', background: 'rgba(255,255,255,.25)', borderRadius: '99px' } }, fill);
   const total = s.endsAt - s.startedAt;
   const tick = () => {
     const left = Math.max(0, s.endsAt - clock.now());
     fill.style.width = `${(left / total) * 100}%`;
-    if (left > 0) requestAnimationFrame(tick);
+    if (left > 0 && (bar.isConnected || !shown)) requestAnimationFrame(tick);
+    shown ||= bar.isConnected;
   };
+  let shown = false;
   requestAnimationFrame(tick);
   return bar;
 }
@@ -260,7 +279,11 @@ function render(s) {
     case 'question':
       if (q.type === 'slide') return show(deviceSlide(s, q) || msg('📺', t('watchScreen')));
       if (q.type === 'open') return show(timerBar(s), questionHeader(s, q), deviceImage(s, q), openUI(s, q, true));
-      if (s.answered) return show(msg('⏳', t('sent'), s.mode === 'quiz' ? t('waitOthers') : null));
+      if (s.answered) {
+        const words = s.question?.type === 'wordcloud' && s.myWords?.length
+          ? el('div', { class: 'cloud-mine', style: { marginTop: '1em' } }, s.myWords.map((w) => el('span', { class: 'cloud-chip' }, w))) : null;
+        return show(msg('⏳', t('sent'), s.mode === 'quiz' ? t('waitOthers') : null), words);
+      }
       return show(timerBar(s), questionHeader(s, q), ...answerUI(s, q));
     case 'results':
     case 'leaderboard':
@@ -303,6 +326,8 @@ function textInput(placeholder, onSend, count = 1) {
 }
 
 function answerUI(s, q, send = sendAnswer) {
+  if (isMath(q.type)) return [deviceImage(s, q), ...mathAnswerUI(q, send)];
+  if (isMore(q.type)) return [q.type === 'label' || q.type === 'draw' ? null : deviceImage(s, q), ...moreAnswerUI(q, send, { toast: (m) => toast(m, true) })];
   switch (q.type) {
     case 'choice':
       return [deviceImage(s, q), ...optionButtons(q, send, { multi: q.multi }),
@@ -330,7 +355,7 @@ function answerUI(s, q, send = sendAnswer) {
     case 'text':
       return [deviceImage(s, q), textInput(t('answerPh'), (v) => send(v[0]))];
     case 'wordcloud':
-      return [deviceImage(s, q), textInput(t('wordPh'), (v) => send(v), q.maxWords || 1)];
+      return [deviceImage(s, q), wordcloudUI(s, q)];
     case 'order':
       return orderUI(q, send);
     case 'match':
@@ -339,6 +364,40 @@ function answerUI(s, q, send = sendAnswer) {
       return pinUI(q, send);
   }
   return [];
+}
+
+/** Myšlenková mapa: slova se posílají postupně po jednom; pod polem jsou už poslaná slova a kolik jich ještě jde poslat. */
+function wordcloudUI(s, q) {
+  const max = q.maxWords || 1;
+  const mine = [...(s.myWords || [])];
+  const input = el('input', { maxlength: 30, placeholder: t('wordPh'), autocomplete: 'off', enterkeyhint: 'send', class: 'cloud-input' });
+  const btn = el('button', { class: 'btn big' }, t('send'));
+  const info = el('div', { class: 'cloud-info' });
+  const chips = el('div', { class: 'cloud-mine' });
+  const draw = () => {
+    info.textContent = max > 1 ? tn('cloud.left', max - mine.length) : t('cloud.one');
+    chips.replaceChildren(...(mine.length ? [el('span', { class: 'muted-light' }, t('cloud.mine')), ...mine.map((w) => el('span', { class: 'cloud-chip' }, w))] : []));
+  };
+  draw();
+  const form = el('form', { class: 'card cloud-form', onsubmit: (e) => {
+    e.preventDefault();
+    const w = input.value.trim();
+    if (!w || btn.disabled) return;
+    btn.disabled = true;
+    socket.emit('player:answer', [w], (res) => {
+      btn.disabled = false;
+      if (res?.error === 'dup') { toast(t('cloud.dup'), true); input.select(); return; }
+      if (!res?.ok) return toast(t('sendFailed'), true);
+      navigator.vibrate?.(30);
+      mine.push(w);
+      input.value = '';
+      draw();
+      chips.lastChild?.classList.add('new');
+      input.focus();
+    });
+  } }, el('div', { class: 'cloud-row' }, input, btn), info);
+  setTimeout(() => input.focus(), 50);
+  return el('div', { class: 'cloud-answer' }, form, chips);
 }
 
 /** Otevřená otázka: psaní odpovědí a hlasování 👍 pro odpovědi ostatních. live = lze psát a hlasovat. */
@@ -550,7 +609,7 @@ function matchUI(q, send) {
   }
   new ResizeObserver(() => chains()).observe(wrap);
   draw();
-  return [el('div', { class: 'center' }, t('match.tap')), wrap, btn];
+  return [el('div', { class: 'center play-hint' }, t('match.tap')), wrap, btn];
 }
 
 function pinUI(q, send) {
@@ -596,6 +655,7 @@ function correctText(s) {
   if (sol?.correct && q.options) txt = q.options.map((_, i) => i).filter((i) => sol.correct[i]).map((i) => optionText(q, i)).join(', ');
   else if (sol?.accepted?.length) txt = sol.accepted[0];
   else if (sol?.items) txt = sol.items.join(' → ');
+  else if (sol?.math) txt = sol.math;
   return txt ? el('div', { style: { fontSize: '.6em', marginTop: '.6em', fontWeight: 600 } }, t('res.solution', { t: txt })) : null;
 }
 
@@ -689,8 +749,9 @@ let lobbyTab = 'fun';
 let avatarTimer = null;
 
 function lobbyView(s) {
+  // V šatně je avatar velký ve skříni – druhý nahoře by jen odsunul volby dolů.
   const head = el('div', { class: 'lobby-me' },
-    el('div', { class: 'av-big', style: { width: 'min(140px, 36vw)' } }, avatarEl(s.avatar, '100%', { anim: true })),
+    lobbyTab === 'wardrobe' ? null : el('div', { class: 'av-big', style: { width: 'min(140px, 36vw, 20dvh)' } }, avatarEl(s.avatar, '100%', { anim: true })),
     el('div', { class: 'big-msg', style: { fontSize: '1.35em' } }, t('lobby.in'),
       el('div', { style: { fontSize: '.6em', fontWeight: 600, marginTop: '.4em' } }, s.mode === 'snow' ? t('lobby.waitSnow') : t('lobby.wait'))));
 

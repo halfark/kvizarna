@@ -1,4 +1,8 @@
 // Domácí úkol: žák projde kvíz sám vlastním tempem. Po každé odpovědi hned vidí, jestli byla správně (a jak je to správně).
+import { mathAnswerUI } from './mathui.js';
+import { isMath } from './mathq.js';
+import { moreAnswerUI } from './moreui.js';
+import { isMore } from './moreq.js';
 import { $, el, api, toast, darkToggle, renderMedia, creditLine } from './common.js';
 
 const main = $('#main');
@@ -89,7 +93,7 @@ function showQuestion() {
   const fb = el('div', { class: 'practice-fb' });
   const top = el('div', { class: 'hw-top' }, el('span', { class: 'muted' }, T('of', run.index + 1, n)), el('span', { class: 'muted' }, `${T('score')}: ${run.score}`));
   const bar = el('div', { class: 'hw-bar' }, el('span', { style: { width: `${(run.index / n) * 100}%` } }));
-  const media = q.media && q.type !== 'pin' ? el('div', { class: 'media practice-media' }, renderMedia(q.media, { controls: true }), q.credit ? creditLine(q.credit) : null) : null;
+  const media = q.media && q.type !== 'pin' && q.type !== 'label' ? el('div', { class: 'media practice-media' }, renderMedia(q.media, { controls: true }), q.credit ? creditLine(q.credit) : null) : null;
   const next = () => { run.index++; showQuestion(); };
   if (q.type === 'slide') {
     main.replaceChildren(el('div', { class: 'card hw-card' }, top, bar, q.text ? el('h2', { class: 'practice-q' }, q.text) : null, media,
@@ -119,6 +123,8 @@ function showQuestion() {
 /** Ovládání odpovědi podle typu otázky; po odeslání se zamkne. */
 function answerUi(q, send) {
   const wrap = el('div', { class: 'practice-answer' });
+  if (isMath(q.type)) { wrap.append(...mathAnswerUI(q, send)); return wrap; }
+  if (isMore(q.type)) { wrap.append(...moreAnswerUI(q, send, { toast: (m) => toast(m, true) })); return wrap; }
   const lock = () => wrap.querySelectorAll('button, input, select').forEach((x) => { x.disabled = true; });
   const submit = (a) => { lock(); send(a); };
   const options = q.options || [];

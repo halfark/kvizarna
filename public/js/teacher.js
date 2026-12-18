@@ -50,7 +50,7 @@ async function init() {
   const providerSel = $('#aiProvider');
   for (const p of me.ai.providers) providerSel.append(el('option', { value: p.id, selected: p.id === me.ai.default }, p.label));
   if (me.ai.providers.length) $('#aiTabServer').classList.remove('hidden');
-  $('#aiTypes').append(...['choice', 'truefalse', 'order', 'text', 'poll', 'wordcloud', 'open'].map((t) =>
+  $('#aiTypes').append(...['choice', 'truefalse', 'order', 'text', 'number', 'expr', 'cloze', 'sort', 'poll', 'wordcloud', 'open'].map((t) =>
     el('label', { class: 'inline' }, el('input', { type: 'checkbox', value: t, checked: ['choice', 'truefalse'].includes(t) }), TYPE_INFO[t].label)));
   show(tab);
 }
@@ -376,7 +376,7 @@ function renderGames(list) {
     el('tbody', {}, list.map((g) => el('tr', {},
       el('td', {}, g.title, g.anonymized ? el('span', { class: 'tag anon', title: 'Začátkem školního roku zůstaly jen počty bez jmen' }, `🔒 anonymizováno ${g.anonymized}`) : null, g.qa ? el('button', { class: 'btn small ghost', title: 'Dotazy žáků', onclick: () => openQa(g) }, `❓ ${g.qa}`) : null,
         g.reflections ? el('button', { class: 'btn small ghost', title: 'Sebehodnocení žáků pod 90 %', onclick: () => openReflections(g) }, `🪞 ${g.reflections}`) : null),
-      el('td', {}, { present: 'Prezentace', snow: 'Koulovaná', homework: '🏠 Úkol' }[g.mode] || 'Kvíz',
+      el('td', {}, { present: 'Prezentace', snow: 'Koulovaná', fish: 'Rybaření', cafe: 'Kavárna', homework: '🏠 Úkol' }[g.mode] || 'Kvíz',
         g.mode === 'homework' ? el('button', { class: 'btn small ghost', title: 'Odkaz, termín a kdo ještě neodevzdal', onclick: () => homeworkManage(g.id, g.title) }, '🔗') : null),
       el('td', {}, fmtDate(g.startedAt)),
       el('td', {}, g.players),
@@ -666,12 +666,19 @@ const refreshSegs = () => segDraws.forEach((d) => d());
 
 function syncStartForm() {
   const mode = document.querySelector('input[name=mode]:checked').value;
+  const practice = ['snow', 'fish', 'cafe'].includes(mode);
   $('#snowOpts').classList.toggle('hidden', mode !== 'snow');
+  $('#cafeOpts').classList.toggle('hidden', mode !== 'cafe');
+  $('#targetOpt').classList.toggle('hidden', $('#optLimit').value !== 'money');
+  // Délka hry: koulovaná, rybaření a kavárna s časovým limitem.
+  $('#minutesOpts').classList.toggle('hidden', !practice || (mode === 'cafe' && $('#optLimit').value === 'money'));
   // Všichni proti všem nemají základny ani vlajky.
   $('#optSnowRule').closest('.opt').classList.toggle('hidden', $('#optSnowTeams').value === '0');
-  $('#teamOpts').classList.toggle('hidden', mode === 'snow');
-  $('#qaOpts').classList.toggle('hidden', mode === 'snow');
+  $('#teamOpts').classList.toggle('hidden', practice);
+  $('#qaOpts').classList.toggle('hidden', practice);
   $('#noTimerOpt').classList.toggle('hidden', mode !== 'quiz');
+  // Při ručním řízení se samo nepokračuje – tempo by nic neměnilo.
+  $('#tempoOpt').classList.toggle('hidden', mode !== 'quiz' || $('#optControl').value === 'manual');
   $('#teamPickOpt').classList.toggle('hidden', $('#optTeams').value === '0');
   $('#optQaApprove').closest('.switch-row').classList.toggle('hidden', !$('#optQa').checked);
   refreshSegs();
@@ -684,7 +691,9 @@ for (const r of document.querySelectorAll('input[name=mode]')) r.addEventListene
 });
 $('#optTeams').onchange = syncStartForm;
 $('#optSnowTeams').onchange = syncStartForm;
+$('#optControl').onchange = syncStartForm;
 $('#optQa').onchange = syncStartForm;
+$('#optLimit').onchange = syncStartForm;
 
 async function drawExtraList() {
   if (!allQuizzes) {
@@ -714,13 +723,17 @@ function openStart(q) {
   $('#startTitle').textContent = q.title;
   const prefs = loadStartPrefs();
   // Převážně snímky (např. z PowerPointu) = nejspíš prezentace; jinak naposledy zvolený režim (kvíz / koulovaná).
-  const mode = q.slideCount * 2 > q.questionCount ? 'present' : ['quiz', 'snow'].includes(prefs.mode) ? prefs.mode : 'quiz';
+  const mode = q.slideCount * 2 > q.questionCount ? 'present' : ['quiz', 'snow', 'fish', 'cafe'].includes(prefs.mode) ? prefs.mode : 'quiz';
   document.querySelector(`input[name=mode][value=${mode}]`).checked = true;
   // Pastelový motiv (barvy kvízu) je výchozí; dřívější výchozí „Klasický“ ho jednou vystřídá.
   $('#optTheme').value = prefs.theme && THEMES[prefs.theme] && !(prefs.theme === 'klasik' && !prefs.pastel) ? prefs.theme : 'pastel';
   $('#optTeams').value = prefs.teams ?? '0';
   $('#optTeamPick').value = prefs.teamPick || 'auto';
+  $('#optTempo').value = prefs.tempo === 'fast' ? 'fast' : 'normal';
   $('#optMinutes').value = prefs.minutes || '5';
+  $('#optLimit').value = prefs.limit === 'money' ? 'money' : 'time';
+  $('#optTarget').value = ['300', '500', '800'].includes(prefs.target) ? prefs.target : '500';
+  $('#optSabotage').value = prefs.sabotage === '0' ? '0' : '1';
   $('#optSnowTeams').value = prefs.snowTeams || '2';
   $('#optSnowRule').value = prefs.snowRule === 'ctf' ? 'ctf' : 'hits';
   $('#optBalls').value = ['1', '2', '3', '4', '5', '6'].includes(prefs.balls) ? prefs.balls : '3';
@@ -735,16 +748,17 @@ $('#btnStartGo').onclick = () => {
   const mode = document.querySelector('input[name=mode]:checked').value;
   const prefs = {
     theme: $('#optTheme').value, teams: $('#optTeams').value, teamPick: $('#optTeamPick').value,
-    mode, minutes: $('#optMinutes').value, snowTeams: $('#optSnowTeams').value, snowRule: $('#optSnowRule').value, balls: $('#optBalls').value, arena: $('#optArena').value, qaApprove: $('#optQaApprove').checked, pastel: true,
+    mode, tempo: $('#optTempo').value, limit: $('#optLimit').value, target: $('#optTarget').value, sabotage: $('#optSabotage').value, minutes: $('#optMinutes').value, snowTeams: $('#optSnowTeams').value, snowRule: $('#optSnowRule').value, balls: $('#optBalls').value, arena: $('#optArena').value, qaApprove: $('#optQaApprove').checked, pastel: true,
   };
   try { localStorage.setItem(START_KEY, JSON.stringify(prefs)); } catch {}
   const p = new URLSearchParams({ quiz: startQuiz.id, mode, login: $('#optLogin').checked ? '1' : '0', devices: $('#optDevices').checked ? '1' : '0',
-    shuffle: $('#optShuffle').checked ? '1' : '0', timer: $('#optControl').value === 'auto' ? '1' : '0', manual: $('#optControl').value === 'manual' ? '1' : '0', feedback: $('#optFeedback').checked ? '1' : '0', theme: prefs.theme,
+    shuffle: $('#optShuffle').checked ? '1' : '0', timer: $('#optControl').value === 'auto' ? '1' : '0', manual: $('#optControl').value === 'manual' ? '1' : '0', tempo: prefs.tempo, feedback: $('#optFeedback').checked ? '1' : '0', theme: prefs.theme,
     teams: mode === 'snow' ? prefs.snowTeams : prefs.teams, teamPick: prefs.teamPick, minutes: prefs.minutes,
     ...(mode === 'snow' && prefs.snowTeams === '0' ? { ffa: '1' } : {}),
-    qa: mode !== 'snow' && $('#optQa').checked ? '1' : '0', qaMode: prefs.qaApprove ? 'approve' : 'visible' });
+    qa: !['snow', 'fish', 'cafe'].includes(mode) && $('#optQa').checked ? '1' : '0', qaMode: prefs.qaApprove ? 'approve' : 'visible' });
   if (mode === 'snow' && prefs.arena) p.set('arena', prefs.arena);
   if (mode === 'snow') p.set('balls', prefs.balls);
+  if (mode === 'cafe') { p.set('limit', prefs.limit); p.set('target', prefs.target); p.set('sabotage', prefs.sabotage); }
   // Ukořisti vlajku jen s týmy (všichni proti všem nemají základny).
   if (mode === 'snow' && prefs.snowRule === 'ctf' && prefs.snowTeams !== '0') p.set('ctf', '1');
   if (extraIds.size) p.set('extra', [...extraIds].join(','));
@@ -1107,7 +1121,7 @@ async function renderStats() {
   const st = await api(`/stats?scope=${statsScope}`);
   const T = st.totals;
   const tile = (v, l) => el('div', { class: 'stat-tile' }, el('div', { class: 'v' }, v), el('div', { class: 'l' }, l));
-  const MODE = { quiz: '🏆 Kvíz', present: '📽 Prezentace', snow: '❄️ Koulovaná', homework: '🏠 Úkol' };
+  const MODE = { quiz: '🏆 Kvíz', present: '📽 Prezentace', snow: '❄️ Koulovaná', fish: '🎣 Rybaření', cafe: '☕ Kavárna', homework: '🏠 Úkol' };
   const scopeTabs = me.user.role === 'admin' ? el('div', { class: 'tabs', style: { marginBottom: '.6em' } },
     ...[['me', 'Moje hry'], ['school', 'Celá škola']].map(([k, l]) => el('button', { class: statsScope === k ? 'active' : '', onclick: () => { statsScope = k; show('stats'); } }, l))) : null;
   content.replaceChildren(scopeTabs,
@@ -1182,7 +1196,7 @@ function setupNotices() {
 }
 
 function noticeItem(n) {
-  const mode = { quiz: 'Kvíz', present: 'Prezentace', snow: 'Koulovaná' }[n.mode] || n.mode;
+  const mode = { quiz: 'Kvíz', present: 'Prezentace', snow: 'Koulovaná', fish: 'Rybaření', cafe: 'Kavárna' }[n.mode] || n.mode;
   const msg = (m) => {
     const state = el('span', { class: `badge fb-${m.status}` }, { pending: 'čeká na schválení', approved: 'schváleno', rejected: 'skryto' }[m.status] || m.status);
     const set = (status) => api(`/feedback/${m.id}`, { method: 'PUT', body: { status } }).then(() => { m.status = status; row.replaceWith(msg(m)); })

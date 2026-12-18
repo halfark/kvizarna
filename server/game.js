@@ -6,7 +6,10 @@ import { config } from './config.js';
 import { getUser } from './auth.js';
 import { publicQuestion, normText, SCORED } from './questions.js';
 import { evaluate, sanitizeAnswer } from './grading.js';
+import { MORE_TYPES, MORE_SCORED, isMore, normalizeMore, publicMore, evaluateMore, sanitizeMore, moreStats, moreSolutionText, moreAnswerText } from '../public/js/moreq.js';
+import { isMath, mathStats, mathSolutionText, expectedPoints } from '../public/js/mathq.js';
 import { createSnow } from './snow.js';
+import { createMinigames, MINI_KINDS } from './minigames.js';
 import { recordGame } from './progress.js';
 import { noteFeedback } from './notices.js';
 import { quizLook } from '../public/js/pastel.js';
@@ -85,6 +88,8 @@ function cloudState(game, q) {
 function stats(game, q, { forPlayer = false } = {}) {
   const answers = [...game.players.values()].map((p) => p.answers[q.id]).filter(Boolean);
   const base = { answered: answers.length };
+  if (isMath(q.type)) return mathStats(q, answers);
+  if (isMore(q.type)) return moreStats(q, answers, [...game.players.values()]);
   switch (q.type) {
     case 'choice':
     case 'truefalse':
@@ -136,6 +141,17 @@ function stats(game, q, { forPlayer = false } = {}) {
   }
 }
 
+/** Odpovědi k uložení – kresby jsou velké, do výsledků se ukládá jen značka, že žák kreslil. */
+function storedAnswers(game, p) {
+  const draws = new Set(game.quiz.questions.filter((q) => q.type === 'draw').map((q) => q.id));
+  if (!draws.size) return p.answers;
+  return Object.fromEntries(Object.entries(p.answers).map(([id, a]) => [id, draws.has(id) ? { ...a, answer: '[kresba]' } : a]));
+}
+
+/** Data matematické otázky, která potřebuje čitelný výpis odpovědí (CSV, rozbor hry). */
+const mathPart = (q) => (isMath(q.type) ? { num: q.num, line: q.line, expr: q.expr, grid: q.grid, angle: q.angle, frac: q.frac }
+  : isMore(q.type) ? { cloze: q.cloze, sort: q.sort, label: q.label, scale: q.scale } : {});
+
 /** Správná odpověď – zobrazí se až ve fázi výsledků. */
 function solution(q) {
   switch (q.type) {
@@ -145,6 +161,10 @@ function solution(q) {
     case 'order': return { items: q.items };
     case 'match': return { pairs: q.pairs };
     case 'pin': return { pin: q.pin };
+    case 'number': case 'numline': case 'expr': case 'angle': case 'fraction':
+      return { math: mathSolutionText(q) };
+    case 'grid': return { math: mathSolutionText(q), points: q.grid.mode === 'polygon' ? null : expectedPoints(q.grid) };
+    case 'cloze': case 'sort': case 'label': return { math: moreSolutionText(q) };
     default: return null;
   }
 }
@@ -196,8 +216,8 @@ function classSuccess(game) {
   const players = activePlayers(game);
   if (!players.length) return null;
   let correct = 0, total = 0;
-  if (game.snow) {
-    for (const p of players) { correct += p.snow?.correct || 0; total += (p.snow?.correct || 0) + (p.snow?.wrong || 0); }
+  if (game.snow || game.mini) {
+    for (const p of players) { const st = p.snow || p.mini; correct += st?.correct || 0; total += (st?.correct || 0) + (st?.wrong || 0); }
   } else {
     const qs = game.quiz.questions.slice(0, game.index + 1).filter((q) => SCORED.has(q.type) && q.points !== 'none');
     total = qs.length * players.length;
@@ -210,7 +230,7 @@ function classSuccess(game) {
 const REFLECT_BELOW = 90;
 function playerSuccess(game, p) {
   let correct = 0, total = 0;
-  if (game.snow) { correct = p.snow?.correct || 0; total = correct + (p.snow?.wrong || 0); }
+  if (game.snow || game.mini) { const st = p.snow || p.mini; correct = st?.correct || 0; total = correct + (st?.wrong || 0); }
   else {
     const qs = game.quiz.questions.slice(0, game.index + 1).filter((q) => SCORED.has(q.type) && q.points !== 'none');
     total = qs.length;
@@ -304,6 +324,10 @@ export function createGameServer(io) {
   const { snowSetup, snowStart, snowStop, snowSpawn, snowHostInfo, snowPlayerInfo, snowHandlers } = createSnow(io, {
     roomHost, roomPlayers, broadcast: (g) => broadcast(g), broadcastSoon: (g) => broadcastSoon(g), end: (g) => end(g),
   });
+  // Procvičovací hry bez projektoru (rybaření, kavárna) – stejné rozhraní jako koulovaná.
+  const { miniSetup, miniStart, miniStop, miniSpawn, miniHostInfo, miniPlayerInfo, miniHandlers, miniStats } = createMinigames({
+    broadcast: (g) => broadcast(g), broadcastSoon: (g) => broadcastSoon(g), end: (g) => end(g),
+  });
 
   function current(game) { return game.quiz.questions[game.index] || null; }
   // Obrázek následující otázky/snímku – klient si ho stáhne dopředu, přechod je pak okamžitý.
@@ -329,6 +353,7 @@ export function createGameServer(io) {
       teamRanking: teamRanking(game),
       qa: game.qa ? qaForHost(game) : null,
       snow: game.snow ? snowHostInfo(game) : null,
+      mini: game.mini ? miniHostInfo(game) : null,
       joinUrl: game.joinUrl,
       qr: `/api/qr/${game.pin}.svg`,
       title: game.quiz.title,
@@ -343,7 +368,7 @@ export function createGameServer(io) {
       matchOrder: q?.type === 'match' && game.qPublic?.id === q.id ? { left: game.qPublic.left.map((x) => x.i), right: game.qPublic.right.map((x) => x.i) } : null,
       startedAt: game.qStartedAt,
       endsAt: game.qEndsAt,
-      nextAt: game.nextAt ?? null, nextStep: game.nextStep ?? null, autoPaused: Boolean(game.autoPaused),
+      nextAt: game.nextAt ?? null, nextStep: game.nextStep ?? null, autoPaused: Boolean(game.autoPaused), tempo: game.tempo,
       noTimer: game.noTimer,
       manual: game.manual,
       serverNow: now(),
@@ -386,10 +411,13 @@ export function createGameServer(io) {
       if (game.phase === 'end') s.teamRanking = teamRanking(game);
       return s;
     }
+    // Rybaření / kavárna: index zůstává -1, takže níž se doplní už jen pořadí na konci.
+    if (game.mini) s.mini = miniPlayerInfo(game, p);
     if (q && game.phase !== 'lobby' && game.phase !== 'end') {
       s.question = game.qPublic;
       const a = p.answers[q.id];
-      s.answered = Boolean(a);
+      s.answered = doneWith(p, q);
+      if (q.type === 'wordcloud') s.myWords = a?.answer || [];
       if (game.phase === 'results' || game.phase === 'leaderboard') {
         s.result = a ? { correct: a.correct, points: a.points, answer: a.answer } : { missed: true };
         s.solution = solution(q);
@@ -430,14 +458,17 @@ export function createGameServer(io) {
 
   /* Kvíz: po výsledcích otázky a po průběžném pořadí běží odpočet, pak se samo pokračuje dál.
      Jen v kvízu bez ručního řízení; učitel může odpočet pozastavit. Prezentace a koulovaná ho nemají. */
-  // Výsledky 5 s, pak 3 – 2 – 1 (během průběžného pořadí, u nebodované otázky rovnou po výsledcích) a další otázka.
-  const RESULTS_MS = 5000, COUNT_MS = 3000;
+  // Tempo: normální = výsledky 8 s, pořadí 5 s + 3 – 2 – 1; rychlé = výsledky 5 s, během pořadí rovnou 3 – 2 – 1.
+  // U nebodované otázky (bez pořadí) následuje 3 – 2 – 1 hned po výsledcích.
+  const COUNT_MS = 3000;
+  const TEMPO = { normal: { results: 8000, board: 5000 + COUNT_MS }, fast: { results: 5000, board: COUNT_MS } };
   function syncAutoNext(game) {
     const q = current(game);
     const on = game.mode === 'quiz' && !game.manual && !game.autoPaused && q && q.type !== 'slide' && ['results', 'leaderboard'].includes(game.phase);
     const last = game.index >= game.quiz.questions.length - 1;
     const toBoard = game.phase === 'results' && q?.points !== 'none' && !last;
-    const ms = !on ? 0 : game.phase === 'leaderboard' ? COUNT_MS : toBoard || last ? RESULTS_MS : RESULTS_MS + COUNT_MS;
+    const { results, board } = TEMPO[game.tempo] || TEMPO.normal;
+    const ms = !on ? 0 : game.phase === 'leaderboard' ? board : toBoard || last ? results : results + COUNT_MS;
     const key = ms ? `${game.phase}|${game.index}` : '';
     if (key === game.autoKey) return;
     game.autoKey = key;
@@ -447,6 +478,8 @@ export function createGameServer(io) {
     game.nextStep = !ms ? null : toBoard ? 'leaderboard' : last ? 'end' : 'question';
     if (ms) game.autoTimer = setTimeout(() => { if (game.autoKey === key) next(game); }, ms);
   }
+
+  const isScored = (mode, questions) => mode !== 'present' || questions.some((q) => SCORED.has(q.type) && q.points !== 'none');
 
   function broadcast(game) {
     game.activity = now();
@@ -518,6 +551,7 @@ export function createGameServer(io) {
       if (game.phase === 'lobby') { assignTeams(game); return snowStart(game); }
       return end(game);
     }
+    if (game.mini) return game.phase === 'lobby' ? miniStart(game) : end(game);
     const q = current(game);
     const last = game.index >= game.quiz.questions.length - 1;
     if (game.phase === 'lobby') { assignTeams(game); game.index = 0; return game.quiz.questions.length ? showQuestion(game) : end(game); }
@@ -543,6 +577,7 @@ export function createGameServer(io) {
   function end(game) {
     clearTimer(game);
     if (game.snow) snowStop(game);
+    if (game.mini) miniStop(game);
     game.phase = 'end';
     broadcast(game);
     saveResults(game);
@@ -563,7 +598,7 @@ export function createGameServer(io) {
     Object.assign(old, fresh, { players });
     for (const p of players.values()) {
       if (p.kicked) continue;
-      Object.assign(p, { score: 0, answers: {}, snow: undefined, feedback: undefined, reflection: undefined, lastSnap: null, team: null });
+      Object.assign(p, { score: 0, answers: {}, snow: undefined, mini: undefined, feedback: undefined, reflection: undefined, lastSnap: null, team: null });
       if (old.teams && old.teamPick === 'auto') p.team = smallestTeam(old);
     }
   }
@@ -572,32 +607,35 @@ export function createGameServer(io) {
     if (game.saved) return;
     game.saved = true;
     const results = {
-      questions: game.quiz.questions.map((q) => ({ id: q.id, type: q.type, text: q.text, options: q.options?.map((o) => o.text), items: q.items, pairs: q.pairs })),
+      questions: game.quiz.questions.map((q) => ({ id: q.id, type: q.type, text: q.text, options: q.options?.map((o) => o.text), items: q.items, pairs: q.pairs, ...mathPart(q) })),
       // Nástěnky otevřených otázek včetně počtu hlasů (pro pozdější rozbor).
       open: Object.fromEntries([...game.open].map(([qid, b]) => [qid, b.posts.map((x) => ({ nick: x.nick, text: x.text, votes: x.votes.size, status: x.status }))])),
       players: ranking(game).map((r) => {
         const p = game.players.get(r.id);
-        return { nick: p.nick, name: p.userName || null, email: p.userEmail || null, score: p.score, rank: r.rank, answers: p.answers,
-          team: p.team ?? null, snow: p.snow ? { hits: p.snow.hits, freezes: p.snow.freezes, correct: p.snow.correct, wrong: p.snow.wrong } : undefined };
+        return { nick: p.nick, name: p.userName || null, email: p.userEmail || null, score: p.score, rank: r.rank, answers: storedAnswers(game, p),
+          team: p.team ?? null, snow: p.snow ? { hits: p.snow.hits, freezes: p.snow.freezes, correct: p.snow.correct, wrong: p.snow.wrong } : undefined,
+          mini: game.mini ? miniStats(game, p) : undefined };
       }),
       teams: teamRanking(game),
       qa: game.qa ? game.qa.items.map((x) => ({ nick: x.nick, text: x.text, votes: x.votes.size, status: x.status, at: x.at })) : [],
       quizIds: game.quizIds,
     };
     // Koulovaná: otázky se berou z balíku, do výsledků dáme jen ty, na které někdo odpovídal.
-    if (game.snow) {
+    if (game.snow || game.mini) {
+      const pool = (game.snow || game.mini).pool;
       const used = new Set(results.players.flatMap((p) => Object.keys(p.answers)));
-      results.questions = game.snow.pool.filter((q) => used.has(q.id)).map((q) => ({ id: q.id, type: q.type, text: q.text, options: q.options?.map((o) => o.text), items: q.items, pairs: q.pairs }));
+      results.questions = pool.filter((q) => used.has(q.id)).map((q) => ({ id: q.id, type: q.type, text: q.text, options: q.options?.map((o) => o.text), items: q.items, pairs: q.pairs, ...mathPart(q) }));
     }
     db.prepare('UPDATE games SET ended_at = ?, results = ? WHERE id = ?').run(now(), JSON.stringify(results), game.dbId);
     // Žáci přihlášení školním účtem: výsledek do jejich přehledu pokroku a chybné odpovědi do evidence chyb.
-    recordGame(game, ranking(game), game.snow ? game.snow.pool : game.quiz.questions);
+    recordGame(game, ranking(game), (game.snow || game.mini)?.pool || game.quiz.questions);
   }
 
   function recordAnswer(game, p, raw) {
     if (p.needsNick) return false;
     const q = current(game);
     if (q?.type === 'open') return game.phase === 'question' && postOpen(game, p, q, raw);
+    if (q?.type === 'wordcloud') return game.phase === 'question' && addWords(game, p, q, raw);
     if (!q || game.phase !== 'question' || q.type === 'slide' || p.answers[q.id]) return false;
     const answer = sanitizeAnswer(q, raw);
     if (answer == null || (Array.isArray(answer) && !answer.length)) return false;
@@ -605,22 +643,45 @@ export function createGameServer(io) {
     let points = 0;
     if (ev && q.points !== 'none' && ev.fraction > 0) {
       const base = q.points === 'double' ? 2000 : 1000;
-      const elapsed = (now() - game.qStartedAt) / 1000;
+      // Uplynulý čas z konce odpočtu – časovač mohl učitel zapnout až během otázky.
+      const elapsed = game.qEndsAt ? q.time - (game.qEndsAt - now()) / 1000 : 0;
       // Bonus za rychlost jen s časovým limitem (v prezentaci limit není – správná odpověď má plné body).
       const timeFactor = q.time && game.qEndsAt ? Math.max(0.5, 1 - 0.5 * (elapsed / q.time)) : 1;
       points = Math.round(base * timeFactor * ev.fraction);
     }
     p.answers[q.id] = { answer, correct: ev ? ev.correct : null, points, at: now() - game.qStartedAt };
     p.score += points;
-    // Kvíz: jakmile odpoví všichni připojení, ukončíme otázku dřív.
-    if (game.mode === 'quiz' && !game.manual) {
-      const active = [...game.players.values()].filter((x) => !x.kicked && x.sockets.size);
-      if (active.length && active.every((x) => x.answers[q.id])) {
-        const idx = game.index;
-        setTimeout(() => { if (game.index === idx) closeAnswers(game); }, 600);
-      }
-    }
+    closeIfAllAnswered(game);
     return true;
+  }
+
+  /** Myšlenková mapa: žák posílá slova postupně po jednom (nejvýš maxWords), stejné slovo dvakrát nepošle. */
+  function addWords(game, p, q, raw) {
+    const words = sanitizeAnswer(q, raw);
+    if (!words) return false;
+    const prev = p.answers[q.id];
+    const list = prev ? [...prev.answer] : [];
+    for (const w of words) {
+      if (list.length >= (q.maxWords || 1)) break;
+      if (list.some((x) => normText(x) === normText(w))) { if (words.length === 1) return 'dup'; continue; }
+      list.push(w);
+    }
+    if (prev && list.length === prev.answer.length) return false;
+    p.answers[q.id] = { answer: list, correct: null, points: 0, at: prev?.at ?? now() - game.qStartedAt };
+    closeIfAllAnswered(game);
+    return true;
+  }
+  /** Hotovo s otázkou? U myšlenkové mapy až po všech slovech. */
+  function doneWith(p, q) { const a = p.answers[q.id]; return Boolean(a) && (q.type !== 'wordcloud' || a.answer.length >= (q.maxWords || 1)); }
+
+  /** Kvíz: jakmile odpoví všichni připojení, ukončíme otázku dřív. */
+  function closeIfAllAnswered(game) {
+    const q = current(game);
+    if (game.mode !== 'quiz' || game.manual || game.phase !== 'question' || q.type === 'slide') return;
+    const active = [...game.players.values()].filter((x) => !x.kicked && x.sockets.size);
+    if (!active.length || !active.every((x) => doneWith(x, q))) return;
+    const idx = game.index;
+    setTimeout(() => { if (game.index === idx && game.mode === 'quiz') closeAnswers(game); }, 600);
   }
 
   io.on('connection', (socket) => {
@@ -653,10 +714,11 @@ export function createGameServer(io) {
           return ack?.({ error: 'Předchozí hra už neběží – spusťte novou hru.' });
         }
         const pin = prevGame ? prevGame.pin : newPin();
-        const mode = ['present', 'snow'].includes(opts.mode) ? opts.mode : 'quiz';
+        const mode = ['present', 'snow', ...MINI_KINDS].includes(opts.mode) ? opts.mode : 'quiz';
+        const practice = mode === 'snow' || MINI_KINDS.includes(mode);
         const title = extra.length ? `${row.title} + ${extra.length} ${extra.length === 1 ? 'další sada' : extra.length < 5 ? 'další sady' : 'dalších sad'}` : row.title;
         const res = db.prepare('INSERT INTO games (quiz_id, host_id, quiz_title, mode, started_at) VALUES (?, ?, ?, ?, ?)')
-          .run(row.id, user.id, mode === 'snow' ? `❄️ ${title}` : title, mode, now());
+          .run(row.id, user.id, `${{ snow: '❄️ ', fish: '🎣 ', cafe: '☕ ' }[mode] || ''}${title}`, mode, now());
         const joinUrl = `${config.publicUrl}/play.html?pin=${pin}`;
         // Každá sada má vlastní id otázek; při kopiích kvízu by se ale mohla opakovat – pak id doplníme.
         const seenIds = new Set();
@@ -668,17 +730,18 @@ export function createGameServer(io) {
         const questions = prepareQuestions(all, opts);
         // Koulovaná je týmová (2–4 týmy), nebo všichni proti všem (opts.ffa) – pak bez týmů.
         const teams = mode === 'snow' ? (opts.ffa ? 0 : Math.min(TEAM_MAX, Math.max(2, Number(opts.teams) || 2)))
-          : Math.min(TEAM_MAX, Math.max(0, Number(opts.teams) || 0));
+          : MINI_KINDS.includes(mode) ? 0 : Math.min(TEAM_MAX, Math.max(0, Number(opts.teams) || 0));
         const game = {
           pin, dbId: Number(res.lastInsertRowid), quizId: row.id, quizIds: [row.id, ...extra.map((r) => r.id)], hostId: user.id, mode,
           // Body a stupně vítězů: v kvízu vždy, v prezentaci jen když obsahuje bodované otázky.
-          scored: mode !== 'present' || questions.some((q) => SCORED.has(q.type) && q.points !== 'none'),
+          scored: isScored(mode, questions),
           feedback: opts.feedback !== false,
           requireLogin: Boolean(opts.requireLogin),
           // Bez časovače: odpovídání ukončuje učitel (jde přepnout i během hry).
           // Ruční řízení: navíc se otázka neukončí ani když odpoví všichni (např. ať dohraje video).
           noTimer: Boolean(opts.noTimer || opts.manual),
           manual: Boolean(opts.manual),
+          tempo: opts.tempo === 'fast' ? 'fast' : 'normal',
           showOnDevices: opts.showOnDevices !== false,
           locked: false,
           lang: effectiveLang(row),
@@ -686,14 +749,15 @@ export function createGameServer(io) {
           look: quizLook(row),
           teams: teams >= 2 ? teams : 0,
           teamPick: opts.teamPick === 'self' ? 'self' : 'auto',
-          qa: opts.qa && mode !== 'snow' ? { mode: opts.qaMode === 'approve' ? 'approve' : 'visible', items: [], spotlight: null } : null,
+          qa: opts.qa && !practice ? { mode: opts.qaMode === 'approve' ? 'approve' : 'visible', items: [], spotlight: null } : null,
           quiz: { title, questions },
           players: new Map(), open: new Map(), cloud: new Map(), phase: 'lobby', index: -1,
           joinUrl,
           created: now(), activity: now(),
         };
-        if (mode === 'snow') {
-          const err = snowSetup(game, { minutes: opts.minutes, arena: opts.arena, ctf: opts.ctf, balls: opts.balls });
+        if (practice) {
+          const err = mode === 'snow' ? snowSetup(game, { minutes: opts.minutes, arena: opts.arena, ctf: opts.ctf, balls: opts.balls })
+            : miniSetup(game, { minutes: opts.minutes, limit: opts.limit, target: opts.target, sabotage: opts.sabotage !== false });
           if (err) {
             db.prepare('DELETE FROM games WHERE id = ?').run(game.dbId);
             return ack?.({ error: err });
@@ -723,6 +787,18 @@ export function createGameServer(io) {
     socket.on('host:next', () => { const g = hostGame(); if (g && g.phase !== 'end') next(g); });
     socket.on('host:prev', () => { const g = hostGame(); if (g) prev(g); });
     socket.on('host:close', () => { const g = hostGame(); if (g) closeAnswers(g); });
+    // Kresby žáků: projektor si stahuje jen ty, které ještě nemá (ve stavu hry jsou jen jejich id).
+    socket.on('host:drawings', ({ qid, ids } = {}, ack) => {
+      const g = hostGame();
+      if (!g || typeof ack !== 'function') return;
+      const out = {};
+      for (const id of (Array.isArray(ids) ? ids : []).slice(0, 60)) {
+        const p = g.players.get(String(id));
+        const a = p?.answers[String(qid)];
+        if (a && typeof a.answer === 'string' && a.answer.startsWith('data:image/')) out[id] = a.answer;
+      }
+      ack(out);
+    });
     socket.on('host:end', () => { const g = hostGame(); if (g && g.phase !== 'end') end(g); });
     // Pozastavení / obnovení odpočtu k další otázce (kvíz). Po obnovení běží odpočet znovu celý.
     socket.on('host:autoNext', (paused) => {
@@ -736,6 +812,9 @@ export function createGameServer(io) {
     // Časovač zap/vyp. Vypnutí zastaví odpočet i u běžící otázky; zapnutí ho u běžící otázky spustí znovu od začátku.
     const setTimer = (g, on) => {
       g.noTimer = !on;
+      restartTimer(g, on);
+    };
+    const restartTimer = (g, on) => {
       const q = current(g);
       if (g.phase === 'question' && q && q.type !== 'slide') {
         clearTimer(g);
@@ -761,6 +840,29 @@ export function createGameServer(io) {
       g.manual = Boolean(on);
       setTimer(g, !on);
       broadcast(g);
+    });
+    // Tempo výsledků a odpočtu (kvíz). Běžící odpočet začne znovu v novém tempu.
+    socket.on('host:tempo', (tempo) => {
+      const g = hostGame();
+      if (!g || g.mode !== 'quiz' || !['normal', 'fast'].includes(tempo)) return;
+      g.tempo = tempo;
+      g.autoKey = null;
+      broadcast(g);
+    });
+    // Přepnutí kvíz ⇄ prezentace během hry. Odpovědi, body i místo v kvízu zůstávají.
+    socket.on('host:mode', (mode) => {
+      const g = hostGame();
+      if (!g || !['quiz', 'present'].includes(mode) || !['quiz', 'present'].includes(g.mode) || g.mode === mode || g.phase === 'end') return;
+      g.mode = mode;
+      g.scored = isScored(mode, g.quiz.questions);
+      db.prepare('UPDATE games SET mode = ? WHERE id = ?').run(mode, g.dbId);
+      // Prezentace nemá časovač, průběžné pořadí ani odpočet k další otázce.
+      if (mode === 'present' && g.phase === 'leaderboard') g.phase = 'results';
+      restartTimer(g, mode === 'quiz' && !g.noTimer);
+      g.autoPaused = false;
+      g.autoKey = null;
+      broadcast(g);
+      closeIfAllAnswered(g);
     });
     // Otevřené otázky: moderace a hlasování.
     const openPost = (g, postId) => {
@@ -888,6 +990,7 @@ export function createGameServer(io) {
         if (game.teams && (game.teamPick === 'auto' || game.phase !== 'lobby')) player.team = smallestTeam(game);
         game.players.set(player.id, player);
         if (game.snow && game.phase === 'play') snowSpawn(game, player);
+        if (game.mini && game.phase === 'play') miniSpawn(game, player);
       }
       if (playing) {
         playing.player.sockets.delete(socket.id);
@@ -921,7 +1024,7 @@ export function createGameServer(io) {
     socket.on('player:answer', (answer, ack) => {
       if (!playing || playing.player.kicked) return ack?.({ error: 'Nejste ve hře' });
       const ok = recordAnswer(playing.game, playing.player, answer);
-      ack?.({ ok });
+      ack?.(ok === 'dup' ? { error: 'dup' } : { ok });
       if (ok) {
         socket.emit('game:state', playerSnapshot(playing.game, playing.player));
         broadcastSoon(playing.game);
@@ -1057,6 +1160,20 @@ export function createGameServer(io) {
       g.qa.spotlight = item ? item.id : null;
       broadcastSoon(g);
     });
+
+    /* ---------- Rybaření a kavárna ---------- */
+    for (const [ev, fn] of Object.entries(miniHandlers)) {
+      socket.on(ev, (data, ack) => {
+        if (ev.startsWith('host:')) {
+          const g = hostGame();
+          if (g?.mini) fn(g, null, data, ack);
+          return;
+        }
+        if (!playing || playing.player.kicked || !playing.game.mini) return ack?.({ error: 'Nejste ve hře' });
+        if (!playing.player.mini) return ack?.({ error: 'Počkejte na začátek hry' });
+        fn(playing.game, playing.player, data, ack);
+      });
+    }
 
     /* ---------- Berounská koulovaná ---------- */
     for (const [ev, fn] of Object.entries(snowHandlers)) {

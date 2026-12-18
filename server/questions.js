@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import { MATH_TYPES, normalizeMath, publicMath } from '../public/js/mathq.js';
+import { MORE_TYPES, MORE_SCORED, normalizeMore, publicMore } from '../public/js/moreq.js';
 
 /*
  Jednotný formát otázky (ukládá se jako JSON v quizzes.questions):
@@ -19,8 +21,8 @@ import crypto from 'node:crypto';
  }
 */
 
-export const TYPES = ['choice', 'truefalse', 'order', 'match', 'pin', 'reveal', 'wordcloud', 'open', 'poll', 'text', 'slide'];
-export const SCORED = new Set(['choice', 'truefalse', 'order', 'match', 'pin', 'reveal', 'text']);
+export const TYPES = ['choice', 'truefalse', 'order', 'match', 'pin', 'reveal', 'wordcloud', 'open', 'poll', 'text', 'slide', ...MATH_TYPES, ...MORE_TYPES];
+export const SCORED = new Set(['choice', 'truefalse', 'order', 'match', 'pin', 'reveal', 'text', ...MATH_TYPES, ...MORE_SCORED]);
 
 const str = (v, max = 500) => (typeof v === 'string' ? v : v == null ? '' : String(v)).slice(0, max);
 const num = (v, min, max, def) => {
@@ -110,7 +112,7 @@ export function normalizeQuestion(q) {
       out.showNames = Boolean(q.showNames);
       break;
     case 'wordcloud':
-      out.maxWords = num(q.maxWords, 1, 3, 1);
+      out.maxWords = num(q.maxWords, 1, 5, 1);
       // 'hidden' = sbírat skrytě a odkrýt později
       out.display = q.display === 'hidden' ? 'hidden' : 'visible';
       break;
@@ -118,6 +120,9 @@ export function normalizeQuestion(q) {
       out.body = str(q.body, 3000);
       out.full = Boolean(q.full) && out.media?.kind === 'image';
       break;
+    default:
+      normalizeMath(q, out);
+      normalizeMore(q, out);
   }
   return out;
 }
@@ -137,6 +142,8 @@ export function publicQuestion(q) {
   if (q.type === 'slide') Object.assign(p, { body: q.body, full: q.full });
   if (q.type === 'wordcloud') p.maxWords = q.maxWords;
   if (q.type === 'open') Object.assign(p, { maxAnswers: q.maxAnswers, allowVotes: q.allowVotes, showNames: q.showNames });
+  publicMath(q, p);
+  publicMore(q, p);
   return p;
 }
 

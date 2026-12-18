@@ -1,6 +1,9 @@
 import { $, el, api, loadTeacher, toast, SHAPES, shapeIcon, TYPE_INFO, renderMedia, guessMediaKind, revealImage, metaPicker, tagsPicker, gradeLabel, shrinkImage } from './common.js';
 import { importPresentation, PRESENTATION_ACCEPT } from './slides-import.js';
 import { PASTEL_HUES, PATTERNS, quizLook, randomLook } from './pastel.js';
+import { isMath, parseNumber, fmtNum, fmtFrac, expectedPoints } from './mathq.js';
+import { numberLine, angleView, fractionView, gridView, prettyExpr } from './mathui.js';
+import { isMore, parseCloze } from './moreq.js';
 
 const id = new URLSearchParams(location.search).get('id');
 let quiz = null;
@@ -16,8 +19,19 @@ const DEFAULTS = {
   pin: () => ({ pin: { x: 50, y: 50, r: 8, aspect: 1 }, time: 30 }),
   reveal: () => ({ options: [{ text: '', correct: true }, { text: '', correct: false }, { text: '', correct: false }, { text: '', correct: false }], reveal: { cols: 6, rows: 4 }, accepted: [], time: 30 }),
   text: () => ({ accepted: [''], time: 30 }),
-  wordcloud: () => ({ maxWords: 1, points: 'none', time: 60 }),
+  wordcloud: () => ({ maxWords: 3, points: 'none', time: 60 }),
   open: () => ({ display: 'visible', maxAnswers: 3, allowVotes: true, showNames: false, points: 'none', time: 0 }),
+  number: () => ({ num: { value: '', tol: 0, unit: '' }, time: 45 }),
+  numline: () => ({ line: { min: 0, max: 2, den: 4, valueText: '3/4', tol: 0 }, time: 30 }),
+  expr: () => ({ expr: { answers: [''], strict: false }, time: 60 }),
+  grid: () => ({ grid: { cols: 10, rows: 8, axes: false, mode: 'polygon', area: 6, perimeter: null, points: [], given: [] }, time: 60 }),
+  angle: () => ({ angle: { value: 60, tol: 5, protractor: true }, time: 30 }),
+  fraction: () => ({ frac: { shape: 'circle', parts: 8, num: 3, den: 4 }, time: 30 }),
+  cloze: () => ({ cloze: { text: '' }, time: 60 }),
+  sort: () => ({ sort: { groups: [{ name: '', items: [] }, { name: '', items: [] }] }, time: 60 }),
+  label: () => ({ label: { marks: [], extra: [] }, time: 60 }),
+  scale: () => ({ scale: { kind: 'stars', left: '', right: '' }, points: 'none', time: 0 }),
+  draw: () => ({ draw: { grid: false }, points: 'none', time: 120 }),
   poll: () => ({ options: [{ text: '' }, { text: '' }], points: 'none' }),
   slide: () => ({ body: '', points: 'none', time: 0 }),
 };
@@ -439,9 +453,9 @@ function renderEdit() {
       textInput(q, 'text', { list: true, placeholder: q.type === 'slide' ? 'Nadpis' : 'Na co se ptáte?' })),
   ];
 
-  let pin = null, reveal = null;
-  const imageOnly = q.type === 'pin' || q.type === 'reveal';
-  const onMedia = q.type === 'pin' ? () => pin.redraw() : q.type === 'reveal' ? () => reveal.redraw() : undefined;
+  let pin = null, reveal = null, label = null;
+  const imageOnly = q.type === 'pin' || q.type === 'reveal' || q.type === 'label';
+  const onMedia = q.type === 'pin' ? () => pin.redraw() : q.type === 'reveal' ? () => reveal.redraw() : q.type === 'label' ? () => label.redraw() : undefined;
   parts.push(mediaEditor(q, { required: imageOnly, imageOnly, onChange: onMedia }));
 
   switch (q.type) {
@@ -465,7 +479,7 @@ function renderEdit() {
       parts.push(listEditor(q.accepted, 'Přijímané odpovědi (nezáleží na velikosti písmen a diakritice, toleruje 1 překlep)', 'Správná odpověď', { max: 20 }));
       break;
     case 'wordcloud':
-      parts.push(field('Kolik slov může každý poslat', numInput(q, 'maxWords', 1, 3)));
+      parts.push(field('Kolik slov může každý poslat (posílají se postupně po jednom)', numInput(q, 'maxWords', 1, 5)));
       parts.push(field('Zobrazení na projektoru (lze přepnout i během hry)', el('select', { onchange: (e) => { q.display = e.target.value; changed(); } },
         [['visible', 'Zobrazovat hned'], ['hidden', 'Skryté, odkryji sám']].map(([v, l]) => el('option', { value: v, selected: (q.display || 'visible') === v }, l)))));
       break;
@@ -488,6 +502,14 @@ function renderEdit() {
       parts.push(reveal.node, field('Způsob odpovědi', reveal.mode));
       parts.push(q.options.length ? optionsEditor(q) : listEditor(q.accepted, 'Přijímané odpovědi', 'Odpověď', { max: 20 }));
       break;
+    case 'label':
+      label = labelEditor(q);
+      parts.push(label.node);
+      break;
+    default:
+      if (isMath(q.type)) parts.push(mathEditor(q));
+      else if (isMore(q.type)) parts.push(moreEditor(q));
+      break;
     case 'slide':
       if (q.media?.kind === 'image') {
         parts.push(el('label', { class: 'inline' }, el('input', { type: 'checkbox', checked: q.full, onchange: (e) => { q.full = e.target.checked; changed(); renderEdit(); } }),
@@ -498,7 +520,7 @@ function renderEdit() {
   }
 
   if (q.type !== 'slide') {
-    const scored = !['poll', 'wordcloud', 'open'].includes(q.type);
+    const scored = !['poll', 'wordcloud', 'open', 'scale', 'draw'].includes(q.type);
     parts.push(el('div', { class: 'row', style: { marginTop: '.8em', alignItems: 'flex-end' } },
       field('Čas (s)', el('select', { onchange: (e) => { q.time = Number(e.target.value); changed(); } },
         [0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 600].map((t) => el('option', { value: t, selected: q.time === t }, t ? `${t} s` : 'bez limitu')))),
@@ -512,6 +534,228 @@ function renderEdit() {
   parts.push(field('Poznámky pro učitele (žáci je neuvidí, na projektoru je ukáže klávesa N)',
     textInput(q, 'notes', { multiline: true, rows: 2, max: 3000, placeholder: 'Co říct, na co se zeptat…' })));
   ed.replaceChildren(...parts);
+}
+
+/* ---------- Doplňování, třídění, škála, kreslení ---------- */
+function moreEditor(q) {
+  const box = el('div', { class: 'mq-editor' });
+  switch (q.type) {
+    case 'cloze': {
+      if (typeof q.cloze !== 'object' || !q.cloze) q.cloze = { text: '' };
+      const prev = el('div', { class: 'mo-edit-preview' });
+      const draw = () => {
+        const { parts, gaps } = parseCloze(q.cloze.text || '');
+        prev.replaceChildren(gaps.length ? el('div', {}, el('b', {}, `Náhled (${gaps.length} ${gaps.length === 1 ? 'mezera' : gaps.length < 5 ? 'mezery' : 'mezer'}): `),
+          parts.map((x) => (typeof x === 'string' ? x : el('span', { class: `mo-blank ${gaps[x.g].options ? 'sel' : 'ok'}`, title: gaps[x.g].options ? 'výběr z nabídky' : 'žák píše' },
+            gaps[x.g].options ? `${gaps[x.g].options[0]} ▾` : gaps[x.g].answers.join(' / ')))))
+          : el('span', { class: 'muted' }, 'Zatím žádná mezera – slovo, které má žák doplnit, dejte do hranatých závorek.'));
+      };
+      const ta = el('textarea', { rows: 5, maxlength: 2000, value: q.cloze.text || '', placeholder: 'Např.: Ps[i|y] štěkal[i|y] na kočku. Hlavní město Francie je [Paříž].',
+        oninput: (e) => { q.cloze = { text: e.target.value }; changed(); draw(); } });
+      box.append(field('Text s mezerami', ta),
+        el('div', { class: 'muted', style: { fontSize: '.9em' } }, '[slovo] = žák slovo napíše (víc správných variant oddělte lomítkem: [moře/moři]). ',
+          '[správně|chyba|chyba] = žák vybírá z nabídky, první možnost je správná (žákům se zamíchá). Diakritika se posuzuje přesně (ý ≠ í).'),
+        el('div', { class: 'row', style: { marginTop: '.3em' } }, ['[i|y]', '[ý|í]', '[s|z]', '[ě|je]'].map((k) => el('button', { class: 'btn ghost small', type: 'button', onclick: () => {
+          const a = ta.selectionStart ?? ta.value.length;
+          ta.setRangeText(k, a, ta.selectionEnd ?? a, 'end'); ta.focus(); ta.dispatchEvent(new Event('input'));
+        } }, `+ ${k}`))), prev);
+      draw();
+      break;
+    }
+    case 'sort': {
+      const g = q.sort.groups;
+      const list = el('div', { class: 'mo-edit-groups' });
+      const draw = () => {
+        list.replaceChildren(...g.map((grp, gi) => el('div', { class: `mo-group g${gi}` },
+          el('div', { class: 'row', style: { gap: '.3em' } }, el('input', { value: grp.name, placeholder: `Skupina ${gi + 1} (např. Savci)`, maxlength: 60, style: { flex: 1 }, oninput: (e) => { grp.name = e.target.value; changed(); } }),
+            g.length > 2 ? el('button', { class: 'btn ghost small', type: 'button', onclick: () => { g.splice(gi, 1); changed(); draw(); } }, '✕') : null),
+          el('textarea', { rows: 4, placeholder: 'Položky – každou na nový řádek', value: grp.items.join('\n'),
+            oninput: (e) => { grp.items = e.target.value.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 10); changed(); } }))),
+        g.length < 4 ? el('button', { class: 'btn ghost small', type: 'button', onclick: () => { g.push({ name: '', items: [] }); changed(); draw(); } }, '+ Další skupina') : null);
+      };
+      draw();
+      box.append(el('label', {}, 'Skupiny a jejich položky (žákům se položky zamíchají)'), list,
+        el('div', { class: 'muted', style: { fontSize: '.9em' } }, 'Body poměrně za správně zařazené položky. Doporučeno nejvýš 12 položek celkem.'));
+      break;
+    }
+    case 'scale': {
+      const sc = q.scale;
+      const opts = el('div', { class: 'row' });
+      const draw = () => {
+        opts.replaceChildren(
+          field('Druh', sel_(sc.kind, [['stars', '⭐ Hvězdičky 1–5'], ['number', '🔢 Čísla'], ['slider', '🎚️ Posuvník 0–100']], (v) => { sc.kind = v; if (v === 'number') { sc.min ??= 1; sc.max ??= 10; } changed(); draw(); })),
+          sc.kind === 'number' ? field('Od', numInput(sc, 'min', 0, 10)) : null,
+          sc.kind === 'number' ? field('Do', numInput(sc, 'max', 1, 20)) : null,
+          field('Popisek vlevo (nejméně)', txt_(sc, 'left', 'vůbec', null, '12em')),
+          field('Popisek vpravo (nejvíc)', txt_(sc, 'right', 'úplně', null, '12em')));
+      };
+      draw();
+      box.append(opts, el('div', { class: 'muted', style: { fontSize: '.9em' } }, 'Bez bodů. Na projektoru se ukáže graf odpovědí a průměr. Hodí se na sebehodnocení, názor, odhad.'));
+      break;
+    }
+    case 'draw':
+      box.append(check_(q.draw, 'grid', 'Čtverečkovaný papír'),
+        el('div', { class: 'muted', style: { fontSize: '.9em' } }, 'Bez bodů. Když k otázce nahrajete obrázek, žáci kreslí přímo do něj (např. „zakresli řeku do mapy“). Kresby se na projektoru ukazují průběžně v galerii, kliknutím se zvětší.'));
+      break;
+  }
+  return box;
+}
+
+/** Popisky na obrázek: kliknutím do obrázku přidáte značku a napíšete její název. */
+function labelEditor(q) {
+  const box = el('div');
+  const L = q.label;
+  const draw = () => {
+    box.replaceChildren();
+    if (!q.media?.url) { box.append(el('p', { class: 'muted' }, 'Nejdřív nahrajte obrázek, pak do něj klikáním přidejte značky.')); return; }
+    const pic = el('div', { class: 'mo-label-pic edit' }, el('img', { src: q.media.url, alt: '' }));
+    pic.addEventListener('click', (e) => {
+      if (e.target.closest('.mo-mark') || L.marks.length >= 12) return;
+      const r = pic.getBoundingClientRect();
+      L.marks.push({ x: Math.round(((e.clientX - r.left) / r.width) * 1000) / 10, y: Math.round(((e.clientY - r.top) / r.height) * 1000) / 10, text: '' });
+      changed(); draw();
+      box.querySelectorAll('.mo-mark-input')[L.marks.length - 1]?.focus();
+    });
+    L.marks.forEach((m, i) => pic.append(el('div', { class: 'mo-mark done', style: { left: `${m.x}%`, top: `${m.y}%` } }, String(i + 1))));
+    box.append(el('label', {}, 'Kliknutím do obrázku přidáte značku (nejvýš 12):'), pic,
+      ...L.marks.map((m, i) => el('div', { class: 'opt-row' }, el('b', { style: { width: '1.6em' } }, `${i + 1}.`),
+        el('input', { class: 'mo-mark-input', value: m.text, placeholder: 'Název tohoto místa', maxlength: 60, oninput: (e) => { m.text = e.target.value; changed(); } }),
+        el('button', { class: 'btn ghost small', type: 'button', onclick: () => { L.marks.splice(i, 1); changed(); draw(); } }, '✕'))),
+      field('Navíc chybné popisky (nepovinné, oddělte čárkou)', el('input', { value: L.extra.join(', '), maxlength: 300,
+        oninput: (e) => { L.extra = e.target.value.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 6); changed(); } })));
+  };
+  draw();
+  return { node: box, redraw: draw };
+}
+
+/* ---------- Matematické otázky ---------- */
+const sel_ = (value, list, onchange) => el('select', { onchange: (e) => onchange(e.target.value) }, list.map(([v, l]) => el('option', { value: v, selected: String(value) === String(v) }, l)));
+const check_ = (obj, key, label, after) => el('label', { class: 'inline' }, el('input', { type: 'checkbox', checked: obj[key], onchange: (e) => { obj[key] = e.target.checked; changed(); after?.(); } }), label);
+const txt_ = (obj, key, placeholder, after, width = '10em') => el('input', { value: obj[key] ?? '', placeholder, maxlength: 40, style: { maxWidth: width },
+  oninput: (e) => { obj[key] = e.target.value; changed(); after?.(); } });
+/** Číselné pole, které přijme i prázdnou hodnotu (null). */
+const optNum_ = (obj, key, placeholder, after) => el('input', { type: 'number', min: 0, step: 'any', value: obj[key] ?? '', placeholder, style: { maxWidth: '8em' },
+  oninput: (e) => { obj[key] = e.target.value === '' ? null : Number(e.target.value); changed(); after?.(); } });
+const note_ = () => el('div', { class: 'muted', style: { fontSize: '.9em', marginTop: '.3em' } });
+const preview_ = () => el('div', { class: 'mq-edit-preview' });
+
+
+function mathEditor(q) {
+  const box = el('div', { class: 'mq-editor' });
+  const prev = preview_();
+  const info = note_();
+  switch (q.type) {
+    case 'number': {
+      const n = q.num;
+      const draw = () => {
+        const v = typeof n.value === 'string' ? parseNumber(n.value) : Number(n.value);
+        info.textContent = String(n.value ?? '').trim() === '' ? 'Zadejte správnou hodnotu.' : Number.isFinite(v)
+          ? `Uzná se ${n.tol ? `${fmtNum(v - n.tol)} až ${fmtNum(v + n.tol)}` : fmtNum(v)}${n.unit ? ` ${n.unit}` : ''}. Žák může psát desetinnou čárku i tečku, zlomek (3/4) a jednotku za číslem.`
+          : '⚠️ Tohle není číslo.';
+      };
+      box.append(el('div', { class: 'row' }, field('Správná hodnota (např. 12,5 nebo 3/4)', txt_(n, 'value', '12,5', draw)),
+        field('Tolerance ±', el('input', { type: 'number', min: 0, step: 'any', value: n.tol, style: { maxWidth: '7em' }, oninput: (e) => { n.tol = Number(e.target.value) || 0; changed(); draw(); } })),
+        field('Jednotka (nepovinné)', txt_(n, 'unit', 'cm²', draw, '7em'))), info);
+      draw();
+      break;
+    }
+    case 'numline': {
+      const l = q.line;
+      const draw = () => {
+        const v = parseNumber(l.valueText);
+        const ok = Number.isFinite(v) && v >= l.min && v <= l.max;
+        const onTick = ok && Math.abs(v * l.den - Math.round(v * l.den)) < 1e-6;
+        info.textContent = !ok ? '⚠️ Správné číslo musí ležet na ose.' : onTick || l.tol ? `Žák posouvá značku po dílcích 1/${l.den}.`
+          : `⚠️ Číslo neleží na dílku osy – zvyšte počet dílků na jednotku, nebo nastavte toleranci.`;
+        prev.replaceChildren(l.max > l.min ? numberLine({ min: Number(l.min), max: Number(l.max), den: Math.max(1, Number(l.den) || 1) }, { solution: ok ? v : null, solutionText: l.valueText }).node : '');
+      };
+      box.append(el('div', { class: 'row' }, field('Osa od', numInput(l, 'min', -1000, 1000, draw)), field('do', numInput(l, 'max', -1000, 1000, draw)),
+        field('Dílků na jednotku', numInput(l, 'den', 1, 20, draw)), field('Správné číslo (např. 3/4, −1,5)', txt_(l, 'valueText', '3/4', draw)),
+        field('Tolerance ±', el('input', { type: 'number', min: 0, step: 'any', value: l.tol, style: { maxWidth: '7em' }, oninput: (e) => { l.tol = Number(e.target.value) || 0; changed(); draw(); } }))), info, prev);
+      draw();
+      break;
+    }
+    case 'expr': {
+      const e = q.expr;
+      const list = el('div');
+      const draw = () => {
+        list.replaceChildren(el('label', {}, 'Správné výrazy nebo rovnice (stačí jeden zápis, uzná se i každý rovnocenný)'),
+          ...e.answers.map((v, i) => el('div', { class: 'opt-row' },
+            el('input', { value: v, placeholder: 'např. 2x + 6, (a+b)^2, x = 3, 3/4', maxlength: 100 }),
+            el('span', { class: 'mq-pv' }, v ? prettyExpr(v) : ''),
+            e.answers.length > 1 ? el('button', { class: 'btn ghost small', onclick: () => { e.answers.splice(i, 1); changed(); draw(); } }, '✕') : null)),
+          e.answers.length < 10 ? el('button', { class: 'btn ghost small', onclick: () => { e.answers.push(''); changed(); draw(); } }, '+ Další zápis') : null);
+        // náhled vedle pole se mění při psaní
+        list.querySelectorAll('.opt-row').forEach((row, i) => {
+          const pv = row.querySelector('.mq-pv');
+          row.querySelector('input').oninput = (ev) => { e.answers[i] = ev.target.value; changed(); pv.replaceChildren(prettyExpr(ev.target.value)); };
+        });
+      };
+      draw();
+      box.append(list, check_(e, 'strict', 'Uznat jen přesně tento tvar (např. když má žák zlomek zkrátit nebo výraz roznásobit)'),
+        el('div', { class: 'muted', style: { fontSize: '.9em' } }, 'Žák píše s klávesami x, ^, √, zlomkem a závorkami a vidí hezký náhled. Bez zaškrtnutí se uzná např. 2(x+3) i 2x+6, u rovnic i prohozené strany.'));
+      break;
+    }
+    case 'angle': {
+      const a = q.angle;
+      const draw = () => prev.replaceChildren(angleView({ protractor: a.protractor, solution: Math.max(1, Math.min(359, Number(a.value) || 0)) }).node);
+      box.append(el('div', { class: 'row' }, field('Velikost úhlu (°)', numInput(a, 'value', 1, 359, draw)), field('Tolerance ± (°)', numInput(a, 'tol', 0, 45)),
+        el('div', {}, check_(a, 'protractor', 'Ukázat úhloměr (bez něj žák úhel odhaduje)', draw))), prev);
+      draw();
+      break;
+    }
+    case 'fraction': {
+      const f = q.frac;
+      const draw = () => {
+        const parts = Math.max(2, Math.min(24, Number(f.parts) || 2)), num = Number(f.num) || 0, den = Math.max(1, Number(f.den) || 1);
+        const k = (num * parts) / den;
+        info.textContent = Number.isInteger(k) && num <= den ? `Žák má vybarvit ${k} z ${parts} dílů (${fmtFrac(num, den)}).` : `⚠️ Zlomek ${num}/${den} nejde vybarvit z ${parts} dílů – změňte počet dílů.`;
+        prev.replaceChildren(fractionView({ shape: f.shape, parts }, { filled: Number.isInteger(k) ? Math.min(parts, k) : 0 }).node);
+      };
+      box.append(el('div', { class: 'row' },
+        field('Tvar', sel_(f.shape, [['circle', '🍕 Kruh'], ['rect', '🍫 Obdélník'], ['bar', '▭ Pruh']], (v) => { f.shape = v; changed(); draw(); })),
+        field('Počet dílů', numInput(f, 'parts', 2, 24, draw)), field('Čitatel', numInput(f, 'num', 0, 100, draw)), field('Jmenovatel', numInput(f, 'den', 1, 100, draw))), info, prev);
+      draw();
+      break;
+    }
+    case 'grid': {
+      const g = q.grid;
+      g.points ||= []; g.given ||= [];
+      const opts = el('div');
+      const draw = () => {
+        const cols = Math.max(4, Math.min(20, Number(g.cols) || 10)), rows = Math.max(4, Math.min(16, Number(g.rows) || 8));
+        const view = { ...g, cols, rows, ox: g.axes ? Math.floor(cols / 2) : 0, oy: g.axes ? Math.floor(rows / 2) : 0 };
+        g.ox = view.ox; g.oy = view.oy;
+        if (g.mode === 'mirror') g.axis ||= { dir: 'v', at: Math.round(cols / 2) - view.ox };
+        view.axis = g.mode === 'mirror' ? g.axis : null;
+        opts.replaceChildren();
+        if (g.mode === 'polygon') {
+          opts.append(el('div', { class: 'row' }, field('Obsah (čtverečků)', optNum_(g, 'area', 'libovolný')), field('Obvod (délek čtverečku)', optNum_(g, 'perimeter', 'libovolný'))),
+            el('div', { class: 'muted', style: { fontSize: '.9em' } }, 'Žák ťukáním vyznačí vrcholy obrazce. Uzná se každý obrazec se zadaným obsahem a/nebo obvodem (např. „Nakresli obdélník s obsahem 12“).'));
+          return;
+        }
+        const target = g.mode === 'points' ? g.points : g.given;
+        const ed = gridView({ ...view, mode: 'points', given: g.mode === 'mirror' ? g.given : [] }, { interactive: true, points: target,
+          solution: g.mode === 'mirror' && g.given.length ? expectedPoints({ ...g, axis: g.axis }) : null });
+        ed.onchange = () => { target.splice(0, target.length, ...ed.value); changed(); if (g.mode === 'mirror') draw(); };
+        if (g.mode === 'mirror') {
+          opts.append(el('div', { class: 'row' },
+            field('Osa', sel_(g.axis.dir, [['v', 'svislá'], ['h', 'vodorovná']], (v) => { g.axis.dir = v; changed(); draw(); })),
+            field(g.axis.dir === 'v' ? 'Poloha osy (x)' : 'Poloha osy (y)', el('input', { type: 'number', step: 0.5, value: g.axis.at, style: { maxWidth: '7em' }, onchange: (e) => { g.axis.at = Number(e.target.value); changed(); draw(); } }))));
+        }
+        opts.append(el('label', {}, g.mode === 'points' ? 'Ťukáním vyznačte správné body:' : 'Ťukáním vyznačte vrcholy zadaného obrazce (zeleně se ukáže správný obraz):'),
+          el('div', { class: 'mq-edit-grid' }, ed.node),
+          el('div', { class: 'row', style: { marginTop: '.4em' } }, el('button', { class: 'btn ghost small', onclick: () => { target.length = 0; changed(); draw(); } }, 'Smazat body')));
+      };
+      box.append(el('div', { class: 'row' },
+        field('Úloha', sel_(g.mode, [['polygon', 'Nakresli obrazec (obsah / obvod)'], ['points', 'Vyznač body'], ['mirror', 'Osová souměrnost']], (v) => { g.mode = v; changed(); draw(); })),
+        field('Sloupců', numInput(g, 'cols', 4, 20, draw)), field('Řádků', numInput(g, 'rows', 4, 16, draw)),
+        el('div', {}, check_(g, 'axes', 'Souřadnicové osy', () => { g.points = []; g.given = []; delete g.axis; draw(); }))), opts);
+      draw();
+      break;
+    }
+  }
+  return box;
 }
 
 /* ---------- Import prezentace (PowerPoint, Impress, PDF) ---------- */

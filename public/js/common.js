@@ -212,6 +212,17 @@ export const TYPE_INFO = {
   open: { label: 'Otevřená otázka', ico: '💬', desc: 'Delší odpovědi na nástěnce, hlasování 👍, schvalování' },
   poll: { label: 'Anketa', ico: '📊', desc: 'Hlasování bez správné odpovědi' },
   slide: { label: 'Snímek', ico: '🖼️', desc: 'Prezentace – text, obrázek, video' },
+  number: { label: 'Číselná odpověď', ico: '🔟', desc: 'Matematika: číslo s tolerancí a jednotkou (12,5 cm; 3/4)', math: true },
+  expr: { label: 'Výraz / rovnice', ico: '🧮', desc: 'Matematika: uzná každý rovnocenný zápis, klávesy x, ^, √, zlomek', math: true },
+  numline: { label: 'Číselná osa', ico: '📏', desc: 'Matematika: umísti číslo nebo zlomek na osu', math: true },
+  fraction: { label: 'Zlomek v obrázku', ico: '🍕', desc: 'Matematika: vybarvi danou část kruhu, obdélníku nebo pruhu', math: true },
+  angle: { label: 'Úhel', ico: '📐', desc: 'Geometrie: nastav úhel s úhloměrem nebo odhadem', math: true },
+  grid: { label: 'Čtverečková síť', ico: '🟦', desc: 'Geometrie: obrazec s daným obsahem/obvodem, body, osová souměrnost', math: true },
+  cloze: { label: 'Doplňování do textu', ico: '✍️', desc: 'Doplň slova nebo vyber z nabídky (i/y, koncovky, slovíčka)' },
+  sort: { label: 'Třídění do skupin', ico: '🗂️', desc: 'Roztřiď položky do 2–4 skupin' },
+  label: { label: 'Popisky na obrázek', ico: '🏷️', desc: 'Přiřaď názvy k očíslovaným místům obrázku' },
+  scale: { label: 'Škála', ico: '⭐', desc: 'Hvězdičky, čísla nebo posuvník – hodnocení bez bodů' },
+  draw: { label: 'Kreslení', ico: '🎨', desc: 'Žáci kreslí na svém zařízení, projektor ukáže galerii' },
 };
 
 /** Telefony žáků: zakáže přibližování (roztažení dvěma prsty i dvojí ťuknutí) – při hře se stránka nemá nechtěně zvětšovat.
@@ -240,6 +251,20 @@ export function noPinchZoom() {
     const d = dist(e.touches);
     if (pinch) zoom(d / pinch);
     pinch = d;
+  }, opts);
+  // Dvojí ťuknutí: iOS Safari přibližuje i přes touch-action (třeba při rychlém klepání na reakce nebo házení koulí v čekárně).
+  // Druhé rychlé ťuknutí zrušíme a klepnutí na tlačítko pošleme sami – žádné klepnutí se tím neztratí.
+  let lastTap = 0;
+  window.addEventListener('touchend', (e) => {
+    const now = e.timeStamp;
+    const quick = now - lastTap < 350 && e.changedTouches.length === 1 && !e.touches.length;
+    lastTap = now;
+    if (!quick || e.target.closest?.('input, textarea, select, [contenteditable], .snow-stage, .match-wrap, video, iframe')) return;
+    e.preventDefault();
+    const hit = e.target.closest?.('button, a, label, summary, [role=button], .answer, .pin-wrap');
+    if (!hit || hit.disabled) return;
+    const { clientX, clientY } = e.changedTouches[0];
+    e.target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX, clientY, view: window }));
   }, opts);
   // Počítač: Ctrl + kolečko (i roztažení dvěma prsty na touchpadu) a Ctrl/Cmd + plus, minus.
   // Ctrl + 0 necháváme – vrací přiblížení na 100 %, kdyby si ho žák zvětšil přes nabídku prohlížeče.
@@ -337,20 +362,86 @@ export const clock = {
 };
 
 /** Velikost písma pro word cloud podle četnosti. */
-export function renderWordcloud(words, { onClick, seen } = {}) {
+/**
+ * Myšlenková mapa jako skutečný mrak: nejčastější slova uprostřed a největší, ostatní kolem po spirále.
+ * Velikost písma se přizpůsobí ploše (projektor i telefon). box.update(words) překreslí na místě –
+ * slova, která už na ploše jsou, se plynule posunou a zvětší, nová „vyskočí“.
+ */
+const CLOUD_COLORS = ['var(--o0)', 'var(--o1)', 'var(--o2)', 'var(--o3)', 'var(--o4)', 'var(--o5)', 'var(--brand)'];
+const hashKey = (k) => [...String(k)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+export function renderWordcloud(words, { onClick, seen, empty = 'Zatím žádné odpovědi…' } = {}) {
   const box = el('div', { class: 'wordcloud' });
-  if (!words?.length) { box.append(el('span', { class: 'muted', style: { fontSize: '1.2em' } }, 'Zatím žádné odpovědi…')); return box; }
-  const max = words[0].count;
-  const colors = ['var(--o0)', 'var(--o1)', 'var(--o2)', 'var(--o3)', 'var(--o4)', 'var(--o5)', 'var(--brand)'];
-  // Promícháme, aby největší slova nebyla jen vlevo nahoře.
-  const shown = words.map((w, i) => ({ ...w, i })).sort((a, b) => ((a.i * 7919) % 13) - ((b.i * 7919) % 13));
-  for (const w of shown) {
-    const size = 1 + 3.2 * Math.sqrt(w.count / max);
-    const isNew = !seen?.has(w.key ?? w.text);
-    seen?.add(w.key ?? w.text);
-    box.append(el('span', { class: `${isNew ? 'new' : ''}${onClick ? ' clickable' : ''}`, style: { fontSize: `${size}em`, color: colors[w.i % colors.length] },
-      title: onClick ? `${w.count}× – kliknutím skrýt` : `${w.count}×`, onclick: onClick ? () => onClick(w) : null }, w.text));
+  const stage = el('div', { class: 'wc-stage' });
+  const meas = el('span', { class: 'wc-meas', 'aria-hidden': 'true' });
+  const none = el('div', { class: 'wc-empty muted' }, empty);
+  box.append(stage, meas, none);
+  const spans = new Map();
+  let current = words || [];
+  let laidW = 0, laidH = 0;
+
+  function layout() {
+    const W = box.clientWidth, H = box.clientHeight;
+    if (!W || !H) return;
+    laidW = W; laidH = H;
+    const list = [...current].sort((a, b) => b.count - a.count).slice(0, 150);
+    none.classList.toggle('hidden', list.length > 0);
+    const max = list[0]?.count || 1;
+    // Největší písmo podle plochy a počtu slov; když se slova nevejdou, zmenšujeme.
+    let big = Math.min(H * 0.3, W * 0.14, 170) * (list.length > 40 ? 0.7 : list.length > 15 ? 0.85 : 1);
+    let placed;
+    for (let attempt = 0; attempt < 9; attempt++) {
+      placed = place(list, max, big, W, H);
+      if (placed.every((p) => p.ok)) break;
+      big *= 0.86;
+    }
+    const keep = new Set();
+    for (const p of placed) {
+      const k = p.w.key ?? p.w.text;
+      keep.add(k);
+      let sp = spans.get(k);
+      const fresh = !sp;
+      if (fresh) {
+        sp = el('span', { class: `wc-word${onClick ? ' clickable' : ''}`, style: { color: CLOUD_COLORS[hashKey(k) % CLOUD_COLORS.length] } }, p.w.text);
+        if (onClick) sp.addEventListener('click', () => onClick(sp._w));
+        spans.set(k, sp);
+        stage.append(sp);
+        if (!seen || !seen.has(k)) sp.classList.add('new');
+        seen?.add(k);
+      }
+      sp._w = p.w;
+      sp.title = onClick ? `${p.w.count}× – kliknutím skrýt` : `${p.w.count}×`;
+      sp.classList.toggle('hidden', !p.ok);
+      sp.style.fontSize = `${p.size}px`;
+      sp.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
+      if (fresh) { sp.getBoundingClientRect(); sp.classList.add('ready'); }
+    }
+    for (const [k, sp] of spans) if (!keep.has(k)) { sp.remove(); spans.delete(k); }
   }
+
+  function place(list, max, big, W, H) {
+    const small = Math.max(13, big * 0.3);
+    const rects = [];
+    const cx = W / 2, cy = H / 2, ratio = Math.max(1, W / H);
+    return list.map((w) => {
+      const size = Math.round(small + (big - small) * Math.sqrt(w.count / max));
+      meas.style.fontSize = `${size}px`;
+      meas.textContent = w.text;
+      const bw = meas.offsetWidth + size * 0.35, bh = meas.offsetHeight * 0.92;
+      for (let t = 0; t < 900; t++) {
+        const a = t * 0.32, r = t * Math.max(1.4, size * 0.035);
+        const x = cx + r * Math.cos(a) * ratio * 0.85, y = cy + r * Math.sin(a);
+        const R = { l: x - bw / 2, r: x + bw / 2, t: y - bh / 2, b: y + bh / 2 };
+        if (R.l < 2 || R.r > W - 2 || R.t < 2 || R.b > H - 2) { if (r > Math.max(W, H)) break; continue; }
+        if (rects.some((o) => R.l < o.r && R.r > o.l && R.t < o.b && R.b > o.t)) continue;
+        rects.push(R);
+        return { w, size, x, y, ok: true };
+      }
+      return { w, size, x: cx, y: cy, ok: false };
+    });
+  }
+
+  box.update = (next) => { current = next || []; layout(); };
+  new ResizeObserver(() => { if (box.clientWidth !== laidW || box.clientHeight !== laidH) layout(); }).observe(box);
   return box;
 }
 

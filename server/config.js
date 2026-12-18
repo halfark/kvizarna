@@ -10,7 +10,7 @@ export const config = {
   // Krátký název pod ikonou na ploše telefonu (max. ~12 znaků).
   appShortName: env.APP_SHORT_NAME || 'Kvízy',
   // Popis pro vyhledávače (Google, Bing) a náhledy odkazů.
-  appDescription: env.APP_DESCRIPTION || 'Školní kvízy, hlasování a 3D Berounská koulovaná pro žáky ZŠ Moravský Beroun. Žáci se připojí QR kódem, PINem nebo odkazem z tabule na tabletu, počítači i mobilním zařízení.',
+  appDescription: env.APP_DESCRIPTION || 'Školní kvízy, hlasování a procvičovací hry (Berounská koulovaná, rybaření, kavárna) pro žáky ZŠ Moravský Beroun. Žáci se připojí QR kódem, PINem nebo odkazem z tabule na tabletu, počítači i mobilním zařízení.',
   // Ověření vlastnictví webu v Google Search Console a Bing Webmaster Tools (obsah atributu content z meta značky).
   googleVerify: env.GOOGLE_SITE_VERIFICATION || '',
   bingVerify: env.BING_SITE_VERIFICATION || '',

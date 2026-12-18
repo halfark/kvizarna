@@ -3,6 +3,8 @@
 // Polohy hráčů posílá desetkrát za sekundu; let koule si klienti dopočítají sami ze startu.
 import { publicQuestion } from './questions.js';
 import { evaluate, sanitizeAnswer } from './grading.js';
+import { MATH_TYPES, isMath, mathSolutionText } from '../public/js/mathq.js';
+import { MORE_SCORED, isMore, moreSolutionText, moreAnswerText } from '../public/js/moreq.js';
 import {
   HIT_R, PLAYER_H, SPEED, GRAVITY, BALL_R, MAX_HP, MAX_AMMO, AMMO_PER_ANSWER, FREEZE_MS, SPAWN_SHIELD_MS,
   DASH_MS, DASH_SPEED, DASH_COOLDOWN, SLOW_MS, SLOW_FACTOR, FAR_DIST, STREAK_POWER, BIG_HIT_EXTRA, POWERS,
@@ -10,7 +12,7 @@ import {
 } from '../public/js/snow-map.js';
 
 // Typy otázek, na které jde v rychlé hře odpovědět bez projektoru.
-const SNOW_TYPES = new Set(['choice', 'truefalse', 'text', 'order', 'match', 'pin', 'reveal']);
+const SNOW_TYPES = new Set(['choice', 'truefalse', 'text', 'order', 'match', 'pin', 'reveal', ...MATH_TYPES, ...MORE_SCORED]);
 const TICK_MS = 50;          // simulace koulí
 const SEND_EVERY = 2;        // polohy hráčům každý 2. krok = 10× za sekundu
 const THROW_COOLDOWN = 380;
@@ -48,7 +50,7 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
 
   /** Připraví hru: balík otázek ze všech vybraných sad. Vrací text chyby, nebo null. */
   function snowSetup(g, { minutes, arena, ctf, balls }) {
-    const pool = g.quiz.questions.filter((q) => SNOW_TYPES.has(q.type) && (q.type !== 'reveal' || q.options?.length) && (q.type !== 'pin' || q.media?.url));
+    const pool = g.quiz.questions.filter((q) => SNOW_TYPES.has(q.type) && (q.type !== 'reveal' || q.options?.length) && (!['pin', 'label'].includes(q.type) || q.media?.url));
     if (!pool.length) return 'Vybrané kvízy neobsahují otázky, které jde použít v koulované (výběr odpovědi, pravda/nepravda, napsaná odpověď, seřazení, špendlík).';
     g.snow = {
       pool, minutes: Math.min(20, Math.max(2, Number(minutes) || 5)),
@@ -262,6 +264,8 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
   }
 
   const solutionText = (q) => {
+    if (isMath(q.type)) return mathSolutionText(q) || null;
+    if (isMore(q.type)) return moreSolutionText(q) || null;
     if (q.options?.length) return q.options.filter((o) => o.correct).map((o) => o.text).join(', ') || null;
     if (q.accepted?.length) return q.accepted[0];
     if (q.items) return q.items.join(' → ');

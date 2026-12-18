@@ -3,6 +3,11 @@ import * as audio from './audio.js';
 import { t, setLang, lang, optionText } from './i18n.js';
 import { avatarEl } from './avatar.js';
 import { getArena } from './snow-map.js';
+import { renderMiniHost, tickMiniHost } from './minigame-ui.js';
+import { mathQuestionVisual, mathResultVisual, prettyExpr } from './mathui.js';
+import { isMath, mathSolutionText } from './mathq.js';
+import { moreQuestionVisual, moreResultVisual, drawGallery } from './moreui.js';
+import { isMore, moreSolutionText, seededShuffle } from './moreq.js';
 
 const params = new URLSearchParams(location.search);
 const socket = io({ transports: ['websocket', 'polling'] });
@@ -28,6 +33,7 @@ socket.on('connect', () => {
       shuffleAnswers: params.get('shuffle') === '1',
       noTimer: params.get('timer') === '0',
       manual: params.get('manual') === '1',
+      tempo: params.get('tempo') || 'normal',
       feedback: params.get('feedback') !== '0',
       theme: params.get('theme') || undefined,
       teams: Number(params.get('teams') || 0),
@@ -39,6 +45,9 @@ socket.on('connect', () => {
       minutes: Number(params.get('minutes') || 5),
       arena: params.get('arena') || undefined,
       balls: Number(params.get('balls') || 3),
+      limit: params.get('limit') || 'time',
+      target: Number(params.get('target') || 500),
+      sabotage: params.get('sabotage') !== '0',
       continuePin: params.get('continue') || undefined,
       extraQuizIds: (params.get('extra') || '').split(',').filter(Boolean).map(Number),
     }, (r) => {
@@ -131,7 +140,7 @@ function media(q, index) {
 function render() {
   const q = s.question;
   $('#tTitle').textContent = s.title;
-  $('#tProgress').textContent = s.mode === 'snow' ? `❄️ ${t('h.snowTitle')}` : s.index >= 0 && s.phase !== 'end' ? `${s.index + 1} / ${s.total}` : s.mode === 'present' ? t('h.present') : t('h.quiz');
+  $('#tProgress').textContent = s.mode === 'snow' ? `❄️ ${t('h.snowTitle')}` : s.mini ? t(s.mode === 'fish' ? 'h.fishTitle' : 'h.cafeTitle') : s.index >= 0 && s.phase !== 'end' ? `${s.index + 1} / ${s.total}` : s.mode === 'present' ? t('h.present') : t('h.quiz');
   $('#tPlayers').textContent = `👥 ${s.players.length}`;
   // Během hry se lze stále připojit – adresa, PIN a malý QR kód jsou v záhlaví.
   const tPin = $('#tPin');
@@ -153,12 +162,12 @@ function render() {
   const fresh = structure !== lastStructure;
   lastStructure = structure;
   soundForState(fresh);
-  if (s.phase !== 'play') disposeSnow();
+  if (s.phase !== 'play') { disposeSnow(); clearInterval(miniTick); miniTick = null; }
   if (jukebox && (jukebox.index !== s.index || !['preview', 'question', 'results'].includes(s.phase))) closeJukebox();
 
   switch (s.phase) {
     case 'lobby': return fresh || lobbyChanged() ? setMain(lobby()) : undefined;
-    case 'play': return renderSnowPlay();
+    case 'play': return s.mode === 'snow' ? renderSnowPlay() : renderMiniPlay();
     case 'preview':
     case 'question': renderQuestion(q, fresh); return placeJukebox();
     case 'results': setMain(...results(q)); return placeJukebox();
@@ -167,17 +176,29 @@ function render() {
   }
 }
 
+let menuOpen = false;
+// Klik mimo nabídku ⚙️ ji zavře.
+document.addEventListener('pointerdown', (e) => {
+  if (menuOpen && !e.target.closest('.ctl-menu')) { menuOpen = false; $('.ctl-menu')?.removeAttribute('open'); }
+});
+
 function renderControls(q) {
   const c = [];
   const isSlide = q?.type === 'slide';
   if (s.phase === 'lobby') {
-    c.push(btn({ present: t('h.startPresent'), snow: t('h.startSnow') }[s.mode] || t('h.startQuiz'), () => emit('host:next'), 'big'));
+    c.push(btn({ present: t('h.startPresent'), snow: t('h.startSnow'), fish: t('h.startFish'), cafe: t('h.startCafe') }[s.mode] || t('h.startQuiz'), () => emit('host:next'), 'big'));
     c.push(btn(s.locked ? t('h.unlock') : t('h.lock'), () => emit('host:lock', !s.locked), 'secondary'));
     if (s.teams) c.push(btn('🔀 Rozlosovat týmy', () => emit('host:shuffleTeams'), 'secondary'));
     // Koulovaná s týmy: „ukořisti vlajku“ jde zapnout/vypnout až do startu hry.
     if (s.mode === 'snow' && s.teams) c.push(btn(s.snow?.ctf ? t('h.ctfOn') : t('h.ctfOff'), () => emit('host:snowCtf', !s.snow?.ctf), 'secondary'));
     // Koulovaná: kolik koulí dostane žák za správnou odpověď (1–6), dokola klikáním.
     if (s.mode === 'snow') c.push(btn(t('h.ballsBtn', { n: s.snow?.perAnswer ?? 3 }), () => emit('host:snowBalls', ((s.snow?.perAnswer ?? 3) % 6) + 1), 'secondary'));
+  } else if (s.phase === 'play' && s.mini) {
+    c.push(btn(t('h.endGame'), () => confirm(t('h.endGameQ')) && emit('host:end'), 'big'));
+    if (s.mini.limit !== 'money') {
+      c.push(btn('➕ 1 min', () => emit('host:mgTime', 1), 'secondary'));
+      c.push(btn('➖ 1 min', () => emit('host:mgTime', -1), 'secondary'));
+    }
   } else if (s.phase === 'play') {
     c.push(btn('🏁 Ukončit koulovanou', () => confirm('Ukončit hru a ukázat výsledky?') && emit('host:end'), 'big'));
   } else if (s.phase === 'preview') {
@@ -203,17 +224,29 @@ function renderControls(q) {
   if (q?.notes && s.phase !== 'end' && s.phase !== 'lobby') {
     c.push(el('button', { class: `btn secondary${notesOpen ? ' on' : ''}`, title: t('h.notesKey'), onclick: toggleNotes }, `📝 ${t('h.notes')}`));
   }
+  // Přepínače, které se během hry mění jen občas, jsou v nabídce ⚙️ – ovládání se tak vejde do jednoho řádku i na nižší projektor.
+  const opts = [];
+  const opt = (label, hint, onclick, on = false) => opts.push(el('button', { class: `btn secondary${on ? ' on' : ''}`, onclick }, el('span', {}, label), el('small', {}, hint)));
   if (s.mode === 'quiz' && ['preview', 'question', 'results', 'leaderboard'].includes(s.phase)) {
-    c.push(el('button', { class: `btn secondary${s.noTimer ? '' : ' on'}`, title: t('h.timerHint'), onclick: () => emit('host:timer', s.noTimer) },
-      s.noTimer ? t('h.timerOff') : t('h.timerOn')));
-    c.push(el('button', { class: `btn secondary${s.manual ? ' on' : ''}`, title: t('h.manualHint'), onclick: () => emit('host:manual', !s.manual) },
-      s.manual ? t('h.manualOn') : t('h.manualOff')));
+    opt(s.noTimer ? t('h.timerOff') : t('h.timerOn'), t('h.timerHint'), () => emit('host:timer', s.noTimer), !s.noTimer);
+    opt(s.manual ? t('h.manualOn') : t('h.manualOff'), t('h.manualHint'), () => emit('host:manual', !s.manual), s.manual);
+    if (!s.manual) opt(s.tempo === 'fast' ? t('h.tempoFast') : t('h.tempoNormal'), t('h.tempoHint'), () => emit('host:tempo', s.tempo === 'fast' ? 'normal' : 'fast'));
+  }
+  // Přepnutí kvíz ⇄ prezentace – žáci, body i místo v kvízu zůstávají.
+  if (['quiz', 'present'].includes(s.mode) && s.phase !== 'end') {
+    opt(t(s.mode === 'quiz' ? 'h.toPresent' : 'h.toQuiz'), t(s.mode === 'quiz' ? 'h.toPresentHint' : 'h.toQuizHint'), () => { menuOpen = false; emit('host:mode', s.mode === 'quiz' ? 'present' : 'quiz'); });
+  }
+  if (opts.length) {
+    const menu = el('details', { class: 'ctl-menu', open: menuOpen, ontoggle: (e) => { menuOpen = e.target.open; } },
+      el('summary', { class: 'btn secondary', title: t('h.settings') }, `⚙️ ${t('h.settings')}`), el('div', { class: 'ctl-pop' }, opts));
+    c.push(menu);
   }
   // Kvíz jde ukončit kdykoli – rovnou se vyhlásí výsledky (stupně vítězů). Body za dosavadní odpovědi zůstávají.
   const early = s.scored && s.mode === 'quiz' && s.phase !== 'lobby' && s.phase !== 'end';
   if (early) {
     const left = s.total - s.index - (['results', 'leaderboard'].includes(s.phase) ? 1 : 0);
-    c.push(btn(t('h.endEarly'), () => confirm(left > 0 ? t('h.endEarlyConfirm', { n: left }) : t('h.endConfirm')) && emit('host:end'), 'secondary'));
+    // Po poslední otázce dělá totéž hlavní tlačítko „Dokončit“.
+    if (left > 0 || s.phase === 'question' || s.phase === 'preview') c.push(btn(t('h.endEarly'), () => confirm(left > 0 ? t('h.endEarlyConfirm', { n: left }) : t('h.endConfirm')) && emit('host:end'), 'secondary'));
   } else if (s.phase !== 'end') c.push(btn(t('h.end'), () => confirm(t('h.endConfirm')) && emit('host:end'), 'secondary'));
   else {
     // Žáci zůstávají připojení – učitel vybere další kvíz a aktivitu a hraje se dál pod stejným PINem.
@@ -302,6 +335,7 @@ function lobby() {
         el('button', { class: 'btn small secondary qr-zoom', type: 'button', onclick: openQr }, t('h.zoomQr'))),
       el('div', {},
         s.mode === 'snow' ? el('div', { class: 'pill', style: { display: 'inline-block', marginBottom: '.6em', fontSize: '1.1em' } }, `❄️ ${t('h.snowTitle')}`) : null,
+        s.mini ? el('div', { class: 'pill', style: { display: 'inline-block', marginBottom: '.6em', fontSize: '1.1em' } }, t(s.mode === 'fish' ? 'h.fishTitle' : 'h.cafeTitle')) : null,
         el('div', { style: { fontSize: '1.5em', fontWeight: 600 } }, t('h.scan')),
         el('div', { style: { fontSize: '2em', fontWeight: 800 } }, new URL(s.joinUrl).host),
         el('div', { style: { fontSize: '1.3em', marginTop: '.5em' } }, t('h.enterPin')),
@@ -309,7 +343,10 @@ function lobby() {
         joinLink(),
         s.requireLogin ? el('div', { class: 'pill', style: { display: 'inline-block', marginTop: '.6em' } }, t('h.login')) : null,
         s.mode === 'snow' ? el('div', { style: { marginTop: '.8em', maxWidth: '36em', fontSize: '1.05em' } }, t('h.snowRules', { m: s.snow?.minutes ?? 5, b: s.snow?.perAnswer ?? 3 }), s.teams ? '' : ` ${t('h.snowFfa')}`, s.snow?.ctf ? ` ${t('h.snowCtf')}` : '',
-          s.snow?.arenaLabel ? el('div', { style: { marginTop: '.4em', fontWeight: 800 } }, `🗺️ ${t('h.arena')}: ${s.snow.arenaLabel}`) : null) : null)),
+          s.snow?.arenaLabel ? el('div', { style: { marginTop: '.4em', fontWeight: 800 } }, `🗺️ ${t('h.arena')}: ${s.snow.arenaLabel}`) : null) : null,
+        s.mini ? el('div', { style: { marginTop: '.8em', maxWidth: '36em', fontSize: '1.05em' } },
+          s.mode === 'fish' ? t('h.fishRules', { m: s.mini.minutes })
+            : `${t('h.cafeRules')} ${s.mini.limit === 'money' ? t('h.cafeMoney', { n: s.mini.target }) : t('h.cafeTime', { m: s.mini.minutes })}`) : null)),
     el('div', { style: { marginTop: '1.2em', fontSize: '1.2em', fontWeight: 700 } },
       s.players.length ? t('h.joined', { n: s.players.filter((p) => p.online).length }) : t('h.waiting'),
       // Odpojení žáci (vypadla wifi, zavřený prohlížeč) se nepočítají; učitel je může z čekárny odebrat.
@@ -410,6 +447,13 @@ function renderQa() {
 /* ---------- Berounská koulovaná na projektoru ---------- */
 let snowView = null;
 const fmtClock = (ms) => { const sec = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
+
+// Rybaření / kavárna: přehled se překreslí s každým stavem, čas běží sám.
+let miniTick = null;
+function renderMiniPlay() {
+  renderMiniHost(main, s);
+  miniTick ??= setInterval(tickMiniHost, 500);
+}
 
 async function renderSnowPlay() {
   setMain(el('div', { class: 'big-msg' }, '❄️'));
@@ -600,8 +644,9 @@ function renderQuestion(q, fresh) {
     $('.answered-count', main)?.replaceWith(answeredEl());
     $('.answer-strip', main)?.replaceWith(answerStrip());
     if (q.type === 'wordcloud') $('.cloud-wrap', main)?.replaceWith(cloudEl());
-    if (q.type === 'poll' && s.mode === 'present') $('.answer-grid', main)?.replaceWith(optionTiles(q, { counts: s.stats?.counts }));
+    if (q.type === 'poll') $('.answer-grid', main)?.replaceWith(optionTiles(q, { counts: s.mode === 'present' ? s.stats?.counts : null }));
     if (q.type === 'open') $('.open-wrap', main)?.replaceWith(openBoardEl(q));
+    if (q.type === 'draw') drawEl(q);
     return;
   }
 
@@ -616,9 +661,13 @@ function renderQuestion(q, fresh) {
   const parts = [el('div', { class: 'host-q' }, q.text)];
   const side = s.phase === 'question' ? [timerEl()] : [];
   const tall = !q.options?.length && !['wordcloud', 'open'].includes(q.type);
-  const center = el('div', { class: `host-media${tall ? ' tall' : ''}` }, m?.node);
+  // Matematika bez obrázku: na místo obrázku přijde osa, síť, úhloměr nebo obrazec zlomku.
+  const vis = isMath(q.type) ? mathQuestionVisual(q) : null;
+  // Popisky na obrázek: místo samotného obrázku obrázek s očíslovanými značkami.
+  const labelVis = q.type === 'label' && q.media?.url ? moreQuestionVisual(q) : null;
+  const center = el('div', { class: `host-media${tall ? ' tall' : ''}${vis && !m ? ' mq-host' : ''}${labelVis ? ' mo-host-media' : ''}` }, labelVis || m?.node || vis);
   if (!(q.type === 'open' && !m && !s.endsAt)) {
-    parts.push(el('div', { class: 'side-by-side' }, side.length ? side[0] : el('span'), center, s.phase === 'question' ? answeredEl() : el('span')));
+    parts.push(el('div', { class: `side-by-side${m || vis ? '' : ' no-media'}` }, side.length ? side[0] : el('span'), center, s.phase === 'question' ? answeredEl() : el('span')));
   }
 
   if (['choice', 'truefalse', 'poll'].includes(q.type) || (q.type === 'reveal' && q.options?.length)) {
@@ -631,11 +680,26 @@ function renderQuestion(q, fresh) {
     if (!m) center.remove();
     parts.push(openBoardEl(q));
   } else if (q.type === 'order') {
-    parts.push(el('div', { class: 'big-msg' }, t('h.doOrder')));
+    // Položky v zamíchaném pořadí, aby třída viděla, co se řadí.
+    parts.push(el('div', { class: 'mo-pool host order-pool' }, mixedOrder(q.items || []).map((it) => el('span', { class: 'mo-item' }, it))),
+      el('div', { class: 'big-msg' }, t('h.doOrder')));
   } else if (q.type === 'match') {
     parts.push(matchBoard(q), el('div', { class: 'center', style: { fontSize: '1.1em', fontWeight: 700 } }, t('h.doMatch')));
   } else if (q.type === 'pin') {
     parts.push(el('div', { class: 'big-msg', style: { fontSize: '1.2em' } }, t('h.doPin')));
+  } else if (isMath(q.type)) {
+    // Osa, síť se zadáním, úhloměr nebo obrazec zlomku – třída vidí, s čím žáci pracují.
+    if (vis && m) parts.push(el('div', { class: 'mq-host mq-host-small' }, vis));
+    parts.push(el('div', { class: 'big-msg', style: { fontSize: '1.2em' } }, q.type === 'number' && q.num?.unit ? t('h.doMathUnit', { u: q.num.unit }) : t('h.doMath')));
+  } else if (isMore(q.type)) {
+    if (q.type === 'draw') {
+      if (!m) center.remove();
+      parts.push(drawEl(q));
+    } else if (q.type !== 'label') {
+      if (!m) center.remove();
+      parts.push(moreQuestionVisual(q));
+    }
+    parts.push(el('div', { class: 'big-msg', style: { fontSize: '1.2em' } }, t(`h.do.${q.type}`)));
   } else {
     parts.push(el('div', { class: 'big-msg', style: { fontSize: '1.2em' } }, t('h.doType')));
   }
@@ -658,6 +722,7 @@ function matchBoard(q) {
 /* ---------- Word cloud: skrytí celého mraku nebo jednotlivých slov ---------- */
 let showHiddenWords = false;
 const seenWords = new Set(); // animujeme jen nově přibylá slova
+let cloudBox = null;
 
 function cloudEl() {
   const st = s.stats || {};
@@ -678,7 +743,13 @@ function cloudEl() {
       el('span', { class: 'icon' }, '🙈'), t('h.cloudHidden', { n: st.answered ?? 0 }),
       el('div', {}, el('button', { class: 'btn', style: { marginTop: '.6em' }, onclick: () => emit('host:cloudMode', false) }, t('h.revealCloud')))));
   } else {
-    parts.push(renderWordcloud(visible, { onClick: (w) => setWord(w, true), seen: seenWords }));
+    // Mrak zůstává stejný uzel po celou otázku – slova se jen plynule přesouvají a zvětšují.
+    const qid = s.question?.id;
+    if (!cloudBox || cloudBox._qid !== qid) {
+      cloudBox = renderWordcloud(visible, { onClick: (w) => setWord(w, true), seen: seenWords, empty: t('h.cloudEmpty') });
+      cloudBox._qid = qid;
+    } else cloudBox.update(visible);
+    parts.push(cloudBox);
   }
   if (showHiddenWords && hiddenWords.length) {
     parts.push(el('div', { class: 'pending' }, el('b', {}, t('h.hiddenWords', { n: hiddenWords.length })),
@@ -686,6 +757,24 @@ function cloudEl() {
         el('button', { class: 'btn small secondary', onclick: () => setWord(w, false) }, t('h.restore'))))));
   }
   return el('div', { class: 'cloud-wrap open-wrap' }, parts);
+}
+
+/** Položky k řazení zamíchané (nikdy ve správném pořadí – to by prozradilo řešení). */
+function mixedOrder(items) {
+  const m = seededShuffle(items, items.join('|'));
+  if (m.length > 1 && m.every((x, i) => x === items[i])) m.push(m.shift());
+  return m;
+}
+
+/* ---------- Kreslení: galerie kreseb (obrázky se stahují zvlášť, jen jednou) ---------- */
+let drawBox = null;
+function drawEl(q) {
+  if (!drawBox || drawBox._qid !== q.id) {
+    drawBox = drawGallery((ids) => new Promise((res) => emit('host:drawings', { qid: q.id, ids }, res)));
+    drawBox._qid = q.id;
+  }
+  drawBox.update(s.stats?.drawings || []);
+  return drawBox;
 }
 
 /* ---------- Otevřená otázka: nástěnka v barevných boxech ---------- */
@@ -778,8 +867,30 @@ function results(q) {
     el('div', { class: 'center', style: { fontSize: '1.3em', fontWeight: 700 } }, t('h.fully', { a: st.fullyCorrect ?? 0, b: n }))];
   }
 
+  if (q.type === 'draw') return [head, drawEl(q)];
+  if (isMore(q.type)) {
+    const small = m && q.type !== 'label' ? el('div', { class: 'host-media', style: { maxHeight: '26vh' } }, m.node) : null;
+    const scored = q.type !== 'scale';
+    return [head, small, moreResultVisual(q, st),
+      scored ? el('div', { class: 'center', style: { fontSize: '1.3em', fontWeight: 700 } }, t('h.fully', { a: st.fullyCorrect ?? 0, b: st.answered ?? 0 })) : null];
+  }
+
+  if (isMath(q.type)) {
+    const sol = mathSolutionText(q);
+    // Body v síti bez souřadnicových os: souřadnice by třídě nic neřekly, řešení je vyznačené v obrázku.
+    const gridPic = q.type === 'grid' && q.grid.mode !== 'polygon' && !q.grid.axes;
+    const banner = el('div', { class: 'host-q mq-solution' }, '✔ ', q.type === 'expr' ? prettyExpr(sol) : gridPic ? t('h.gridSolution') : sol);
+    const vis = mathResultVisual(q, st, sol);
+    const small = m ? el('div', { class: 'host-media', style: { maxHeight: '30vh' } }, m.node) : null;
+    const groups = st.groups?.length ? el('div', { class: 'players', style: { justifyContent: 'center' } }, st.groups.map((g) =>
+      el('span', { class: 'player-chip', style: { background: g.correct ? '#d3f9d8' : '#fff', cursor: 'default', textDecoration: 'none' } },
+        q.type === 'expr' ? prettyExpr(g.text) : g.text, ` ×${g.count}`))) : null;
+    return [head, small, banner, vis ? el('div', { class: 'mq-host mq-result' }, vis) : null, groups,
+      el('div', { class: 'center', style: { fontSize: '1.3em', fontWeight: 700 } }, t('h.fully', { a: st.fullyCorrect ?? 0, b: st.answered ?? 0 }))];
+  }
+
   if (q.type === 'pin') {
-    const wrap = el('div', { class: 'pin-wrap' }, el('img', { src: q.media?.url, alt: '', style: { maxHeight: '56vh' } }));
+    const wrap = el('div', { class: 'pin-wrap' }, el('img', { src: q.media?.url, alt: '', style: { maxHeight: '62vh' } }));
     const r = q.pin.r;
     wrap.append(el('div', { class: 'pin-zone', style: { left: `${q.pin.x - r}%`, top: `${q.pin.y - r * (q.pin.aspect || 1)}%`, width: `${2 * r}%`, height: `${2 * r * (q.pin.aspect || 1)}%` } }));
     for (const p of st.pins || []) wrap.append(el('div', { class: `pin-dot ${p.correct ? 'ok' : 'bad'}`, style: { left: `${p.x}%`, top: `${p.y}%` } }));
@@ -809,7 +920,7 @@ function musicFor(q) {
   if (s.phase === 'lobby') return 'lobby';
   if (s.phase === 'end') return 'podium_outro';
   if (s.phase === 'play') {
-    const left = (s.snow?.endsAt || 0) - clock.now();
+    const left = ((s.snow || s.mini)?.endsAt || 0) - clock.now();
     return left < 60000 ? ['final_sprint', 'question_hard'] : ['question_hard', 'question_normal'];
   }
   if (s.mode !== 'quiz' || !q || q.type === 'slide') return null;
@@ -1143,7 +1254,7 @@ function toggleFull() {
 }
 
 document.addEventListener('keydown', (e) => {
-  if (!s || e.target.closest('input, textarea, select') || document.querySelector('dialog[open]')) return;
+  if (!s || e.target.closest?.('input, textarea, select') || document.querySelector('dialog[open]')) return;
   if (e.key === 'f' || e.key === 'F') toggleFull();
   if (e.key === 'q' || e.key === 'Q') openQr();
   if ((e.key === 'n' || e.key === 'N') && s.question?.notes) toggleNotes();

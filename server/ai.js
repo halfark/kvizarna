@@ -15,7 +15,7 @@ export function availableProviders() {
   return { providers: list, default: def };
 }
 
-const GENERATABLE = ['choice', 'truefalse', 'order', 'text', 'poll', 'wordcloud', 'open'];
+const GENERATABLE = ['choice', 'truefalse', 'order', 'text', 'poll', 'wordcloud', 'open', 'number', 'expr', 'cloze', 'sort'];
 
 function buildPrompt({ topic, sourceText, count, types, language, grade, subject, difficulty }) {
   const allowed = (types || []).filter((t) => GENERATABLE.includes(t));
@@ -35,6 +35,12 @@ Pravidla:
 - "text": krátká odpověď (1–3 slova), v "accepted" všechny přijatelné varianty.
 - "poll" a "wordcloud": názorové/otevřené otázky bez správné odpovědi (poll má 2–4 možnosti).
 - "open": otevřená otázka na delší odpověď nebo diskusi (bez správné odpovědi, "time": 0 = bez limitu).
+- "number": výpočet s číselným výsledkem; "num": {"value": číslo, "tol": povolená odchylka (0 = přesně), "unit": jednotka nebo ""}.
+- "expr": výsledkem je výraz nebo rovnice (úprava výrazu, řešení rovnice x = …); "expr": {"answers": ["2x+6"], "strict": false}
+  – uzná se každý rovnocenný zápis; "strict": true jen když záleží na tvaru (zkrácený zlomek, roznásobený výraz).
+- "cloze": text (1–3 věty) s mezerami; "cloze": {"text": "... [slovo] ... [správně|chyba] ..."} – [slovo] žák napíše
+  (varianty oddělené /), [a|b] vybírá z nabídky, první je správně. 2–5 mezer.
+- "sort": třídění do 2–4 skupin; "sort": {"groups": [{"name": "...", "items": ["...", "..."]}]}, celkem 6–12 položek.
 - "time": sekundy na odpověď (10–60 dle náročnosti).
 
 Odpověz POUZE platným JSON objektem bez dalšího textu, ve tvaru:
@@ -44,7 +50,11 @@ Odpověz POUZE platným JSON objektem bez dalšího textu, ve tvaru:
   {"type":"order","text":"...","time":30,"items":["první","druhý","třetí"]},
   {"type":"text","text":"...","time":25,"accepted":["...","..."]},
   {"type":"poll","text":"...","time":20,"options":[{"text":"..."}]},
-  {"type":"wordcloud","text":"...","time":30}
+  {"type":"wordcloud","text":"...","time":30},
+  {"type":"number","text":"...","time":45,"num":{"value":12.5,"tol":0,"unit":"cm"}},
+  {"type":"expr","text":"...","time":60,"expr":{"answers":["2x+6"],"strict":false}},
+  {"type":"cloze","text":"Doplň","time":45,"cloze":{"text":"Pes štěkal[i|y] a ..."}},
+  {"type":"sort","text":"Roztřiď","time":45,"sort":{"groups":[{"name":"...","items":["..."]},{"name":"...","items":["..."]}]}}
 ]}`;
 }
 

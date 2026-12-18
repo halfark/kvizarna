@@ -25,7 +25,7 @@ async function start(mode, extra = {}, id = quizId) {
 }
 
 {
-  const { host, p } = await start('quiz');
+  const { host, p } = await start('quiz', { tempo: 'fast' });
   p.emit('player:answer', 0); await w(1200);           // odpověděli všichni → výsledky
   const left = host.st.nextAt - host.st.serverNow;
   ok(host.st.phase === 'results' && left > 4000 && left <= 5000, `výsledky: odpočet ${Math.round(left / 1000)} s`);
@@ -47,7 +47,7 @@ async function start(mode, extra = {}, id = quizId) {
   host.close(); p.close();
 }
 {
-  const { host, p } = await start('quiz', {}, pollId);
+  const { host, p } = await start('quiz', { tempo: 'fast' }, pollId);
   host.emit('host:close'); await w(300);
   const left = host.st.nextAt - host.st.serverNow;
   ok(host.st.nextStep === 'question' && left > 7000 && left <= 8000, `nebodovaná otázka: 5 s výsledky + 3 – 2 – 1 rovnou (${Math.round(left / 1000)} s)`);

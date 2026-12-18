@@ -14,6 +14,8 @@ import { db, SqliteStore, now, insertQuiz, cleanMeta, cleanLang, lookJson, tagsJ
 import { quizLook, cleanLook } from '../public/js/pastel.js';
 import { authRouter, getUser, requireUser, requireTeacher, requireAdmin, devLoginAllowed } from './auth.js';
 import { normalizeQuestions, SCORED, normText } from './questions.js';
+import { isMath, mathAnswerText } from '../public/js/mathq.js';
+import { isMore, moreAnswerText } from '../public/js/moreq.js';
 import { availableProviders, generateQuestions, extractJson } from './ai.js';
 import { mcpRouter, issueToken, revokeToken, hasToken, mcpUrl } from './mcp.js';
 import { manualPrompt } from './format.js';
@@ -512,6 +514,8 @@ api.get('/games/:id/csv', requireTeacher, (req, res) => {
   const fmt = (q, a) => {
     if (a?.answer == null) return '';
     const v = a.answer;
+    if (isMath(q.type)) return mathAnswerText(q, v);
+    if (isMore(q.type)) return moreAnswerText(q, v);
     if (q.type === 'order' && q.items) return v.map((i) => q.items[i]).join(' → ');
     if (q.type === 'match' && q.pairs) {
       const label = (s) => s?.text || (s?.img ? '[obrázek]' : '?');
@@ -524,12 +528,16 @@ api.get('/games/:id/csv', requireTeacher, (req, res) => {
   // Zpětná vazba je anonymní – v tabulce výsledků u jednotlivých žáků není (souhrn je u kvízu a ve Výsledcích her).
   const TEAM_NAMES = ['Sněhuláci', 'Lišky', 'Sovy', 'Žáby'];
   const hasTeams = players.some((p) => p.team != null);
-  const snow = r.mode === 'snow';
+  const snow = r.mode === 'snow', fish = r.mode === 'fish', cafe = r.mode === 'cafe';
   const head = ['Pořadí', 'Přezdívka', 'Jméno', 'E-mail', 'Body', ...(hasTeams ? ['Tým'] : []),
     ...(snow ? ['Zásahy', 'Zmražení', 'Správné odpovědi', 'Špatné odpovědi'] : []),
+    ...(fish ? ['Úlovky', 'Odpad', 'Největší úlovek (cm)', 'Správné odpovědi', 'Špatné odpovědi'] : []),
+    ...(cafe ? ['Obsloužené objednávky', 'Tržby z objednávek', 'Správné odpovědi', 'Špatné odpovědi'] : []),
     ...questions.flatMap((q, i) => [`${i + 1}. ${q.text}`, `${i + 1}. správně`])];
   const lines = players.map((p) => [p.rank, p.nick, p.name, p.email, p.score, ...(hasTeams ? [TEAM_NAMES[p.team] ?? ''] : []),
     ...(snow ? [p.snow?.hits ?? 0, p.snow?.freezes ?? 0, p.snow?.correct ?? 0, p.snow?.wrong ?? 0] : []),
+    ...(fish ? [p.mini?.catches ?? 0, p.mini?.trash ?? 0, p.mini?.best?.cm ?? '', p.mini?.correct ?? 0, p.mini?.wrong ?? 0] : []),
+    ...(cafe ? [p.mini?.served ?? 0, p.mini?.earned ?? 0, p.mini?.correct ?? 0, p.mini?.wrong ?? 0] : []),
     ...questions.flatMap((q) => [fmt(q, p.answers[q.id]), p.answers[q.id]?.correct == null ? '' : p.answers[q.id].correct ? 'ano' : 'ne'])]);
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="vysledky-${r.id}.csv"`);
@@ -651,7 +659,7 @@ api.get('/stats', requireTeacher, (req, res) => {
     const w = weeks.find((x) => g.started_at >= x.from && g.started_at < x.from + weekMs);
     if (w) { w.games++; w.players += n; }
     const key = g.quiz_id ?? g.quiz_title;
-    const q = byQuiz.get(key) || { title: g.quiz_title.replace(/^❄️ /, ''), games: 0, players: 0 };
+    const q = byQuiz.get(key) || { title: g.quiz_title.replace(/^(❄️|🎣|☕) /, ''), games: 0, players: 0 };
     q.games++; q.players += n;
     byQuiz.set(key, q);
     const t = byTeacher.get(g.host_id) || { name: g.host, games: 0, players: 0, last: 0 };
