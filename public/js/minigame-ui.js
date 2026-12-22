@@ -14,7 +14,14 @@ const TX = {
     change: 'Změnit místo', cast: 'Nahazování', castHint: 'Každá správná odpověď = krok k nahození prutu.',
     waitBite: 'Čekej na záběr… neťukej moc brzy!', strike: '🎣 ZASEKNI!',
     early: 'Moc brzy! Ryba se lekla.', miss: 'Pozdě – ryba utekla!', again: 'Ještě jedna správná odpověď a nahodíš znovu.',
-    caught: 'Ulovil(a) jsi', bigOne: '🏆 Pořádný kus!', trashT: 'Vylovil(a) jsi odpad', trashHint: 'Úklid vody se taky počítá.',
+    howTo: 'ℹ️ Jak se hraje',
+    how: ['Vyber si místo: moře, řeku, nebo rybník. Na každém berou jiné ryby a místo můžeš kdykoli změnit.',
+      'Odpovídej na otázky. Každá správná odpověď posune nahazování o krok, špatná nic nevezme.',
+      'Po nahození čekej. Když splávek zmizí pod vodou a objeví se „!“, rychle ťukni na ZASEKNI. Moc brzy ryba uteče, moc pozdě taky.',
+      'Velikost ryby je náhodná. Vzácnější ryby a větší kusy dávají víc bodů. Občas vytáhneš odpad – i úklid vody se počítá.',
+      'Počasí a podmínky (bouřka, mlha, proud, led…) se mění a lov ztěžují: delší nahazování, méně času na zaseknutí nebo pomalejší záběr.'],
+    rarities: 'Vzácnost: ',
+    caught: 'Ulovil(a) jsi', newSp: '✨ NOVÝ DRUH!', tapOn: 'Ťukni pro pokračování', r0: 'Běžná', r1: 'Neobvyklá', r2: 'Vzácná', r3: 'Epická', r4: 'Legendární', bigOne: '🏆 Pořádný kus!', trashT: 'Vylovil(a) jsi odpad', trashHint: 'Úklid vody se taky počítá.',
     pts: '+{n} b.', cm: '{n} cm', best: 'Největší úlovek', catches: 'Úlovky: {n}', trashN: 'Odpad: {n}',
     correct: 'Správně!', wrong: 'Špatně', solution: 'Správně je: {t}', wait: 'Chvilku počkej…',
     rank: '{r}. z {n}', timeLeft: 'zbývá {t}', anglers: '🎣 {n}', record: '🏆 Rekord hry', noRecord: 'Zatím nikdo nic nechytil.',
@@ -39,7 +46,14 @@ const TX = {
     change: 'Change place', cast: 'Casting', castHint: 'Each correct answer is one step towards casting your rod.',
     waitBite: 'Wait for a bite… don’t tap too early!', strike: '🎣 STRIKE!',
     early: 'Too early! The fish got scared.', miss: 'Too late – the fish got away!', again: 'One more correct answer and you can cast again.',
-    caught: 'You caught', bigOne: '🏆 What a whopper!', trashT: 'You fished out litter', trashHint: 'Cleaning the water counts too.',
+    howTo: 'ℹ️ How to play',
+    how: ['Pick a place: the sea, a river or a pond. Different fish bite in each place and you can switch at any time.',
+      'Answer questions. Each correct answer is one step towards casting; a wrong one costs you nothing.',
+      'After casting, wait. When the float goes under and “!” appears, tap STRIKE quickly. Too early or too late and the fish gets away.',
+      'Fish sizes are random. Rarer fish and bigger ones score more points. Sometimes you pull out litter – cleaning the water counts too.',
+      'Weather and conditions (storm, fog, current, ice…) change and make fishing harder: longer casting, less time to strike or slower bites.'],
+    rarities: 'Rarity: ',
+    caught: 'You caught', newSp: '✨ NEW SPECIES!', tapOn: 'Tap to continue', r0: 'Common', r1: 'Uncommon', r2: 'Rare', r3: 'Epic', r4: 'Legendary', bigOne: '🏆 What a whopper!', trashT: 'You fished out litter', trashHint: 'Cleaning the water counts too.',
     pts: '+{n} pts', cm: '{n} cm', best: 'Biggest catch', catches: 'Catches: {n}', trashN: 'Litter: {n}',
     correct: 'Correct!', wrong: 'Wrong', solution: 'The answer is: {t}', wait: 'Wait a moment…',
     rank: '{r} of {n}', timeLeft: '{t} left', anglers: '🎣 {n}', record: '🏆 Game record', noRecord: 'Nobody has caught anything yet.',
@@ -165,10 +179,21 @@ function loadQuestion(box, onCorrect, onBlocked) {
 }
 
 /* ---------- 🎣 Rybaření ---------- */
+/** Vysvětlení pravidel pod hrou; jestli je rozbalené, si telefon pamatuje. */
+function howToFish() {
+  let open = true;
+  try { open = localStorage.getItem('kvz-fish-help') !== '0'; } catch { /* soukromé okno */ }
+  const d = el('details', { class: 'mg-help', open }, el('summary', {}, tx('howTo')),
+    el('ol', {}, TX[L()].how.map((t) => el('li', {}, t))),
+    el('div', { class: 'mg-help-rar' }, tx('rarities'), [0, 1, 2, 3, 4].map((r) => el('span', { class: `rar${r}` }, tx(`r${r}`)))));
+  d.addEventListener('toggle', () => { try { localStorage.setItem('kvz-fish-help', d.open ? '1' : '0'); } catch { /* nevadí */ } });
+  return d;
+}
+
 function buildFish() {
   ui.scene = el('div', { class: 'mg-water' });
   ui.panel = el('div', { class: 'mg-panel' });
-  ui.root.append(ui.scene, ui.panel);
+  ui.root.append(ui.scene, ui.panel, howToFish());
 }
 
 /** Vrstvy scény (obloha, břeh, voda s vlnkami a rybami, počasí) – sdílí telefon i projektor. */
@@ -332,6 +357,7 @@ function showResult(last) {
       big ? el('div', { class: 'mg-confetti', 'aria-hidden': 'true' }, [...Array(14)].map((_, k) => el('i', { style: { left: `${4 + k * 7}%`, animationDelay: `${(k % 5) * 0.08}s` } }, ['🎉', '✨', '⭐'][k % 3]))) : null);
     flash(ui.scene, 'splash', 900);
     ui.deps.sfx?.('power');
+    reveal(sp, last, big);
   } else if (last?.type === 'trash') {
     const it = trashOf(last.id);
     flash(ui.scene, 'splash', 900);
@@ -348,7 +374,35 @@ function showResult(last) {
     el('div', { class: 'mg-row muted' }, el('span', {}, tx('catches', { n: i.catches ?? 0 })), el('span', {}, tx('trashN', { n: i.trash ?? 0 })),
       best ? el('span', {}, `${tx('best')}: ${best.ico} ${i.best.cm} cm`) : null));
   clearTimeout(ui.later);
-  ui.later = setTimeout(() => ui?.mode === 'card' && showQuestion(), 2600);
+  ui.later = setTimeout(() => ui?.mode === 'card' && showQuestion(), last?.type === 'catch' ? 4000 : 2600);
+}
+
+/** Vzácnost podle toho, jak často druh bere (w). */
+const rarity = (sp) => (!sp ? 0 : sp.w >= 20 ? 0 : sp.w >= 10 ? 1 : sp.w >= 5 ? 2 : sp.w >= 3 ? 3 : 4);
+
+/** Velké odhalení úlovku přes celou obrazovku: paprsky v barvě vzácnosti, název, velikost, body. */
+function reveal(sp, last, big) {
+  if (!sp) return;
+  ui.seen ||= new Set();
+  const fresh = !ui.seen.has(`${last.water}:${sp.id}`);
+  ui.seen.add(`${last.water}:${sp.id}`);
+  const r = rarity(sp);
+  const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 300); };
+  const ov = el('div', { class: `mg-reveal rar${r}`, role: 'dialog', onclick: close },
+    el('div', { class: 'mg-rays', 'aria-hidden': 'true' }),
+    el('div', { class: 'mg-reveal-card' },
+      el('div', { class: 'mg-rar' }, tx(`r${r}`)),
+      el('div', { class: 'mg-reveal-ico' }, sp.ico),
+      el('small', {}, tx('caught')),
+      el('div', { class: 'mg-reveal-name' }, N(sp.name)),
+      el('div', { class: 'mg-reveal-size' }, `📏 ${tx('cm', { n: last.cm })}`),
+      el('div', { class: 'mg-reveal-pts' }, tx('pts', { n: last.pts })),
+      fresh ? el('div', { class: 'mg-badge' }, tx('newSp')) : null,
+      big ? el('div', { class: 'mg-badge' }, tx('bigOne')) : null,
+      el('small', { class: 'mg-tap' }, tx('tapOn'))));
+  document.body.append(ov);
+  if (r >= 3) navigator.vibrate?.([80, 40, 80, 40, 160]);
+  setTimeout(() => ov.isConnected && close(), 3800);
 }
 
 /* ---------- ☕ Kavárna ---------- */
