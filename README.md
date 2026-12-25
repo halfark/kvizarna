@@ -351,6 +351,7 @@ souboru a časů v `zvuky.json` (pole `file` je název souboru; MP3 i Ogg funguj
 
 ```
 server/index.js      Express, API, nahrávání médií, CSV export
+server/assets.js     skripty a styly pro prohlížeč: zmenšení, komprese, otisk obsahu v adrese
 server/game.js       průběh hry v reálném čase (Socket.IO), bodování
 server/questions.js  formát a validace otázek
 server/auth.js       přihlášení Microsoft (MSAL), role
@@ -380,7 +381,7 @@ Pro věrný import PowerPointu nainstalujte LibreOffice (najde se sám, jinak `S
 
 ## Verze a licence
 
-Aktuální verze je **1.31.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
+Aktuální verze je **1.32.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
 Projekt je pod licencí [MIT](LICENSE).
 
 Ikonky: [Fluent Emoji 3D](https://github.com/microsoft/fluentui-emoji) © Microsoft (MIT) a animované

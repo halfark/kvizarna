@@ -11,6 +11,7 @@ export const db = new DatabaseSync(path.join(config.dataDir, 'kvizarna.db'));
 db.exec(`
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
+PRAGMA synchronous = NORMAL;   -- s WAL bezpečné, zápis nečeká na disk po každé odpovědi
 
 CREATE TABLE IF NOT EXISTS users (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -54,6 +55,9 @@ CREATE TABLE IF NOT EXISTS feedback (
   text       TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS games_host ON games(host_id, started_at);
+CREATE INDEX IF NOT EXISTS games_quiz ON games(quiz_id);
+CREATE INDEX IF NOT EXISTS quizzes_owner ON quizzes(owner_id);
 CREATE INDEX IF NOT EXISTS feedback_quiz ON feedback(quiz_id);
 CREATE INDEX IF NOT EXISTS feedback_game ON feedback(game_id);
 
@@ -81,6 +85,7 @@ export class SqliteStore extends session.Store {
     super();
     this.getStmt = db.prepare('SELECT data, expires FROM sessions WHERE sid = ?');
     this.setStmt = db.prepare('INSERT OR REPLACE INTO sessions (sid, data, expires) VALUES (?, ?, ?)');
+    this.touchStmt = db.prepare('UPDATE sessions SET expires = ? WHERE sid = ?');
     this.delStmt = db.prepare('DELETE FROM sessions WHERE sid = ?');
     setInterval(() => db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now()), 3600_000).unref();
   }
@@ -100,7 +105,15 @@ export class SqliteStore extends session.Store {
   destroy(sid, cb) {
     try { this.delStmt.run(sid); cb?.(null); } catch (e) { cb?.(e); }
   }
-  touch(sid, sess, cb) { this.set(sid, sess, cb); }
+  // Prodloužení platnosti se volá při každém požadavku – zapisuje se nejvýš jednou za hodinu.
+  touch(sid, sess, cb) {
+    try {
+      const expires = this.expiry(sess);
+      const row = this.getStmt.get(sid);
+      if (row && row.expires < expires - 3600_000) this.touchStmt.run(expires, sid);
+      cb?.(null);
+    } catch (e) { cb?.(e); }
+  }
 }
 
 // Migrace: předmět a ročník kvízu (doplněno později).

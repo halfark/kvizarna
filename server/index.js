@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import multer from 'multer';
 import compression from 'compression';
+import { createAssets } from './assets.js';
 import QRCode from 'qrcode';
 import { Server } from 'socket.io';
 import { config, msConfigured } from './config.js';
@@ -51,16 +52,38 @@ const sessionMiddleware = session({
     maxAge: 30 * 86400_000,
   },
 });
-// gzip pro HTML, JS, CSS a JSON – na školní Wi-Fi s třiceti telefony je to znát.
-app.use(compression());
-app.use(sessionMiddleware);
-app.use(express.json({ limit: '2mb' }));
-
+app.disable('x-powered-by');
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
   next();
 });
+
+// ---------- Veřejné soubory ----------
+// Vyřizují se jako první: nepotřebují přihlášení, takže kvůli nim server nečte ani neprodlužuje relaci v databázi.
+const publicDir = path.join(root, '..', 'public');
+const nodeModules = path.join(root, '..', 'node_modules');
+const production = process.env.NODE_ENV === 'production';
+const assets = createAssets({
+  '/js/': path.join(publicDir, 'js'),
+  '/css/': path.join(publicDir, 'css'),
+  '/vendor/three/': path.join(nodeModules, 'three', 'build'),   // 3D Berounská koulovaná, stahuje se jen při této hře
+  '/vendor/socket.io.min.js': path.join(nodeModules, 'socket.io', 'client-dist', 'socket.io.min.js'),
+}, { production });
+app.use(assets.middleware);
+// gzip/brotli pro HTML, JSON a SVG – na školní Wi-Fi s třiceti telefony je to znát.
+app.use(compression());
+// Obrázky, ikony a zvuky se mění výjimečně: den platí bez dotazu, pak se jen ověří ETag.
+for (const dir of ['img', 'icons', 'audio']) app.use(`/${dir}`, express.static(path.join(publicDir, dir), { maxAge: '1d', index: false }));
+// pdf.js vykresluje snímky importovaných prezentací v prohlížeči učitele. Nesmí se držet v cache naslepo:
+// po aktualizaci by prohlížeč mísil staré a nové soubory modulů. S maxAge 0 se jen ověří ETag.
+for (const [url, dir] of [['/vendor/pdfjs', 'legacy/build'], ...['standard_fonts', 'cmaps', 'wasm', 'iccs'].map((d) => [`/vendor/pdfjs/${d}`, d])]) {
+  app.use(url, express.static(path.join(nodeModules, 'pdfjs-dist', dir), { maxAge: 0, index: false }));
+}
+
+app.use(sessionMiddleware);
+app.use(express.json({ limit: '2mb' }));
+
 
 // Aktivita přihlášených (počet připojených uživatelů pro učitele).
 app.use('/api', (req, res, next) => { markSeen(req.session); next(); });
@@ -787,20 +810,11 @@ app.get('/manifest.webmanifest', (req, res) => {
     ],
   }));
 });
-app.get('/sw.js', (req, res, next) => { res.set('Cache-Control', 'no-cache'); next(); });
+app.get('/sw.js', (req, res) => {
+  const sw = assets.serviceWorker(fs.readFileSync(path.join(publicDir, 'sw.js'), 'utf8'), ['/css/app.css', '/vendor/socket.io.min.js', '/js/play.js'], ['/', '/play.html', '/icons/icon-192.png']);
+  res.set('Cache-Control', 'no-cache').type('text/javascript').send(sw);
+});
 
-// pdf.js vykresluje snímky importovaných prezentací v prohlížeči učitele.
-const pdfjsDir = path.join(root, '..', 'node_modules', 'pdfjs-dist');
-for (const [url, dir] of [['/vendor/pdfjs', 'legacy/build'], ...['standard_fonts', 'cmaps', 'wasm', 'iccs'].map((d) => [`/vendor/pdfjs/${d}`, d])]) {
-  app.use(url, express.static(path.join(pdfjsDir, dir), { maxAge: 0, index: false }));
-}
-// Knihovny se nesmí držet v cache naslepo: po aktualizaci by prohlížeč mísil staré a nové soubory modulů
-// (chyba „does not provide an export“). S maxAge 0 se jen ověří ETag – nezměněný soubor se nestahuje znovu.
-
-// three.js pro 3D Berounskou koulovanou (stahuje se jen při této hře).
-app.use('/vendor/three', express.static(path.join(root, '..', 'node_modules', 'three', 'build'), { maxAge: 0, index: false }));
-
-const publicDir = path.join(root, '..', 'public');
 // Verze aplikace z package.json – zobrazuje se na úvodní obrazovce.
 const appVersion = JSON.parse(fs.readFileSync(path.join(root, '..', 'package.json'), 'utf8')).version;
 const escHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -823,11 +837,12 @@ app.get(/^\/(?:[\w-]+(?:\.html)?)?$/, (req, res, next) => {
   let html = htmlCache.get(file);
   if (html === undefined) {
     try { html = fs.readFileSync(file, 'utf8').replaceAll('{{APP_NAME}}', escHtml(config.appName)).replaceAll('{{APP_VERSION}}', escHtml(appVersion))
-      .replaceAll('{{APP_DESCRIPTION}}', escHtml(config.appDescription)).replaceAll('{{PUBLIC_URL}}', escHtml(config.publicUrl)).replaceAll('{{SEO_VERIFY}}', seoVerify); } catch { html = null; }
-    if (process.env.NODE_ENV === 'production') htmlCache.set(file, html);
+      .replaceAll('{{APP_DESCRIPTION}}', escHtml(config.appDescription)).replaceAll('{{PUBLIC_URL}}', escHtml(config.publicUrl)).replaceAll('{{SEO_VERIFY}}', seoVerify);
+      html = assets.html(html); } catch { html = null; }
+    if (production) htmlCache.set(file, html);
   }
   if (html == null) return next();
-  res.type('html').send(html);
+  res.set('Cache-Control', 'no-cache').type('html').send(html);
 });
 app.use(express.static(publicDir, { extensions: ['html'] }));
 app.get('/healthz', (req, res) => res.send('ok'));
@@ -841,13 +856,14 @@ app.use((err, req, res, next) => {
 });
 
 // ---------- Socket.IO ----------
-const io = new Server(server, { maxHttpBufferSize: 64 * 1024 });
+const io = new Server(server, { maxHttpBufferSize: 64 * 1024, serveClient: false });
 io.engine.use(sessionMiddleware);
 createGameServer(io);
 // Začátkem školního roku zůstanou z minulých let jen počty bez jmen (viz /gdpr).
 scheduleAnonymize();
 scheduleBackups();
 startUsageSampler(liveGames);
+if (production) assets.warm();
 
 server.listen(config.port, () => {
   console.log(`${config.appName} běží na ${config.publicUrl} (port ${config.port})`);

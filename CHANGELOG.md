@@ -1,5 +1,15 @@
 # Změny
 
+## 1.32.0 – 2026-12-25
+
+- **Rychlejší načítání**: skripty a styly server jednou zmenší (esbuild) a zabalí, v adrese mají otisk obsahu
+  a telefon si je pamatuje. Moduly se stahují naráz, 3D koulovaná má poloviční velikost.
+- Service worker si seznam souborů a verzi zálohy bere ze serveru, ručně se nic nezvyšuje.
+- Databáze: nové indexy, relace se neprodlužuje zápisem při každém požadavku.
+- **Oprava fotobanky**: přetížené hledání Wikimedie se zopakuje a ohlásí, dřív se na den uložilo „nic nenalezeno“.
+- Aktualizace knihoven (msal-node, MCP SDK, three.js), oprava zranitelnosti v knihovně hono.
+- Test `test/soubory.mjs`.
+
 ## 1.31.0 – 2026-12-25
 
 - **Nový vzhled** celé aplikace včetně her: krajiny na pozadí, plastická tlačítka, ilustrované rybaření a kavárna,

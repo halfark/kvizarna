@@ -17,11 +17,19 @@ const plain = (html, max = 120) => String(html || '').replace(/<[^>]*>/g, ' ')
   .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ')
   .replace(/\s+/g, ' ').trim().slice(0, max);
 
+// Přetížené hledání hlásí Wikimedia s kódem 200 a polem error. Zkusíme to znovu, pak to řekneme učiteli
+// (dřív to vypadalo jako „nic nenalezeno“ a prázdný výsledek se na den zapamatoval).
 async function call(params) {
   const url = `${API}?${new URLSearchParams({ action: 'query', format: 'json', formatversion: '2', ...params })}`;
-  const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(12000) });
-  if (!res.ok) throw new Error(`Wikimedia Commons neodpovídá (${res.status})`);
-  return res.json();
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(12000) });
+    if (!res.ok) throw new Error(`Wikimedia Commons neodpovídá (${res.status})`);
+    const j = await res.json();
+    if (!j.error) return j;
+    const busy = /too-busy|ratelimited|maxlag|readonly/.test(j.error.code || '');
+    if (!busy || attempt >= 2) throw new Error(busy ? 'Hledání na Wikimedia Commons je teď přetížené, zkuste to za chvíli' : 'Wikimedia Commons vrátila chybu, zkuste to prosím znovu');
+    await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+  }
 }
 
 /** Autor z pole Artist. Někdo tam má místo jména poznámku („I would appreciate being notified…“) – pak vezmeme uživatelské jméno z odkazu. */
