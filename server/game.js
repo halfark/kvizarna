@@ -12,9 +12,10 @@ import { createSnow } from './snow.js';
 import { createMinigames, MINI_KINDS } from './minigames.js';
 import { recordGame } from './progress.js';
 import { noteFeedback } from './notices.js';
+import { saveGames, forgetGame, loadGames, shiftTimes } from './livestore.js';
 import { quizLook } from '../public/js/pastel.js';
 
-/** Běžící hry jsou v paměti; výsledky se po skončení zapíší do databáze. */
+/** Běžící hry jsou v paměti (průběžně se ukládají, viz livestore.js); výsledky se po skončení zapíší do databáze. */
 const games = new Map(); // pin -> game
 
 const rid = (n = 12) => crypto.randomBytes(n).toString('base64url');
@@ -324,11 +325,13 @@ export const liveGames = () => games.values();
 export function createGameServer(io) {
   const roomHost = (pin) => `host:${pin}`;
   const roomPlayers = (pin) => `players:${pin}`;
-  const { snowSetup, snowStart, snowStop, snowSpawn, snowHostInfo, snowPlayerInfo, snowHandlers } = createSnow(io, {
+  const dirty = new Set();            // hry změněné od posledního uložení
+  const touch = (g) => { dirty.add(g); };
+  const { snowSetup, snowStart, snowResume, snowStop, snowSpawn, snowHostInfo, snowPlayerInfo, snowHandlers } = createSnow(io, {
     roomHost, roomPlayers, broadcast: (g) => broadcast(g), broadcastSoon: (g) => broadcastSoon(g), end: (g) => end(g),
   });
   // Procvičovací hry bez projektoru (rybaření, kavárna) – stejné rozhraní jako koulovaná.
-  const { miniSetup, miniStart, miniStop, miniSpawn, miniHostInfo, miniPlayerInfo, miniHandlers, miniStats } = createMinigames({
+  const { miniSetup, miniStart, miniResume, miniStop, miniSpawn, miniHostInfo, miniPlayerInfo, miniHandlers, miniStats } = createMinigames({
     broadcast: (g) => broadcast(g), broadcastSoon: (g) => broadcastSoon(g), end: (g) => end(g),
   });
 
@@ -493,6 +496,7 @@ export function createGameServer(io) {
 
   function broadcast(game) {
     game.activity = now();
+    touch(game);
     syncAutoNext(game);
     io.to(roomHost(game.pin)).emit('host:state', hostSnapshot(game));
     for (const p of game.players.values()) {
@@ -592,8 +596,78 @@ export function createGameServer(io) {
     broadcast(game);
     saveResults(game);
     // Po skončení hra ještě 2 hodiny čeká – učitel může se stejnými žáky pokračovat dalším kvízem.
-    game.cleanup = setTimeout(() => { if (games.get(game.pin) === game && game.phase === 'end') games.delete(game.pin); }, 2 * 3600_000);
+    game.endedAt = now();
+    armCleanup(game);
+  }
+  function armCleanup(game) {
+    clearTimeout(game.cleanup);
+    game.cleanup = setTimeout(() => { if (games.get(game.pin) === game && game.phase === 'end') { games.delete(game.pin); dirty.delete(game); forgetGame(game.pin); } },
+      Math.max(0, game.endedAt + 2 * 3600_000 - now()));
     game.cleanup.unref?.();
+  }
+
+  /* ---------- Restart serveru ----------
+     Stav se ukládá do sekundy po každé změně a při řádném vypnutí hned. Po startu se hry obnoví tam, kde byly:
+     čas výpadku se nepočítá a žáci dostanou pár sekund navíc, než se jim telefon znovu připojí. */
+  const GRACE = 5000;                 // o tolik se prodlouží běžící odpočty
+  const WAIT_BACK = 30_000;           // tak dlouho se čeká na návrat žáků (otázka se neukončí dřív, než se vrátí)
+  const TOO_LONG = 30 * 60_000;       // po delším výpadku už hodina skončila – hra se jen uzavře a uloží výsledky
+  let stopped = false;
+  function saveNow() {
+    if (stopped) return;
+    let live = false;
+    for (const g of games.values()) {
+      if (g.phase !== 'end') live = true;
+      if (g.phase === 'play') touch(g);   // koulovaná a hry se mění pořád (pohyb, rozdané otázky)
+    }
+    if (!dirty.size && !live) return;
+    const list = [...dirty].filter((g) => games.get(g.pin) === g);
+    dirty.clear();
+    try { saveGames(list); } catch (e) { list.forEach(touch); console.error('Uložení rozehraných her selhalo:', e.message); }
+  }
+
+  function restore(game, away) {
+    const { phase } = game;
+    if (phase !== 'end' && away > TOO_LONG) {
+      if (phase === 'lobby') return forgetGame(game.pin);
+      if (game.snow) game.snow.loop = null;
+      games.set(game.pin, game);
+      return end(game);
+    }
+    if (phase !== 'end') shiftTimes(game, away + GRACE);
+    games.set(game.pin, game);
+    for (const p of game.players.values()) {
+      if (p.on && phase !== 'end') p.expectedUntil = now() + WAIT_BACK;
+      delete p.on;
+    }
+    game.autoKey = null;
+    if (phase === 'end') return armCleanup(game);
+    if (phase === 'play') return game.snow ? snowResume(game) : miniResume(game);
+    const q = current(game);
+    if (phase === 'question' && q) {
+      game.qStartedAt = Math.min(game.qStartedAt, now());
+      if (game.qEndsAt) {
+        // Nejvýš celý čas otázky – jinak by rychlá odpověď dostala víc než plný počet bodů.
+        game.qEndsAt = Math.min(game.qEndsAt, now() + q.time * 1000);
+        game.timer = setTimeout(() => closeAnswers(game), Math.max(0, game.qEndsAt - now()) + 300);
+      }
+      setTimeout(() => { if (current(game) === q) closeIfAllAnswered(game); }, WAIT_BACK + 100).unref();
+    }
+    syncAutoNext(game);
+  }
+
+  {
+    const { games: saved, aliveAt } = loadGames();
+    const away = Math.max(0, now() - aliveAt);
+    let n = 0;
+    for (const g of saved) {
+      try { restore(g, away); n++; } catch (e) {
+        console.error(`Rozehranou hru ${g.pin} nejde obnovit:`, e);
+        clearTimer(g); games.delete(g.pin); forgetGame(g.pin);
+      }
+    }
+    if (n) console.log(`Obnovené hry po restartu: ${n} (server neběžel ${Math.round(away / 1000)} s)`);
+    setInterval(saveNow, 1000).unref();
   }
 
   /**
@@ -606,6 +680,8 @@ export function createGameServer(io) {
     const players = old.players;
     for (const k of Object.keys(old)) if (k !== 'pending') delete old[k];
     Object.assign(old, fresh, { players });
+    // Zařízení převzal nový žák – původní už v další hře nebude.
+    for (const [id, p] of players) if (p.left) players.delete(id);
     for (const p of players.values()) {
       if (p.kicked) continue;
       Object.assign(p, { score: 0, answers: {}, snow: undefined, mini: undefined, feedback: undefined, reflection: undefined, lastSnap: null, team: null });
@@ -693,7 +769,8 @@ export function createGameServer(io) {
   function closeIfAllAnswered(game) {
     const q = current(game);
     if (game.mode !== 'quiz' || game.manual || game.phase !== 'question' || q.type === 'slide') return;
-    const active = [...game.players.values()].filter((x) => !x.kicked && x.sockets.size);
+    // Po restartu serveru se počítá i s žáky, kteří se teprve vracejí.
+    const active = [...game.players.values()].filter((x) => !x.kicked && (x.sockets.size || x.expectedUntil > now()));
     if (!active.length || !active.every((x) => doneWith(x, q))) return;
     const idx = game.index;
     setTimeout(() => { if (game.index === idx && game.mode === 'quiz') closeAnswers(game); }, 600);
@@ -977,16 +1054,17 @@ export function createGameServer(io) {
       const ip = socketIp(socket);
       if (badPins >= PIN_PER_SOCKET || pinByIp.blocked(ip)) return ack?.({ error: 'Příliš mnoho špatných PINů. Zkus to znovu za pár minut.', code: 'too_many' });
       const game = games.get(String(pin || '').trim());
-      if (!game || game.phase === 'end') {
+      const user = getUser(session);
+      // Návrat po obnovení stránky / výpadku sítě. Do skončené hry se smí vrátit jen ten, kdo v ní byl (učitel může navázat dalším kvízem).
+      const player0 = game && [...game.players.values()].find((p) => (token && p.token === token) || (user && p.userId === user.id));
+      if (!game || (game.phase === 'end' && !player0)) {
         badPins++;
         pinByIp.fail(ip);
         return ack?.({ error: 'Hra s tímto PINem neexistuje.', code: 'not_found' });
       }
-      const user = getUser(session);
       if (game.requireLogin && !user) return ack?.({ error: 'login', loginRequired: true, lang: game.lang });
 
-      // Návrat po obnovení stránky / výpadku sítě.
-      let player = [...game.players.values()].find((p) => (token && p.token === token) || (user && p.userId === user.id));
+      let player = player0;
       if (player?.kicked) return ack?.({ error: 'Byli jste z této hry odebráni.', code: 'kicked', lang: game.lang });
 
       if (!player) {
@@ -1013,11 +1091,19 @@ export function createGameServer(io) {
         socket.leave(roomPlayers(playing.game.pin));
       }
       player.sockets.add(socket.id);
+      delete player.expectedUntil;
+      delete player.left;
       socket.join(roomPlayers(game.pin));
       playing = { game, player };
       ack?.({ ok: true, token: player.token, nick: player.nick, lang: game.lang });
       socket.emit('game:state', playerSnapshot(game, player));
       broadcastSoon(game);
+    });
+
+    // „Začít jako nový žák“ po konci hry (společný tablet): výsledky zůstanou, do navazující hry už žák nepůjde.
+    socket.on('player:leave', (data, ack) => {
+      if (playing?.game.phase === 'end') { playing.player.left = true; touch(playing.game); }
+      ack?.({ ok: true });
     });
 
     socket.on('player:avatar', (avatar) => {
@@ -1062,6 +1148,7 @@ export function createGameServer(io) {
           .run(g.dbId, g.quizId, p.userId || null, p.nick, succ.pct, r.improve, r.unclear, r.question, now());
       }
       ack?.({ ok: true });
+      touch(g);
       socket.emit('game:state', playerSnapshot(g, p));
     });
 
@@ -1218,4 +1305,7 @@ export function createGameServer(io) {
       if (g.phase !== 'end' && now() - g.activity > 6 * 3600_000) end(g);
     }
   }, 600_000).unref();
+
+  /** Řádné vypnutí serveru: uloží všechny hry v přesném stavu. Pak už se nic neukládá (odpojení žáků by stav zkreslilo). */
+  return { stop() { games.forEach(touch); saveNow(); stopped = true; } };
 }

@@ -62,6 +62,18 @@ ok(ans?.ok, 'odpověď v novém kvízu přijata');
 const again = await new Promise((x) => host2.emit('host:create', { quizId: nextQuiz, mode: 'quiz', continuePin: pin }, x));
 ok(again.error, 'běžící hru nejde přepsat dalším kvízem');
 
+// „Začít jako nový žák“ (společný tablet): výsledek zůstane, do další hry původní žák nejde a nový se připojí pod svým jménem.
+await new Promise((x) => ema.emit('player:leave', null, x)); await w(100);
+host2.emit('host:end'); await w(300);
+const left = await new Promise((x) => ema.emit('player:leave', null, x));
+ok(left?.ok && host2.st.players.length === 2, 'po konci hry zůstává výsledek odcházejícího žáka');
+ema.close();
+await new Promise((x) => host2.emit('host:create', { quizId: nextQuiz, mode: 'quiz', continuePin: pin }, x)); await w(400);
+ok(host2.st.players.map((p) => p.nick).join() === 'Ota', `v další hře už původní žák není (${host2.st.players.map((p) => p.nick).join()})`);
+const novy = io(L, { transports: ['websocket'], forceNew: true });
+const nj = await new Promise((x) => novy.emit('player:join', { pin, nick: 'Ema', token: 'Token_novy_abcdefghijklmn' }, x));
+ok(nj.ok && nj.nick === 'Ema', 'nový žák se připojí a může mít i stejné jméno');
+novy.close();
 host2.emit('host:end'); await w(300);
 for (const id of [snowQuiz, nextQuiz]) await j(`/api/quizzes/${id}`, { method: 'DELETE' });
 host.close(); host2.close(); kids.forEach((s) => s.close());

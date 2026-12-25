@@ -60,10 +60,10 @@ export function createMinigames({ broadcast, broadcastSoon, end }) {
       if (m.cast >= fish.need(g, p)) fish.castLine(g, p);
       return {};
     },
-    castLine(g, p) {
+    castLine(g, p, extra = 0) {
       const m = p.mini, c = fish.cond(g, p);
       m.state = 'waiting';
-      m.biteAt = now() + rnd(1500, 4500) * (c.bite || 1);
+      m.biteAt = now() + extra + rnd(1500, 4500) * (c.bite || 1);
       m.biteUntil = m.biteAt + STRIKE_WINDOW * (c.window || 1);
       clearTimeout(m.timer);
       const at = m.biteAt;
@@ -127,6 +127,7 @@ export function createMinigames({ broadcast, broadcastSoon, end }) {
       return changed;
     },
     stop(g) { for (const p of players(g)) clearTimeout(p.mini.timer); },
+    resume(g) { for (const p of players(g)) if (p.mini.state === 'waiting') fish.castLine(g, p, 5000); },
     playerInfo(g, p) {
       const m = p.mini;
       return { water: m.water, cast: m.cast, need: m.water ? fish.need(g, p) : CAST_STEPS, state: m.state, biteAt: m.biteAt, biteUntil: m.biteUntil,
@@ -309,9 +310,18 @@ export function createMinigames({ broadcast, broadcastSoon, end }) {
     g.phase = 'play';
     g.mini.endsAt = now() + g.mini.minutes * 60_000;
     for (const p of g.players.values()) if (!p.kicked && !p.needsNick) miniSpawn(g, p);
-    g.mini.loop = setInterval(() => { if (kindOf(g).tick(g)) broadcastSoon(g); }, 1000);
-    g.timer = setTimeout(() => end(g), g.mini.minutes * 60_000);
+    run(g);
     broadcast(g);
+  }
+  function run(g) {
+    g.mini.loop = setInterval(() => { if (kindOf(g).tick(g)) broadcastSoon(g); }, 1000);
+    clearTimeout(g.timer);
+    g.timer = setTimeout(() => end(g), Math.max(0, g.mini.endsAt - now()));
+  }
+  /** Pokračování po restartu serveru: kdo měl nahozeno, tomu ryba zabere znovu (až se telefon stihne připojit). */
+  function miniResume(g) {
+    kindOf(g).resume?.(g);
+    run(g);
   }
 
   function miniStop(g) {
@@ -383,5 +393,5 @@ export function createMinigames({ broadcast, broadcastSoon, end }) {
 
   const miniStats = (g, p) => (p.mini ? { correct: p.mini.correct, wrong: p.mini.wrong, ...kindOf(g).stats(p.mini) } : undefined);
 
-  return { miniSetup, miniStart, miniStop, miniSpawn, miniHostInfo, miniPlayerInfo, miniHandlers, miniStats };
+  return { miniSetup, miniStart, miniResume, miniStop, miniSpawn, miniHostInfo, miniPlayerInfo, miniHandlers, miniStats };
 }

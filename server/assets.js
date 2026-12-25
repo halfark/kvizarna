@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 
@@ -13,9 +14,10 @@ const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * @param {Record<string, string>} mounts  adresa (složka s lomítkem na konci, nebo jeden soubor) → cesta na disku
- * @param {{ production?: boolean, minify?: boolean }} opts  mimo produkci se hlídá změna souborů a kód se nezmenšuje
+ * @param {{ production?: boolean, minify?: boolean, cacheDir?: string }} opts  mimo produkci se hlídá změna souborů a kód se nezmenšuje;
+ *   cacheDir = složka s hotovými soubory z sestavení (scripts/assets-build.mjs), jméno je otisk obsahu
  */
-export function createAssets(mounts, { production = false, minify = production } = {}) {
+export function createAssets(mounts, { production = false, minify = production, cacheDir = null } = {}) {
   const files = new Map();     // adresa → { url, file, mtime, hash, raw, deps, out }
   let esbuild;
 
@@ -64,11 +66,23 @@ export function createAssets(mounts, { production = false, minify = production }
     }
   }
 
+  function cached(e) {
+    if (!cacheDir || !minify) return null;
+    try {
+      const [plain, br, gz] = ['', '.br', '.gz'].map((x) => fs.readFileSync(path.join(cacheDir, e.hash + x)));
+      return { plain, br, gz };
+    } catch { return null; }
+  }
+
   // Balí se jednou; kdo přijde mezitím, počká na stejný výsledek.
   const output = (e) => (e.out ??= (async () => {
+    const ready = cached(e);
+    if (ready) { e.raw = null; return ready; }
     const plain = await shrink(e);
+    // Nejvyšší stupeň jen při sestavení obrazu (cacheDir se teprve plní); za běhu by zbytečně zatížil server.
+    const quality = !production ? 5 : cacheDir ? 6 : 11;
     const [br, gz] = await Promise.all([
-      brotli(plain, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: production ? 11 : 5, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: plain.length } }),
+      brotli(plain, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: quality, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: plain.length } }),
       gzip(plain, { level: production ? 9 : 6 }),
     ]);
     if (production) e.raw = null;
@@ -139,5 +153,30 @@ export function createAssets(mounts, { production = false, minify = production }
     await esbuild?.stop?.();   // pomocný proces esbuildu už není potřeba
   }
 
-  return { middleware, html, serviceWorker, versioned, warm };
+  /** Uloží hotové soubory do složky (při sestavení obrazu Dockeru), server je pak po startu jen načte. */
+  async function build(dir) {
+    fs.mkdirSync(dir, { recursive: true });
+    const all = list();
+    for (const url of all) {
+      const e = entry(url);
+      const { plain, br, gz } = await output(e);
+      for (const [x, data] of [['', plain], ['.br', br], ['.gz', gz]]) fs.writeFileSync(path.join(dir, e.hash + x), data);
+    }
+    await esbuild?.stop?.();
+    return all.length;
+  }
+
+  return { middleware, html, serviceWorker, versioned, warm, build };
 }
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const ASSETS_DIR = path.join(root, 'assets-cache');
+/** Soubory této aplikace. */
+export const appAssets = ({ production, cacheDir = ASSETS_DIR }) => createAssets({
+  '/js/': path.join(root, 'public', 'js'),
+  '/css/': path.join(root, 'public', 'css'),
+  // 3D Berounská koulovaná, stahuje se jen při této hře. Jen dva potřebné soubory, ne celá knihovna.
+  '/vendor/three/three.module.js': path.join(root, 'node_modules', 'three', 'build', 'three.module.js'),
+  '/vendor/three/three.core.js': path.join(root, 'node_modules', 'three', 'build', 'three.core.js'),
+  '/vendor/socket.io.min.js': path.join(root, 'node_modules', 'socket.io', 'client-dist', 'socket.io.min.js'),
+}, { production, cacheDir });

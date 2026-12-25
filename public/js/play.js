@@ -191,7 +191,7 @@ function openAvatarDialog() {
   dlg.showModal();
 }
 
-socket.on('connect', () => join(joined ? '' : undefined));
+socket.on('connect', () => { checkSent = true; join(joined ? '' : undefined); });
 socket.on('player:kicked', () => { try { localStorage.removeItem(tokenKey); } catch {} joined = false; show(msg('🚪', t('kicked'))); });
 socket.on('disconnect', () => { joining = false; toast(t('disconnected'), true); });
 
@@ -199,6 +199,7 @@ socket.on('game:state', (s) => {
   clock.sync(s.serverNow);
   if (s.lang && s.lang !== lang()) { setLang(s.lang); lastKey = ''; }
   state = s;
+  if (checkSent) { checkSent = false; resend(s); }
   applyTheme(s.theme, s.look);
   preloadImage(s.nextImage);
   if (s.avatar) myAvatar = s.avatar;
@@ -238,11 +239,23 @@ let editing = false;  // žák mění už odeslanou odpověď
 const unlockAnswer = () => { for (const n of mine?.nodes || []) for (const x of [n, ...n.querySelectorAll('.mq-locked, .mo-locked')]) { x.classList.remove('mq-locked', 'mo-locked'); x.inert = false; } };
 const sameQuestion = (s) => mine && mine.index === s.index && mine.id === s.question?.id;
 
-function sendAnswer(answer) {
+// Odpověď, kterou server ještě nepotvrdil. Když mezitím vypadne spojení (nebo se restartuje server), pošle se po návratu znovu.
+let unconfirmed = null;   // { sent, change }
+let checkSent = false;
+function resend(s) {
+  const u = unconfirmed;
+  unconfirmed = null;
+  if (!u) return;
+  if (s.phase === 'question' && sameQuestion(s) && mine === u.sent && (u.change ? s.canChange : !s.answered)) sendAnswer(u.sent.answer, u.change);
+}
+
+function sendAnswer(answer, change = editing) {
   const sent = mine;
-  if (sent) sent.answer = answer;
+  if (sent) { sent.answer = answer; unconfirmed = { sent, change }; }
   editing = false;
+  if (sent && !socket.connected) return toast(t('sendLater'));
   socket.emit('player:answer', answer, (res) => {
+    if (unconfirmed?.sent === sent) unconfirmed = null;
     if (res?.ok) return;
     toast(t('sendFailed'), true);
     if (mine === sent) unlockAnswer();   // ať to žák může zkusit znovu
@@ -754,6 +767,29 @@ function resultView(s) {
   return [el('div', { class: 'result-bad big-msg compact' }, el('span', { class: 'icon' }, '😬'), t('res.wrong'), rank), review];
 }
 
+/** Společný tablet: zapomene přezdívku, avatara i klíč ke hře (a odhlásí školní účet), další žák začíná od zadání PINu. */
+function newPupilDialog(s) {
+  const dlg = el('dialog', { class: 'av-dlg' },
+    el('h2', {}, t('new.title')),
+    el('p', {}, t(s.scored ? 'new.info' : 'new.infoPlain', { nick: s.nick }), s.account ? ` ${t('new.logout')}` : ''),
+    el('div', { class: 'row', style: { justifyContent: 'flex-end', marginTop: '1em' } },
+      el('button', { class: 'btn secondary', type: 'button', onclick: () => dlg.close() }, t('new.cancel')),
+      el('button', { class: 'btn', type: 'button', onclick: (e) => {
+        e.currentTarget.disabled = true;
+        const go = () => {
+          try {
+            for (const k of Object.keys(localStorage)) if (/^kvz:(\d{6}|nick|avatar|a11y|qzoom)$/.test(k)) localStorage.removeItem(k);
+          } catch {}
+          location.replace(s.account ? '/auth/logout' : '/');
+        };
+        // Server žáka vyřadí z případné další hry pod stejným PINem. Bez spojení se nečeká.
+        socket.timeout(1000).emit('player:leave', null, go);
+      } }, t('new.go'))));
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
 function endView(s) {
   const me = el('div', { class: 'av-big' }, avatarEl(s.avatar, '100%', { anim: true }));
   // Učitel může pokračovat další aktivitou pod stejným PINem – žák pak rovnou naskočí do čekárny.
@@ -762,7 +798,8 @@ function endView(s) {
   const progress = s.account ? el('a', { class: 'btn secondary', href: '/pokrok', target: '_blank', style: { marginTop: '.6em' } }, t('end.progress')) : null;
   // Pod 90 % se žák nejdřív zamyslí nad sebou (sebehodnocení pro učitele), teprve pak hodnotí kvíz.
   const fbCard = s.feedback ? (s.feedback.sent ? el('div', { class: 'card fb-card' }, el('b', {}, t('fb.thanks'))) : feedbackForm()) : null;
-  const fb = [progress, s.reflect && !s.reflect.done ? reflectionForm(s.reflect) : fbCard, stay];
+  const fb = [progress, s.reflect && !s.reflect.done ? reflectionForm(s.reflect) : fbCard, stay,
+    el('button', { class: 'btn secondary new-pupil', type: 'button', onclick: () => newPupilDialog(s) }, t('new.btn'))];
   if (!s.scored) return el('div', { class: 'lobby-me' }, me, msg('👋', t('end'), t('end.thanks')), fb);
   const mineTeam = s.teamRanking?.find((x) => x.id === s.team);
   const teamBox = mineTeam ? el('div', { class: 'card center', style: { width: '100%', borderTop: `8px solid ${TEAMS[s.team].color}` } },

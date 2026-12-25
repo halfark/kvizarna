@@ -1,5 +1,16 @@
 # Změny
 
+## 1.33.0 – 2026-12-25
+
+- **Hra přežije restart serveru**: rozehrané hry se průběžně ukládají a po restartu, nasazení nové verze i pádu pokračují
+  ve stejné otázce. Čas výpadku se nepočítá. Po výpadku delším než 30 minut se hra uzavře a výsledky se uloží.
+- Odpověď odeslaná během výpadku se po obnovení spojení pošle sama.
+- **Začít jako nový žák**: tlačítko po konci hry pro společné tablety. Zařízení zapomene přezdívku a avatara a odhlásí
+  školní účet, výsledek zůstane učiteli.
+- Žák, kterému vypadlo spojení až po konci hry, se může vrátit a pokračovat dalším kvízem.
+- Skripty a styly se připraví už při sestavení obrazu Dockeru, server po startu nezatěžují.
+- Test `test/restart.mjs`.
+
 ## 1.32.0 – 2026-12-25
 
 - **Rychlejší načítání**: skripty a styly server jednou zmenší (esbuild) a zabalí, v adrese mají otisk obsahu

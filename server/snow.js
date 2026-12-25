@@ -106,9 +106,19 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
     s.endsAt = now() + s.minutes * 60_000;
     for (const p of g.players.values()) if (!p.kicked && !p.needsNick) snowSpawn(g, p);
     sendRoster(g);
-    s.loop = setInterval(() => step(g), TICK_MS);
-    g.timer = setTimeout(() => end(g), s.minutes * 60_000);
+    run(g);
     broadcast(g);
+  }
+  function run(g) {
+    g.snow.loop = setInterval(() => step(g), TICK_MS);
+    clearTimeout(g.timer);
+    g.timer = setTimeout(() => end(g), Math.max(0, g.snow.endsAt - now()));
+  }
+  /** Pokračování po restartu serveru: letící koule zmizely, vracející se hráče chvíli chrání štít. */
+  function snowResume(g) {
+    for (const b of g.snow.bodies.values()) { b.shieldUntil = now() + 5000 + SPAWN_SHIELD_MS; b.lastMove = now(); b.lastMsg = 0; }
+    g.snow.rosterDirty = true;
+    run(g);
   }
 
   function snowStop(g) {
@@ -435,5 +445,5 @@ export function createSnow(io, { roomHost, roomPlayers, broadcast, broadcastSoon
     };
   }
 
-  return { snowSetup, snowStart, snowStop, snowSpawn, snowHostInfo, snowPlayerInfo, snowHandlers };
+  return { snowSetup, snowStart, snowResume, snowStop, snowSpawn, snowHostInfo, snowPlayerInfo, snowHandlers };
 }

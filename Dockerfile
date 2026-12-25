@@ -16,6 +16,8 @@ COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY server ./server
 COPY public ./public
+COPY scripts/assets-build.mjs ./scripts/
+RUN node scripts/assets-build.mjs
 ENV DATA_DIR=/data PORT=3000
 RUN mkdir -p /data && chown node:node /data
 VOLUME /data

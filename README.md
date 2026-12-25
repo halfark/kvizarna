@@ -194,6 +194,9 @@ location / {
 
 Data (databáze SQLite a nahraná média) jsou ve složce `./data` – tu zálohujte.
 
+**Restart za provozu:** rozehrané hry se průběžně ukládají a po restartu nebo nasazení nové verze pokračují ve stejné otázce;
+telefony i projektor se připojí samy a čas výpadku se nepočítá. Po výpadku delším než 30 minut se hra uzavře a výsledky se uloží.
+
 Obraz obsahuje LibreOffice pro import prezentací z PowerPointu (obraz je kvůli tomu o několik set MB větší).
 Bez něj sestavte s `--build-arg LIBREOFFICE=false` (v Coolify: *Build Variables*) – import PDF funguje i tak.
 Prezentace se nahrávají do `MAX_IMPORT_MB` (výchozí 100 MB); u nginx zvyšte `client_max_body_size` na stejnou hodnotu.
@@ -352,6 +355,7 @@ souboru a časů v `zvuky.json` (pole `file` je název souboru; MP3 i Ogg funguj
 ```
 server/index.js      Express, API, nahrávání médií, CSV export
 server/assets.js     skripty a styly pro prohlížeč: zmenšení, komprese, otisk obsahu v adrese
+server/livestore.js  průběžné ukládání rozehraných her a jejich obnova po restartu
 server/game.js       průběh hry v reálném čase (Socket.IO), bodování
 server/questions.js  formát a validace otázek
 server/auth.js       přihlášení Microsoft (MSAL), role
@@ -381,7 +385,7 @@ Pro věrný import PowerPointu nainstalujte LibreOffice (najde se sám, jinak `S
 
 ## Verze a licence
 
-Aktuální verze je **1.32.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
+Aktuální verze je **1.33.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
 Projekt je pod licencí [MIT](LICENSE).
 
 Ikonky: [Fluent Emoji 3D](https://github.com/microsoft/fluentui-emoji) © Microsoft (MIT) a animované

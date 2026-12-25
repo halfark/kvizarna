@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import multer from 'multer';
 import compression from 'compression';
-import { createAssets } from './assets.js';
+import { appAssets } from './assets.js';
 import QRCode from 'qrcode';
 import { Server } from 'socket.io';
 import { config, msConfigured } from './config.js';
@@ -64,12 +64,7 @@ app.use((req, res, next) => {
 const publicDir = path.join(root, '..', 'public');
 const nodeModules = path.join(root, '..', 'node_modules');
 const production = process.env.NODE_ENV === 'production';
-const assets = createAssets({
-  '/js/': path.join(publicDir, 'js'),
-  '/css/': path.join(publicDir, 'css'),
-  '/vendor/three/': path.join(nodeModules, 'three', 'build'),   // 3D Berounská koulovaná, stahuje se jen při této hře
-  '/vendor/socket.io.min.js': path.join(nodeModules, 'socket.io', 'client-dist', 'socket.io.min.js'),
-}, { production });
+const assets = appAssets({ production });
 app.use(assets.middleware);
 // gzip/brotli pro HTML, JSON a SVG – na školní Wi-Fi s třiceti telefony je to znát.
 app.use(compression());
@@ -858,12 +853,21 @@ app.use((err, req, res, next) => {
 // ---------- Socket.IO ----------
 const io = new Server(server, { maxHttpBufferSize: 64 * 1024, serveClient: false });
 io.engine.use(sessionMiddleware);
-createGameServer(io);
+const gameServer = createGameServer(io);
 // Začátkem školního roku zůstanou z minulých let jen počty bez jmen (viz /gdpr).
 scheduleAnonymize();
 scheduleBackups();
 startUsageSampler(liveGames);
 if (production) assets.warm();
+
+// Vypnutí nebo nasazení nové verze (docker stop, Coolify Redeploy): rozehrané hry se uloží a po startu pokračují.
+for (const signal of ['SIGTERM', 'SIGINT']) {
+  process.once(signal, () => {
+    console.log('Server se vypíná, ukládají se rozehrané hry…');
+    try { gameServer.stop(); db.close(); } catch (e) { console.error('Uložení při vypnutí selhalo:', e); }
+    process.exit(0);
+  });
+}
 
 server.listen(config.port, () => {
   console.log(`${config.appName} běží na ${config.publicUrl} (port ${config.port})`);

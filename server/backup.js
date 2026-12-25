@@ -35,7 +35,7 @@ export function backupNow({ manual = false } = {}) {
   db.exec(`VACUUM INTO '${tmp.replaceAll("'", "''")}'`);
   const copy = new DatabaseSync(tmp);
   try {
-    copy.exec('DELETE FROM sessions');
+    copy.exec('DELETE FROM sessions; DELETE FROM live_games;');
     copy.exec('VACUUM');
   } finally { copy.close(); }
   fs.renameSync(tmp, final);
