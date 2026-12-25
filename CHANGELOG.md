@@ -1,5 +1,9 @@
 # Změny
 
+## 1.33.1 – 2026-12-26
+
+- U čísla verze na úvodní stránce je datum vydání (`versionDate` v `package.json`, mění se spolu s verzí).
+
 ## 1.33.0 – 2026-12-25
 
 - **Hra přežije restart serveru**: rozehrané hry se průběžně ukládají a po restartu, nasazení nové verze i pádu pokračují

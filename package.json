@@ -1,6 +1,7 @@
 {
   "name": "kvizarna",
-  "version": "1.33.0",
+  "version": "1.33.1",
+  "versionDate": "2026-12-26",
   "description": "Školní kvízová a prezentační aplikace – živé kvízy, QR připojení, Microsoft přihlášení, AI otázky",
   "type": "module",
   "main": "server/index.js",

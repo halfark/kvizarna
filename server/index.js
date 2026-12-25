@@ -811,7 +811,8 @@ app.get('/sw.js', (req, res) => {
 });
 
 // Verze aplikace z package.json – zobrazuje se na úvodní obrazovce.
-const appVersion = JSON.parse(fs.readFileSync(path.join(root, '..', 'package.json'), 'utf8')).version;
+const { version: appVersion, versionDate = '' } = JSON.parse(fs.readFileSync(path.join(root, '..', 'package.json'), 'utf8'));
+const appVersionDate = versionDate.split('-').reverse().map(Number).join('. ');
 const escHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const htmlCache = new Map();
 // Krátký odkaz do hry: /123456 → připojení s vyplněným PINem (stačí poslat odkaz, nic se neopisuje).
@@ -831,7 +832,7 @@ app.get(/^\/(?:[\w-]+(?:\.html)?)?$/, (req, res, next) => {
   const file = path.join(publicDir, `${name}.html`);
   let html = htmlCache.get(file);
   if (html === undefined) {
-    try { html = fs.readFileSync(file, 'utf8').replaceAll('{{APP_NAME}}', escHtml(config.appName)).replaceAll('{{APP_VERSION}}', escHtml(appVersion))
+    try { html = fs.readFileSync(file, 'utf8').replaceAll('{{APP_NAME}}', escHtml(config.appName)).replaceAll('{{APP_VERSION}}', escHtml(appVersion)).replaceAll('{{APP_VERSION_DATE}}', escHtml(appVersionDate))
       .replaceAll('{{APP_DESCRIPTION}}', escHtml(config.appDescription)).replaceAll('{{PUBLIC_URL}}', escHtml(config.publicUrl)).replaceAll('{{SEO_VERIFY}}', seoVerify);
       html = assets.html(html); } catch { html = null; }
     if (production) htmlCache.set(file, html);
