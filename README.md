@@ -380,7 +380,7 @@ Pro věrný import PowerPointu nainstalujte LibreOffice (najde se sám, jinak `S
 
 ## Verze a licence
 
-Aktuální verze je **1.30.1**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
+Aktuální verze je **1.31.0**, přehled změn je v [CHANGELOG.md](CHANGELOG.md).
 Projekt je pod licencí [MIT](LICENSE).
 
 Ikonky: [Fluent Emoji 3D](https://github.com/microsoft/fluentui-emoji) © Microsoft (MIT) a animované

@@ -1482,7 +1482,7 @@ body:has(.mg) .theme-deco { display: none; }
 .mq { display: flex; flex-direction: column; gap: .7em; align-items: stretch; }
 .mq-field { display: flex; align-items: center; gap: .5em; }
 .mq-input { font-size: 1.5em !important; font-weight: 700; text-align: center; flex: 1; min-width: 0; }
-.mq-unit { font-size: 1.4em; font-weight: 800; color: var(--ink, #1d2b4f); }
+.mq-unit { font-size: 1.4em; font-weight: 800; color: inherit; }
 .mq-keys { display: flex; flex-wrap: wrap; gap: .4em; justify-content: center; margin-top: .5em; }
 .mq-key { min-width: 2.9em; min-height: 2.9em; border: 0; border-radius: 12px; background: #fff; color: #1d2b4f; font-size: 1.15em; font-weight: 800;
   box-shadow: 0 3px 0 rgba(0,0,0,.18); cursor: pointer; touch-action: manipulation; }
@@ -1688,3 +1688,313 @@ select.mo-gap { padding-right: 1.4em; }
 :is(body.host, body.player) .muted:not(:where(.card, .mg-help, .mg-card, .mg-reveal-card, .modal, dialog, .mg-shop, .mg-order, .mg-up, .mg-rival, .qa-item, .post, .answer, input, textarea) .muted) {
   color: inherit; opacity: .85;
 }
+
+/* =====================================================================
+   VZHLED 2 – společná „hmatová“ vrstva celé aplikace
+   Tlačítka, odpovědi a karty mají pevnou spodní hranu (--edge) jako hrací žetony,
+   dole na obrazovce je krajina podle motivu (public/img/krajina, jednobarevná maska).
+   ===================================================================== */
+:root {
+  --radius: 18px; --bg: #f1effa; --border: #ddd8ef;
+  --edge: rgba(20, 8, 70, .24);
+  --shadow: 0 1px 0 rgba(40, 25, 110, .06), 0 8px 24px -8px rgba(50, 30, 130, .18);
+  --sun: #ffd34d; --sun-ink: #3c2a00;
+}
+h1, h2, h3 { font-weight: 800; letter-spacing: -.012em; text-wrap: balance; }
+input, select, textarea { border-width: 2px; border-radius: 12px; }
+:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+
+/* Tlačítka */
+.btn { border-radius: 14px; font-weight: 700; box-shadow: inset 0 -.2em 0 var(--edge); padding-bottom: .72em; transition: transform .08s, box-shadow .08s, background .15s; }
+.btn.small { border-radius: 11px; padding-bottom: .45em; }
+.btn.big { border-radius: 18px; padding-bottom: .9em; font-weight: 800; }
+.btn:active:not(:disabled) { transform: translateY(2px); box-shadow: inset 0 -.06em 0 var(--edge); }
+.btn.secondary, .btn.danger { --edge: rgba(60, 40, 160, .13); }
+.btn.ghost { box-shadow: none; }
+.btn:disabled { box-shadow: none; }
+
+/* Záhlaví a karty stránek učitele a žáka */
+.topbar { border-bottom: 0; box-shadow: 0 1px 0 var(--border), 0 6px 20px -14px rgba(40, 20, 120, .5); }
+.topbar .logo { display: inline-flex; align-items: center; gap: .5em; letter-spacing: -.02em; }
+.topbar .logo::before { content: ''; width: 1.9em; height: 1.9em; flex: none; border-radius: 50%; background: #fff url(/img/logo-skoly.jpg) center / 92% no-repeat; box-shadow: 0 0 0 2px var(--border); }
+.tabs { gap: .35em; }
+.tabs button { padding: .55em 1.1em; }
+.tabs button.active { box-shadow: inset 0 -.18em 0 var(--edge); }
+@media (hover: hover) { .tabs button:not(.active):hover { background: color-mix(in srgb, var(--brand) 10%, transparent); color: var(--text); } }
+.folder { border-radius: 11px; } .folder.active { box-shadow: inset 0 -.18em 0 var(--edge); }
+.badge { padding: .2em .7em; }
+dialog { border-radius: 24px; }
+
+/* Karta kvízu: barevné záhlaví se vzorem kvízu */
+.quiz-card.pastel-tint { padding-top: 5.1em; background: var(--surface); border: 0; box-shadow: var(--shadow), inset 0 0 0 1.5px oklch(86% 0.06 var(--ph)); transition: transform .18s cubic-bezier(.2,.9,.3,1.3), box-shadow .18s; }
+.quiz-card.pastel-tint::before {
+  inset: 0 0 auto 0; right: 0; top: 0; height: 4.1rem; font-size: 1em; transform: none; opacity: 1; overflow: hidden; border-radius: var(--radius) var(--radius) 0 0;
+  background: url(/img/krajina/mesto.svg) 60% 100% / auto 128% no-repeat, linear-gradient(120deg, oklch(80% 0.12 var(--ph)), oklch(86% 0.1 calc(var(--ph) + 40)));
+  background-blend-mode: soft-light; color: #fff; display: flex; align-items: center; justify-content: flex-end; padding: 0 .55em .15em; letter-spacing: .12em; font-size: 1.9rem; text-shadow: 0 2px 0 oklch(55% 0.13 var(--ph) / .35);
+}
+@media (hover: hover) { .quiz-card.pastel-tint:hover { transform: translateY(-3px); box-shadow: 0 16px 34px -14px oklch(45% 0.14 var(--ph) / .55), inset 0 0 0 1.5px oklch(78% 0.1 var(--ph)); } }
+.quiz-card h3 { font-size: 1.22em; }
+.quiz-card.pastel-tint .badge { background: oklch(94% 0.04 var(--ph)); }
+html[data-dark="1"] .quiz-card.pastel-tint { background: var(--surface); box-shadow: var(--shadow), inset 0 0 0 1.5px oklch(38% 0.06 var(--ph)); }
+html[data-dark="1"] .quiz-card.pastel-tint::before { opacity: 1; color: oklch(88% 0.07 var(--ph)); text-shadow: none;
+  background: url(/img/krajina/mesto.svg) 60% 100% / auto 128% no-repeat, linear-gradient(120deg, oklch(42% 0.1 var(--ph)), oklch(36% 0.09 calc(var(--ph) + 40))); background-blend-mode: multiply; }
+
+/* Editor */
+.q-item { border-radius: 13px; border-color: transparent; box-shadow: inset 0 0 0 1px var(--border); padding: .65em .75em; }
+.q-item.active { background: color-mix(in srgb, var(--brand) 9%, var(--surface)); box-shadow: none; }
+.type-picker button { border-radius: 16px; transition: transform .15s, border-color .15s; }
+@media (hover: hover) { .type-picker button:hover { transform: translateY(-2px); } }
+.type-picker .ico { font-size: 2em; }
+
+/* Krajina dole – jen maska v barvě motivu, nic se nehýbe, nezatěžuje telefon */
+body:is(.host, .player)::before { content: ''; position: fixed; left: 0; right: 0; bottom: 0; height: clamp(110px, 25vh, 240px); z-index: 0; pointer-events: none;
+  background: var(--land-c, rgba(18, 6, 90, .42)); -webkit-mask: var(--land, url(/img/krajina/mesto.svg)) 50% 100% / cover no-repeat; mask: var(--land, url(/img/krajina/mesto.svg)) 50% 100% / cover no-repeat; }
+.host-screen, .player-screen { position: relative; z-index: 1; }
+body[data-theme=zima] { --land: url(/img/krajina/les.svg); --land-c: rgba(4, 30, 66, .5); }
+body[data-theme=les] { --land: url(/img/krajina/les.svg); --land-c: rgba(3, 28, 14, .55); }
+body[data-theme=vanoce] { --land: url(/img/krajina/les.svg); --land-c: rgba(2, 20, 14, .55); }
+body[data-theme=podzim] { --land: url(/img/krajina/sad.svg); --land-c: rgba(62, 18, 2, .48); }
+body[data-theme=more] { --land: url(/img/krajina/dno-more.svg); --land-c: rgba(1, 28, 48, .5); }
+body[data-theme=vesmir] { --land: url(/img/krajina/planeta.svg); --land-c: rgba(96, 74, 196, .38); }
+body[data-theme=pastel] { --land-c: oklch(80% 0.1 calc(var(--ph) + 12) / .55); }
+body:has(.snow-stage, .slide-full)::before { display: none; }
+
+/* Úvodní obrazovka: kdo má PIN, je za dvě vteřiny ve hře */
+.join-box { width: 100%; max-width: 440px; }
+.join-box h1 { font-weight: 900; line-height: 1.08; }
+.join-box > .card, .player-body > .card { border-radius: 24px; }
+.join-box > form.card { padding: 1em; box-shadow: inset 0 -6px 0 #e2dcf7, 0 22px 50px -18px rgba(10, 0, 70, .6); padding-bottom: 1.35em; }
+#joinForm #pin { font-size: 2.1em; font-weight: 900; letter-spacing: .14em; text-indent: .14em; padding: .35em .2em; border-radius: 16px; background: #f4f1ff; border-color: transparent; font-variant-numeric: tabular-nums; }
+#joinForm #pin::placeholder { letter-spacing: .02em; color: #6b6880; font-weight: 800; }
+#joinForm .btn { background: var(--sun); color: var(--sun-ink); --edge: rgba(130, 80, 0, .34); }
+@media (hover: hover) { #joinForm .btn:hover { background: #ffdc70; } }
+
+/* Projektor a telefon: otázka a odpovědi */
+.host-q { border-radius: 22px; box-shadow: inset 0 -6px 0 rgba(40, 20, 120, .1), 0 14px 34px -16px rgba(10, 0, 60, .5); padding-bottom: .75em; letter-spacing: -.012em; }
+.answer { border-radius: 18px; box-shadow: inset 0 -7px 0 rgba(0, 0, 0, .2), 0 8px 18px -10px rgba(0, 0, 0, .5); padding-bottom: 1.15em; transition: transform .09s, box-shadow .09s; }
+.answer .shape { filter: drop-shadow(0 3px 0 rgba(0, 0, 0, .16)); }
+.player .answer:active:not(:disabled) { transform: translateY(4px) scale(.985); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .2); }
+.answer.dim { box-shadow: none; }
+[data-theme=pastel] .answer:not(.dim) { box-shadow: inset 0 -7px 0 oklch(29% 0.07 var(--ph) / .13), 0 8px 18px -12px oklch(29% 0.07 var(--ph) / .5); }
+.pill, .join-pill { box-shadow: 0 4px 12px -6px rgba(10, 0, 60, .4); }
+.lobby .qr { border-radius: 26px; box-shadow: inset 0 -7px 0 #e2dcf7, 0 14px 24px -16px rgba(10, 0, 60, .6); padding: 1em 1em 1.3em; transition: transform .2s; }
+@media (hover: hover) { .lobby .qr:hover { transform: rotate(-1.2deg) scale(1.015); } }
+.lobby .pin-big { display: inline-block; width: fit-content; background: #fff; color: #1d1b2e; border-radius: 26px; padding: .1em .3em .2em .36em; margin: .1em 0; box-shadow: inset 0 -9px 0 var(--sun), 0 20px 44px -20px rgba(10, 0, 60, .6); font-size: clamp(2.8em, 8vw, 6.2em); }
+.leaderboard .lrow, .team-row { border-radius: 16px; box-shadow: inset 0 -5px 0 rgba(40, 20, 120, .1); padding-bottom: .85em; }
+.podium-step { border-radius: 20px 20px 0 0; box-shadow: inset 0 7px 0 rgba(255, 255, 255, .55), inset 0 -40px 40px -30px rgba(40, 20, 120, .18); padding-top: .8em; }
+.p1 .podium-step { background: linear-gradient(#ffe07a, #ffc62b); }
+.result-ok, .result-bad, .result-neutral { border-radius: 26px; box-shadow: inset 0 -8px 0 rgba(0, 0, 0, .16), 0 20px 44px -22px rgba(0, 0, 0, .6); padding-bottom: 1.8em; }
+.big-msg .icon { animation: v2-pop .5s cubic-bezier(.2, .9, .3, 1.5) both; }
+@keyframes v2-pop { from { transform: scale(.4) rotate(-12deg); opacity: 0; } }
+.order-item, .match-item { border-radius: 15px; box-shadow: inset 0 -4px 0 rgba(40, 20, 120, .09); }
+.stat-tile { border-radius: 18px; }
+
+/* ---------- Rybaření ---------- */
+.mg-water { height: min(236px, 30dvh); border-radius: 24px; box-shadow: 0 0 0 4px rgba(255, 255, 255, .85), 0 16px 30px -14px rgba(10, 40, 90, .6); }
+.mg-sky { background: url(/img/krajina/breh-pond.svg) 50% 100% / cover no-repeat, linear-gradient(var(--sky1), var(--sky2)); }
+.mg-water[data-water=sea] .mg-sky { background-image: url(/img/krajina/breh-sea.svg), linear-gradient(var(--sky1), var(--sky2)); }
+.mg-water[data-water=river] .mg-sky { background-image: url(/img/krajina/breh-river.svg), linear-gradient(var(--sky1), var(--sky2)); }
+.mg-sun { right: 46%; top: 6%; } .mg-host-water .mg-sun { font-size: 1.3em; }
+.mg-sea { background: url(/img/krajina/dno.svg) 50% 100% / 100% 46% no-repeat,
+  linear-gradient(102deg, transparent 20%, rgba(255,255,255,.13) 21% 27%, transparent 30% 44%, rgba(255,255,255,.1) 45% 54%, transparent 57% 70%, rgba(255,255,255,.08) 71% 75%, transparent 77%),
+  linear-gradient(var(--sea1), var(--sea2)); }
+.mg-swim { opacity: .8; filter: saturate(.75) brightness(.86); }
+.mg-rod .rod { stroke-width: 5; }
+.mg-bob { width: 22px; height: 27px; left: -11px; top: -15px; }
+.mg-cast { background: rgba(6, 26, 56, .55); width: fit-content; margin: 0 auto; border-radius: 999px; padding: .25em .9em; bottom: .6em; }
+.mg-waters { gap: .6em; }
+.mg-water-btn { --s1: #8fd0ff; --s2: #d8f1ff; padding: 5.3em .3em .9em; border: 0; border-radius: 20px; gap: .35em; justify-content: flex-start; box-shadow: inset 0 -6px 0 rgba(0, 0, 0, .22), 0 10px 20px -12px rgba(0, 0, 0, .6); transition: transform .1s; }
+.mg-water-btn .ico { display: none; }
+.mg-water-btn b { font-size: 1.12em; font-weight: 900; }
+.mg-water-btn.w-sea { background: url(/img/krajina/breh-sea.svg) 8% 0 / auto 4.6em no-repeat, linear-gradient(var(--s1), var(--s2)) 0 0 / 100% 4.6em no-repeat, #1a5fa8; }
+.mg-water-btn.w-river { --s1: #9fd9e0; --s2: #e4f7f2; background: url(/img/krajina/breh-river.svg) 22% 0 / auto 4.6em no-repeat, linear-gradient(var(--s1), var(--s2)) 0 0 / 100% 4.6em no-repeat, #2c7182; }
+.mg-water-btn.w-pond { --s1: #b9e3f0; --s2: #eef8d9; background: url(/img/krajina/breh-pond.svg) 78% 0 / auto 4.6em no-repeat, linear-gradient(var(--s1), var(--s2)) 0 0 / 100% 4.6em no-repeat, #3f6e4b; }
+.mg-water-btn:active { transform: translateY(3px); }
+.mg-strike { border-radius: 26px; }
+.mg-strike.hot { background: radial-gradient(circle at 50% 40%, #f4563c, #c92f1a); border-color: #fff; box-shadow: 0 0 0 6px rgba(232, 69, 44, .45), inset 0 -9px 0 rgba(0, 0, 0, .2); }
+.mg-card, .mg-help { border-radius: 22px; }
+
+/* ---------- Kavárna ---------- */
+.mg-shop { background: #f6e3c5 url(/img/krajina/kavarna.svg) 50% 100% / cover no-repeat; border-radius: 24px; min-height: 13.2em; display: flex; flex-direction: column; justify-content: space-between; padding: 2.1em .8em 0; box-shadow: 0 0 0 4px rgba(255, 255, 255, .85), 0 16px 30px -14px rgba(90, 50, 20, .6); }
+.mg-awning { height: 1.8em; filter: drop-shadow(0 3px 2px rgba(80, 30, 10, .35)); }
+.mg-sign { align-self: center; justify-content: center; background: #33463d; color: #fff; border: 4px solid #8a5a33; border-radius: 12px; padding: .2em .7em; max-width: 100%; }
+.mg-openSign { background: #1f7a40; } .mg-openSign.closed { background: #c4321c; }
+.mg-counter { font-size: 1.9em; margin: 0 -.45em; padding: 0 .5em .12em; border-bottom: 0; position: relative; z-index: 1; min-height: 2em; }
+.mg-counter::after { content: ''; position: absolute; z-index: -1; left: 0; right: 0; bottom: 0; height: .62em; background: linear-gradient(#c98d55 0 28%, #7a4a2a 28%); }
+.mg-machine small { bottom: auto; top: -1.4em; }
+.mg-guest { filter: drop-shadow(0 3px 2px rgba(60, 30, 10, .3)); }
+.mg-bubble { font-size: .62em; top: -.9em; right: -.65em; padding: .12em .28em; }
+.mg-tab { border-radius: 14px; box-shadow: inset 0 -4px 0 rgba(40, 20, 120, .1); border-color: transparent; padding-bottom: .6em; }
+.mg-tab.on { box-shadow: inset 0 -4px 0 var(--edge); }
+.mg-item { border: 0; border-radius: 18px; padding: .65em .3em .8em; box-shadow: inset 0 -5px 0 rgba(120, 70, 20, .16), 0 8px 16px -12px rgba(60, 30, 10, .7); }
+.mg-item .mg-big-s, .mg-order-head .mg-big-s { display: grid; place-items: center; width: 1.75em; height: 1.75em; border-radius: 50%; background: #ffeccb; }
+.mg-item:disabled { opacity: .55; }
+.mg-order { background: #fffdf7; color: #2c2014; border: 0; border-radius: 6px 6px 18px 18px; padding: .8em .9em; box-shadow: inset 0 4px 0 #f0a52c, 0 10px 20px -14px rgba(60, 30, 10, .8); }
+.mg-order.ready { box-shadow: inset 0 4px 0 #2f9e57, 0 0 0 3px rgba(63, 180, 102, .55); }
+.mg-order-head { border-bottom: 2px dashed #e0cfae; padding-bottom: .4em; }
+.mg-pay { background: #e3f5e8; border-radius: 999px; padding: .1em .6em; }
+.mg-timebar { height: 9px; border-radius: 5px; background: #eadfca; }
+
+/* ---------- Projektor her ---------- */
+.mg-host-head h1 { font-size: 2.6em; font-weight: 900; }
+.mg-host-clock { background: #fff; color: #1d1b2e; border-radius: 18px; padding: .05em .55em .15em; box-shadow: inset 0 -6px 0 var(--sun); }
+.mg-host-waters { gap: .8em; }
+.mg-board { gap: .45em; border-radius: 24px; }
+.mg-board-row { padding: .3em .6em; border-radius: 14px; background: color-mix(in srgb, var(--brand) 6%, transparent); }
+.mg-board-row:nth-child(1) { background: #ffe89a; color: var(--sun-ink); font-size: 1.45em; }
+.mg-board-row:nth-child(2) { background: #e6e8f2; } .mg-board-row:nth-child(3) { background: #f6dcc4; }
+.mg-feed, .mg-record { border-radius: 24px; }
+
+/* ---------- Koulovaná ---------- */
+.snow-score, .snow-timer, .snow-host-timer { border: 3px solid rgba(255, 255, 255, .9); box-shadow: 0 5px 0 rgba(10, 25, 60, .35); }
+.snow-score.mine { outline: 0; box-shadow: 0 0 0 4px var(--sun), 0 9px 0 rgba(10, 25, 60, .35); }
+.snow-timer, .snow-host-timer { background: rgba(12, 28, 70, .82); }
+.snow-hp { filter: drop-shadow(0 2px 0 rgba(10, 25, 60, .5)); font-size: 1.45em; }
+.snow-stick { background: radial-gradient(circle, rgba(255,255,255,.08) 40%, rgba(255,255,255,.32)); border: 4px solid rgba(255, 255, 255, .8); }
+.snow-stick i { background: radial-gradient(circle at 35% 30%, #fff, #cfe3f7); box-shadow: 0 5px 0 rgba(10, 25, 60, .3); }
+.snow-throw { background: radial-gradient(circle at 35% 25%, #4aa3f0, #1864ab 70%); box-shadow: inset 0 -8px 0 rgba(0, 0, 0, .22), 0 8px 20px rgba(0, 0, 0, .35); transition: transform .07s; }
+.snow-throw.empty { background: #56647a; }
+.snow-throw:active, .snow-power:active, .snow-dash:active { transform: scale(.93); }
+.snow-ammo-btn { box-shadow: inset 0 -5px 0 rgba(130, 80, 0, .3), 0 6px 16px rgba(0, 0, 0, .35); padding-bottom: .85em; }
+.snow-power, .snow-dash { box-shadow: inset 0 -5px 0 rgba(0, 0, 0, .22), 0 5px 14px rgba(0, 0, 0, .3); }
+.snow-kill div { background: rgba(12, 28, 70, .78); }
+.snow-msg { background: rgba(12, 28, 70, .85); border: 4px solid rgba(255, 255, 255, .9); border-radius: 24px; }
+.snow-host-side .box { background: rgba(12, 28, 70, .8); border: 3px solid rgba(255, 255, 255, .3); border-radius: 20px; }
+.snow-quiz { border-radius: 28px 28px 0 0; border-top: 5px solid var(--sun); }
+
+@media (max-width: 480px) { .mg-water-btn b { font-size: 1em; } .mg-shop { min-height: 11.5em; } }
+@media (max-height: 820px) { .host .answer { padding-bottom: .85em; } .mg-host-waters .mg-water { height: 9.5em; } }
+@media (prefers-reduced-motion: reduce) { .big-msg .icon { animation: none; } .quiz-card.pastel-tint, .btn { transition: none; } }
+.reduce-motion .big-msg .icon { animation: none; }
+/* Projektor kavárny: ilustrace nad popisem; dokud se nic neděje, vyplní i místo pro zprávy */
+.mg-host-cafe .mg-host-side > .card:first-child { padding-top: 10.6em; border-radius: 24px; background: url(/img/krajina/kavarna.svg) 50% 0 / 100% 9.6em no-repeat, var(--surface); }
+.mg-host-cafe .mg-feed:empty { display: none; }
+.mg-host-cafe .mg-host-side:has(> .mg-feed:empty) > .card:first-child { flex: 1; padding-top: min(24em, 46vh); background-size: auto min(23em, 44vh); }
+@media (max-height: 860px) and (min-width: 900px) { .join-box { margin-top: 3vh; } }
+.mg-host-fish .mg-feed:empty { display: none; }
+.mg-host-fish .mg-host-side:has(> .mg-feed:empty) .mg-host-waters .mg-water { height: min(20em, 42vh); }
+@media (max-width: 480px) { .mg-water { height: min(196px, 25dvh); } }
+.snow-host-join { top: 5.6em; }
+@media (max-height: 820px) { .lobby .pin-big { font-size: clamp(2.6em, 6.4vw, 4.8em); } }
+/* Pastelový vzhled má tmavý text – vyhodnocení ve hrách proto na světlé zelené / červené */
+[data-theme=pastel] .snow-feedback.ok { background: oklch(85% 0.11 150); color: var(--ink); }
+[data-theme=pastel] .snow-feedback.bad { background: oklch(84% 0.09 22); color: var(--ink); }
+.mg .snow-feedback { align-items: center; border-radius: 22px; box-shadow: inset 0 -6px 0 rgba(0, 0, 0, .12); }
+body.player[data-theme=pastel] .btn.secondary { background: rgba(255, 255, 255, .8); color: var(--brand-dark); }
+.mg-record .mg-row { justify-content: flex-start; }
+/* Tlačítko „Aa“: v tmavých vzhledech tmavší sklo, ať je bílé písmo dobře čitelné */
+body.player:not([data-theme=pastel]) .a11y-btn { background: rgba(10, 6, 40, .5); }
+@media (max-height: 820px) {
+  .podium-step { padding-top: .45em; }
+  .p1 .podium-step { height: max(5.3em, 15vh); } .p2 .podium-step { height: max(4.7em, 11vh); } .p3 .podium-step { height: max(4.4em, 8vh); }
+}
+
+/* ---------- Odpovídání: tlačítko dole, čas číslem, odeslaná odpověď a porovnání se správnou ---------- */
+.time-bar { display: flex; align-items: center; gap: .6em; }
+.tb-track { flex: 1; height: 10px; border-radius: 99px; background: rgba(255, 255, 255, .25); overflow: hidden; }
+.tb-track i { display: block; width: 100%; height: 100%; border-radius: 99px; background: currentColor; }
+.tb-num { min-width: 2.6em; text-align: right; font-variant-numeric: tabular-nums; }
+.time-bar.hurry .tb-num { background: #c92a2a; color: #fff; border-radius: 99px; padding: .05em .5em; text-align: center; }
+.time-bar.hurry .tb-track i { background: #ff6b6b; }
+[data-theme=pastel] .tb-track { background: rgba(40, 20, 90, .16); }
+
+.player-body.answering { justify-content: flex-start; }
+.player-body.answering > :is(.mq, .mo), .player-body.answering .mo-draw { flex: 1; }
+/* Odeslat je vždy dole u palce. U psaní zůstává hned pod polem, jinak by ho zakryla klávesnice. */
+.player-body.answering :is(.send-btn, .mq-send, .mo-send) { margin-top: auto; position: sticky; bottom: .6em; z-index: 5; }
+.player-body.answering .typing :is(.mq-send, .mo-send) { margin-top: 0; position: static; }
+.player .btn.big:disabled { opacity: 1; filter: none; background: #d9d6e8; color: #56506e; box-shadow: none; }
+.answer { position: relative; }
+.player .answer.selected::after { content: '✓'; position: absolute; top: .3em; right: .4em; width: 1.5em; height: 1.5em; display: grid; place-items: center; border-radius: 50%; background: #fff; color: #1d1b2e; font-weight: 900; }
+
+.sent-head { text-align: center; display: grid; gap: .15em; }
+.sent-head b { font-size: 1.5em; }
+.player-body small.center { text-align: center; }
+.big-msg.compact { font-size: 1.3em; padding: .8em 1em 1.1em; }
+.big-msg.compact .icon { font-size: 2em; }
+.review { display: grid; gap: .6em; text-align: left; width: 100%; }
+.review small { font-weight: 600; opacity: .85; }
+.review .mq-svg { width: 100%; max-height: 32vh; }
+.review .center { display: block; text-align: center; }
+.rv-line { border-radius: 14px; padding: .5em .8em; border-left: 7px solid var(--border); background: rgba(120, 110, 170, .1); }
+.rv-line.ok, .rv-row.ok { border-left-color: #2f9e44; }
+.rv-line.bad, .rv-row.bad { border-left-color: #e03131; }
+.rv-val { font-size: 1.15em; font-weight: 800; overflow-wrap: anywhere; }
+.rv-chips { display: flex; flex-wrap: wrap; gap: .35em; }
+.rv-chip { display: inline-flex; align-items: center; gap: .4em; border-radius: 10px; padding: .25em .6em; background: var(--c); color: #fff; }
+.rv-chip svg { width: 1em; height: 1em; flex: none; }
+.rv-rows { display: grid; gap: .35em; }
+.rv-row { display: flex; gap: .6em; align-items: center; border-radius: 12px; padding: .4em .7em; border-left: 6px solid var(--border); background: rgba(120, 110, 170, .1); }
+.rv-main { font-weight: 700; overflow-wrap: anywhere; }
+.rv-ico { flex: none; width: 1.5em; height: 1.5em; border-radius: 50%; display: grid; place-items: center; color: #fff; background: #2b8a3e; }
+.rv-row.bad .rv-ico { background: #c92a2a; }
+.rv-pair, .rv-side { display: inline-flex; align-items: center; gap: .4em; flex-wrap: wrap; }
+.rv-side img { height: 2.4em; max-width: 5em; object-fit: contain; border-radius: 6px; background: #fff; }
+.rv-cloze { font-size: 1.1em; line-height: 1.9; font-weight: 600; }
+.rv-gap { padding: .05em .35em; border-radius: 7px; background: rgba(120, 110, 170, .18); }
+.rv-gap.ok { background: #2b8a3e; color: #fff; }
+.rv-gap.bad { background: #c92a2a; color: #fff; }
+.rv-frac { display: flex; align-items: center; gap: .7em; }
+.rv-frac .mq-svg { width: 9em; }
+.rv-draw { width: 100%; max-height: 40vh; object-fit: contain; border-radius: 12px; background: #fff; }
+.review .pin-wrap img { max-height: 34vh; }
+[data-theme=pastel] .rv-chip { color: var(--ink); }
+.review .pin-zone { border-style: solid; box-shadow: 0 0 0 3px #fff, inset 0 0 0 3px #fff; background: rgba(23, 163, 74, .3); }
+.player .text-form input { min-height: 3.2em; font-size: 1.1em; }
+.review .mo-label-pic img { max-height: 26vh; }
+
+/* ---------- Ovládání prstem: přetahování, lupa, velká tlačítka ---------- */
+.drag-item { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: grab; }
+.drag-item.dragging { z-index: 20; opacity: 1; cursor: grabbing; transition: none; pointer-events: none; box-shadow: 0 12px 26px rgba(0, 0, 0, .35); }
+.order-item { position: relative; }
+.order-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.player .order-item { padding: .5em .6em .5em .8em; }
+.player .order-item .mv button { width: 44px; height: 44px; border-radius: 12px; }
+.player .order-item .mv button:disabled { opacity: .35; }
+.mo-item { min-height: 44px; position: relative; }
+.mo-group-items .mo-item { min-height: 40px; }
+.host .mo-item, .mo-pool.host .mo-item { min-height: 0; }
+.mo-group.drop { border-style: solid; border-color: var(--gc); background: color-mix(in srgb, var(--gc) 24%, #fff); }
+
+.mo-gap.pick { min-height: 1.9em; min-width: 2.6em; cursor: pointer; font-family: inherit; text-align: center; }
+.mo-gap.pick.active { border-color: #d9480f; box-shadow: 0 0 0 3px rgba(240, 140, 0, .45); }
+.mo-gap.pick.filled { background: #dfe5ff; }
+.mo-choices { display: flex; flex-wrap: wrap; gap: .5em; justify-content: center; min-height: 3.4em; }
+.mo-choice { flex: 1 1 28%; min-width: 4em; min-height: 3.2em; padding: .4em .8em; border: 0; border-radius: 16px; background: #fff; color: #1d1b2e; font: inherit; font-size: 1.15em; font-weight: 800;
+  box-shadow: inset 0 -5px 0 rgba(40, 20, 120, .16), 0 6px 14px -8px rgba(0, 0, 0, .5); cursor: pointer; touch-action: manipulation; }
+.mo-choice.on { background: #dfe5ff; }
+.mo-choice:active { transform: translateY(2px); }
+
+.pin-big-pic { width: min(100%, calc(56vh * var(--ar, 1))); width: min(100%, calc(56dvh * var(--ar, 1))); touch-action: none; cursor: crosshair; }
+.pin-big-pic > img { width: 100%; }
+.pin-dot.ghost { opacity: .55; }
+.pin-loupe { position: absolute; width: 124px; height: 124px; transform: translate(-50%, -50%); border-radius: 50%; overflow: hidden; background: #fff; border: 4px solid #fff; box-sizing: content-box;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, .5); pointer-events: none; z-index: 10; }
+.pin-loupe img { position: absolute; max-width: none; border-radius: 0; }
+.pin-loupe i { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: #ffd400; border: 2px solid #1d1b2e; box-sizing: border-box; }
+
+.mo-mark-tag.under { left: 50%; top: 112%; transform: translateX(-50%); max-width: 9em; overflow: hidden; text-overflow: ellipsis; font-size: .8em; background: #2b8a3e; pointer-events: none; }
+.mo-mark-tag.under.l { left: 0; transform: none; }
+.mo-mark-tag.under.r { left: auto; right: 0; transform: none; }
+
+.mo-numrow { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: clamp(3px, 1vw, 8px); }
+.mo-numrow .mo-num { width: auto; height: 3.5em; padding: 0; border-radius: 12px; background: hsl(var(--h) 80% 78%); color: #1d1b2e; }
+.mo-numrow .mo-num.on { background: #1d1b2e; color: #fff; }
+
+.mo-canvas { width: min(100%, calc(52vh * 4 / 3)); margin: 0 auto; max-height: none; }
+.mo-tools { gap: .5em; }
+.mo-pen, .mo-size, .mo-tool { width: 44px; height: 44px; min-width: 44px; padding: 0; }
+.mo-tool { font-size: 1.2em; }
+.mo-pen.on { transform: scale(1.1); }
+.mq-tools .btn { min-height: 44px; padding-inline: 1.3em; }
+.mq-touch.mq-line { max-height: 40vh; }
+.spell-note { font-size: .7em; margin-top: .3em; }
+.match-grid.first .match-col:last-child .match-item { animation: moPulse 1.4s infinite; }
+@media (prefers-reduced-motion: reduce) { .match-grid.first .match-item, .mo-group.target { animation: none !important; } }
+.mo-mark-tag.under.up { top: auto; bottom: 112%; }
+.mo > .mo-label-pic { width: min(100%, calc(38vh * var(--ar, 1))); width: min(100%, calc(38dvh * var(--ar, 1))); }
+.mo > .mo-label-pic img { width: 100%; max-height: none; }
+/* Plátno nechá místo nástrojům i tlačítku; na nízkém displeji (telefon na šířku) se posouvá celá stránka. */
+.player .mo-canvas { width: min(100%, max(290px, calc((100vh - 27rem) * 4 / 3))); width: min(100%, max(290px, calc((100dvh - 27rem) * 4 / 3))); }
+@media (max-height: 600px) { .player-body.answering :is(.send-btn, .mq-send, .mo-send) { position: static; } }
+.hw-card :is(.mo-choice, .mo-item:not(.picked)), .practice-answer :is(.mo-choice, .mo-item:not(.picked)) { border: 1.5px solid var(--border); }

@@ -197,9 +197,9 @@ export class SnowScene {
     container.append(this.renderer.domElement);
 
     const scene = this.scene = new THREE.Scene();
-    scene.fog = new THREE.Fog('#d7e6f4', overview ? 80 : 40, overview ? 170 : 95);
-    scene.add(new THREE.HemisphereLight('#f4f9ff', '#8ea6c2', 1.75));
-    const sun = new THREE.DirectionalLight('#fff1d6', 1.35);
+    scene.fog = new THREE.Fog('#d3e8fb', overview ? 80 : 40, overview ? 170 : 95);
+    scene.add(new THREE.HemisphereLight('#e9f4ff', '#8fb0de', 2.1));
+    const sun = new THREE.DirectionalLight('#ffeccb', 1.45);
     sun.position.set(-20, 40, 18);
     scene.add(sun);
 
@@ -280,19 +280,19 @@ export class SnowScene {
     // Obloha: kopule s přechodem od modré nahoře k mléčně bílé u obzoru
     const sky = new THREE.Mesh(new THREE.SphereGeometry(200, 24, 12), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { top: { value: new THREE.Color('#5e9be0') }, bottom: { value: new THREE.Color('#e9f2fb') } },
+      uniforms: { top: { value: new THREE.Color('#3f8be6') }, bottom: { value: new THREE.Color('#dff0ff') } },
       vertexShader: 'varying float h; void main() { h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying float h; void main() { gl_FragColor = vec4(mix(bottom, top, smoothstep(-0.05, 0.55, h)), 1.0); }',
     }));
     s.add(sky);
 
     // Sníh kolem a dlažba náměstí (textura s třpytkami)
-    const outerTex = snowTexture('#f4f8fc', '#d5e3f1');
+    const outerTex = snowTexture('#ecf5ff', '#c4dcf5');
     outerTex.repeat.set(14, 14);
     const outer = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), new THREE.MeshLambertMaterial({ map: outerTex }));
     outer.rotation.x = -Math.PI / 2;
     s.add(outer);
-    const sqTex = snowTexture('#e4edf7', '#c3d3e6');
+    const sqTex = snowTexture('#d3e7fc', '#a9c9ec');
     sqTex.repeat.set(8, 5);
     const square = new THREE.Mesh(new THREE.PlaneGeometry(ARENA.w, ARENA.d), new THREE.MeshLambertMaterial({ map: sqTex }));
     square.rotation.x = -Math.PI / 2;
@@ -306,7 +306,7 @@ export class SnowScene {
       }
     }
     // Zamrzlé rybníky: modravý led se světlejším okrajem a odlesky (nejsou překážkou)
-    const ice = new THREE.MeshLambertMaterial({ color: '#bfdcf3', emissive: '#16324d', emissiveIntensity: 0.12 });
+    const ice = new THREE.MeshLambertMaterial({ color: '#8fcbf5', emissive: '#16406d', emissiveIntensity: 0.12 });
     for (const pd of map.ponds) {
       const rim = new THREE.Mesh(new THREE.CircleGeometry(1, 40), lambert('#f2f7fc'));
       rim.rotation.x = -Math.PI / 2;
@@ -327,7 +327,7 @@ export class SnowScene {
     }
 
     // Hory Nízkého Jeseníku na obzoru
-    const hill = lambert('#9fb4c9'), hillSnow = lambert('#f6f9fc');
+    const hill = lambert('#86a9d2'), hillSnow = lambert('#f6f9fc');
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2 + 0.2, r = 120 + (i % 3) * 14, h = 22 + ((i * 7) % 5) * 6;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;

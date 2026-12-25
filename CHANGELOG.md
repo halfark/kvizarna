@@ -1,5 +1,16 @@
 # Změny
 
+## 1.31.0 – 2026-12-25
+
+- **Nový vzhled** celé aplikace včetně her: krajiny na pozadí, plastická tlačítka, ilustrované rybaření a kavárna,
+  jasnější koulovaná.
+- **Po odpovědi**: žák vidí svou odpověď a správné řešení po položkách, i když nestihl odpovědět.
+- **Změna odpovědi**, dokud otázka běží (učitel ji vypne při spuštění). Skóre se do konce otázky neprozradí.
+- **Ovládání prstem**: přetahování u řazení a třídění, lupa u špendlíku, velká tlačítka u doplňování, větší osa, úhel a kreslení.
+- Čas i v sekundách, tlačítko Odeslat dole a aktivní, až je co poslat; upozornění na pravopis.
+- Opravy: zaseknutý prázdný zlomek, guma mazala podklad kresby, nečitelná jednotka u čísla, „null“ ve statistikách.
+- Test `test/zmena-odpovedi.mjs`.
+
 ## 1.15.1 – 2026-12-11
 
 - `TEACHER_EMAILS` a `ADMIN_EMAILS` přijmou adresy na více řádcích (i oddělené čárkou, středníkem nebo mezerou).

@@ -30,6 +30,7 @@ socket.on('connect', () => {
       mode: params.get('mode') || 'quiz',
       requireLogin: params.get('login') === '1',
       showOnDevices: params.get('devices') !== '0',
+      allowChange: params.get('change') !== '0',
       shuffleAnswers: params.get('shuffle') === '1',
       noTimer: params.get('timer') === '0',
       manual: params.get('manual') === '1',

@@ -8,6 +8,8 @@ import { mathAnswerUI } from './mathui.js';
 import { isMath } from './mathq.js';
 import { moreAnswerUI } from './moreui.js';
 import { isMore } from './moreq.js';
+import { reviewCard, spelling } from './review.js';
+import { dragItem } from './drag.js';
 import './install.js';
 
 const pin = new URLSearchParams(location.search).get('pin')?.trim();
@@ -200,6 +202,7 @@ socket.on('game:state', (s) => {
   applyTheme(s.theme, s.look);
   preloadImage(s.nextImage);
   if (s.avatar) myAvatar = s.avatar;
+  if (editing && (s.phase !== 'question' || !sameQuestion(s) || !s.canChange)) editing = false;
   $('#hNick').replaceChildren(avatarEl(s.avatar, 28), el('span', {}, s.nick), s.team != null ? el('span', { class: 'team-tag', style: `--tc:${TEAMS[s.team].color}` }, TEAMS[s.team].emoji) : '');
   $('#hScore').textContent = s.mode === 'cafe' ? `${s.score} 🪙` : s.scored ? t('pts', { n: s.score }) : '';
   qaButton(s);
@@ -216,7 +219,7 @@ socket.on('game:state', (s) => {
   const isOpen = !s.needsNick && s.question?.type === 'open' && (s.phase === 'question' || s.phase === 'results');
   const lobbyKey = s.phase === 'lobby' ? JSON.stringify([s.team, s.teamCounts, (s.others || []).map((x) => [x.id, x.nick, x.team])]) : '';
   const key = isOpen ? `${s.phase}|${s.index}|open`
-    : `${s.phase}|${s.index}|${s.answered}|${s.answered ? s.mode : ''}|${s.needsNick}|${lobbyKey}|${s.phase === 'results' ? JSON.stringify(s.stats || '') : ''}|${s.nextAt || ''}|${s.phase === 'end' ? JSON.stringify([s.feedback, s.teamRanking, s.reflect]) : ''}`;
+    : `${s.phase}|${s.index}|${s.answered}|${s.phase === 'question' && editing}|${s.answered ? s.mode : ''}|${s.needsNick}|${lobbyKey}|${s.phase === 'results' ? JSON.stringify(s.stats || '') : ''}|${s.nextAt || ''}|${s.phase === 'end' ? JSON.stringify([s.feedback, s.teamRanking, s.reflect]) : ''}`;
   if (key === lastKey) {
     // Učitel mohl časovač zapnout / vypnout nebo přepnout kvíz ⇄ prezentaci: vyměníme jen pruh času, rozepsaná odpověď zůstane.
     const bar = document.querySelector('.time-bar');
@@ -229,19 +232,35 @@ socket.on('game:state', (s) => {
   render(withA11y(s));
 });
 
+// Rozdělaná / odeslaná odpověď: uzly si necháváme, aby „Změnit odpověď“ vrátilo přesně to, co měl žák vyplněné.
+let mine = null;      // { index, id, nodes, answer }
+let editing = false;  // žák mění už odeslanou odpověď
+const unlockAnswer = () => { for (const n of mine?.nodes || []) for (const x of [n, ...n.querySelectorAll('.mq-locked, .mo-locked')]) { x.classList.remove('mq-locked', 'mo-locked'); x.inert = false; } };
+const sameQuestion = (s) => mine && mine.index === s.index && mine.id === s.question?.id;
+
 function sendAnswer(answer) {
-  socket.emit('player:answer', answer, (res) => { if (!res?.ok) toast(t('sendFailed'), true); });
+  const sent = mine;
+  if (sent) sent.answer = answer;
+  editing = false;
+  socket.emit('player:answer', answer, (res) => {
+    if (res?.ok) return;
+    toast(t('sendFailed'), true);
+    if (mine === sent) unlockAnswer();   // ať to žák může zkusit znovu
+  });
   if (navigator.vibrate) navigator.vibrate(30);
 }
 
 function timerBar(s) {
   if (!s.endsAt) return el('div', { class: 'time-bar', 'data-ends': '' });
-  const fill = el('div', { style: { height: '100%', background: '#fff', borderRadius: '99px', width: '100%' } });
-  const bar = el('div', { class: 'time-bar', 'data-ends': String(s.endsAt), style: { height: '8px', background: 'rgba(255,255,255,.25)', borderRadius: '99px' } }, fill);
+  const fill = el('i');
+  const num = el('b', { class: 'tb-num' });
+  const bar = el('div', { class: 'time-bar', 'data-ends': String(s.endsAt), 'aria-hidden': 'true' }, el('div', { class: 'tb-track' }, fill), num);
   const total = s.endsAt - s.startedAt;
   const tick = () => {
     const left = Math.max(0, s.endsAt - clock.now());
     fill.style.width = `${(left / total) * 100}%`;
+    const sec = Math.ceil(left / 1000);
+    if (num.textContent !== `${sec} s`) { num.textContent = `${sec} s`; bar.classList.toggle('hurry', sec <= 5); }
     if (left > 0 && (bar.isConnected || !shown)) requestAnimationFrame(tick);
     shown ||= bar.isConnected;
   };
@@ -268,8 +287,30 @@ function deviceSlide(s, q) {
     el('img', { src: q.media.url, alt: q.text || '' }), !q.full && q.body ? el('div', { class: 'card slide-text' }, q.body) : null);
 }
 
+/** Odesláno: co žák poslal a – dokud otázka běží – možnost to změnit. */
+function sentView(s, q) {
+  const ans = s.myAnswer ?? (sameQuestion(s) ? mine.answer : null);
+  const change = s.canChange ? el('button', { class: 'btn secondary', onclick: () => {
+    editing = true;
+    lastKey = '';
+    render(withA11y(state));
+  } }, `✏️ ${t('change')}`) : null;
+  return [s.endsAt ? timerBar(s) : null,
+    el('div', { class: 'sent-head' }, el('b', {}, `✅ ${t('sent')}`), s.mode === 'quiz' ? el('span', {}, t('waitOthers')) : null),
+    q.type === 'wordcloud' || ans == null ? null : reviewCard(q, ans, null, { texts: s.showOnDevices }),
+    change, change && s.endsAt && q.points !== 'none' ? el('small', { class: 'center' }, t('change.note')) : null];
+}
+
+/** Ovládání odpovědi; při změně odpovědi vrátí tytéž prvky i s tím, co v nich žák měl. */
+function answerNodes(s, q) {
+  if (editing && sameQuestion(s) && mine.nodes.length && q.type !== 'reveal') { unlockAnswer(); return mine.nodes; }
+  mine = { index: s.index, id: q.id, answer: mine && sameQuestion(s) ? mine.answer : null, nodes: answerUI(s, q).flat().filter(Boolean) };
+  return mine.nodes;
+}
+
 function render(s) {
   const q = s.question;
+  screen.classList.toggle('answering', s.phase === 'question' && !s.needsNick && (!s.answered || editing) && !['slide', 'open', 'wordcloud'].includes(q?.type));
   if (s.needsNick && s.phase !== 'end') return show(newNickForm(s));
   switch (s.phase) {
     case 'lobby':
@@ -279,16 +320,16 @@ function render(s) {
     case 'question':
       if (q.type === 'slide') return show(deviceSlide(s, q) || msg('📺', t('watchScreen')));
       if (q.type === 'open') return show(timerBar(s), questionHeader(s, q), deviceImage(s, q), openUI(s, q, true));
-      if (s.answered) {
+      if (s.answered && !editing) {
         const words = s.question?.type === 'wordcloud' && s.myWords?.length
           ? el('div', { class: 'cloud-mine', style: { marginTop: '1em' } }, s.myWords.map((w) => el('span', { class: 'cloud-chip' }, w))) : null;
-        return show(msg('⏳', t('sent'), s.mode === 'quiz' ? t('waitOthers') : null), words);
+        return show(...sentView(s, q), words);
       }
-      return show(timerBar(s), questionHeader(s, q), ...answerUI(s, q));
+      return show(timerBar(s), questionHeader(s, q), ...answerNodes(s, q));
     case 'results':
     case 'leaderboard':
       // Kvíz: kdy přijde další otázka (učitel může odpočet zastavit – pak se neukazuje).
-      return show(resultView(s), s.mode === 'quiz' ? nextCountdown(s, t) : null);
+      return show(...[resultView(s)].flat(), s.mode === 'quiz' ? nextCountdown(s, t) : null);
     case 'end':
       return show(endView(s));
   }
@@ -300,27 +341,39 @@ function optionButtons(q, onPick, { multi = false } = {}) {
   const withText = state.showOnDevices || q.type === 'truefalse' || state.mode === 'snow';
   const buttons = q.options.map((o, i) => {
     const b = el('button', { class: `answer opt-${i}${withText ? ' with-text' : ''}`, onclick: () => {
-      if (!multi) return onPick(i);
+      if (!multi) {
+        buttons.forEach((x, k) => x.classList.toggle('selected', k === i));
+        return onPick(i);
+      }
       chosen.has(i) ? chosen.delete(i) : chosen.add(i);
       b.classList.toggle('selected', chosen.has(i));
+      b.setAttribute('aria-pressed', chosen.has(i));
+      sync();
     } }, shapeIcon(i), withText ? optionText(q, i) : null);
     return b;
   });
   grid.append(...buttons);
   if (q.options.length === 2 || q.options.length === 3) grid.style.gridTemplateColumns = '1fr';
-  const out = [grid];
-  if (multi) out.push(el('button', { class: 'btn big', onclick: () => (chosen.size ? onPick([...chosen]) : toast(t('pickOne'))) }, t('send')));
-  return out;
+  if (!multi) return [grid];
+  const hint = el('div', { class: 'center play-hint', 'aria-live': 'polite' });
+  const btn = el('button', { class: 'btn big send-btn', onclick: () => chosen.size && onPick([...chosen]) }, t('send'));
+  function sync() {
+    hint.textContent = chosen.size ? `${t('multi.pick')} ${t('multi.n', { n: chosen.size })}` : t('multi.pick');
+    btn.disabled = !chosen.size;
+  }
+  sync();
+  return [hint, grid, btn];
 }
 
 function textInput(placeholder, onSend, count = 1) {
   const inputs = [...Array(count)].map((_, i) => el('input', { maxlength: count > 1 ? 30 : 100, placeholder: count > 1 ? `${placeholder} ${i + 1}` : placeholder, autocomplete: 'off', style: { marginBottom: '.5em' } }));
-  const form = el('form', { class: 'card', onsubmit: (e) => {
+  const btn = el('button', { class: 'btn big', style: { width: '100%' }, disabled: true }, t('send'));
+  const form = el('form', { class: 'card text-form', oninput: () => { btn.disabled = !inputs.some((x) => x.value.trim()); }, onsubmit: (e) => {
     e.preventDefault();
     const vals = inputs.map((x) => x.value.trim()).filter(Boolean);
     if (!vals.length) return;
     onSend(vals);
-  } }, inputs, el('button', { class: 'btn big', style: { width: '100%' } }, t('send')));
+  } }, inputs, btn);
   setTimeout(() => inputs[0].focus(), 50);
   return form;
 }
@@ -330,8 +383,7 @@ function answerUI(s, q, send = sendAnswer) {
   if (isMore(q.type)) return [q.type === 'label' || q.type === 'draw' ? null : deviceImage(s, q), ...moreAnswerUI(q, send, { toast: (m) => toast(m, true) })];
   switch (q.type) {
     case 'choice':
-      return [deviceImage(s, q), ...optionButtons(q, send, { multi: q.multi }),
-        q.multi ? el('div', { class: 'center' }, t('multi')) : null];
+      return [deviceImage(s, q), ...optionButtons(q, send, { multi: q.multi })];
     case 'truefalse':
     case 'poll':
       return [deviceImage(s, q), ...optionButtons(q, send)];
@@ -460,18 +512,43 @@ function newNickForm(s) {
     } }, input, err, el('button', { class: 'btn big', style: { width: '100%', marginTop: '.4em' } }, t('nick.save'))));
 }
 
+/** Řazení: položku jde přetáhnout prstem, nebo posunout šipkami. */
 function orderUI(q, send) {
-  const items = [...q.items];
   const list = el('div', { class: 'order-list' });
-  const draw = () => {
-    list.replaceChildren(...items.map((it, pos) => el('div', { class: 'order-item' },
-      el('span', { class: 'n' }, pos + 1), it.text,
-      el('span', { class: 'mv' },
-        el('button', { disabled: pos === 0, 'aria-label': '▲', onclick: () => { [items[pos - 1], items[pos]] = [items[pos], items[pos - 1]]; draw(); } }, '▲'),
-        el('button', { disabled: pos === items.length - 1, 'aria-label': '▼', onclick: () => { [items[pos + 1], items[pos]] = [items[pos], items[pos + 1]]; draw(); } }, '▼')))));
-  };
-  draw();
-  return [list, el('button', { class: 'btn big', onclick: () => send(items.map((i) => i.i)) }, t('order.confirm'))];
+  // Zamíchané pořadí nikdy není správné – odeslat jde, až žák něco přesune.
+  const btn = el('button', { class: 'btn big send-btn', disabled: true, onclick: () => send([...list.children].map((n) => Number(n.dataset.i))) }, t('order.confirm'));
+  const number = () => [...list.children].forEach((n, pos, all) => {
+    n.querySelector('.n').textContent = pos + 1;
+    const [up, down] = n.querySelectorAll('.mv button');
+    up.disabled = pos === 0;
+    down.disabled = pos === all.length - 1;
+  });
+  // Přesouvají se sousedé kolem položky, ne ona sama – tažený prvek nesmí na iPadu opustit stránku.
+  const moved = () => { btn.disabled = false; number(); navigator.vibrate?.(10); };
+  const up = (n) => { if (n.previousElementSibling) { n.after(n.previousElementSibling); moved(); } };
+  const down = (n) => { if (n.nextElementSibling) { n.before(n.nextElementSibling); moved(); } };
+  list.append(...q.items.map((it) => {
+    const row = el('div', { class: 'order-item', 'data-i': it.i }, el('span', { class: 'n' }), el('span', { class: 'order-text' }, it.text),
+      el('span', { class: 'mv' }, el('button', { type: 'button', 'aria-label': `▲ ${it.text}`, onclick: () => up(row) }, '▲'),
+        el('button', { type: 'button', 'aria-label': `▼ ${it.text}`, onclick: () => down(row) }, '▼')));
+    let grab = 0;
+    dragItem(row, {
+      skip: '.mv',
+      start: (x, y) => { grab = y - row.getBoundingClientRect().top; },
+      move: (x, y) => {
+        const place = () => { row.style.transform = ''; row.style.transform = `translateY(${y - grab - row.getBoundingClientRect().top}px)`; };
+        const mid = (n) => { const r = n.getBoundingClientRect(); return r.top + r.height / 2; };
+        const my = y - grab + row.offsetHeight / 2;
+        while (row.previousElementSibling && my < mid(row.previousElementSibling)) up(row);
+        while (row.nextElementSibling && my > mid(row.nextElementSibling)) down(row);
+        place();
+      },
+      end: () => { row.style.transform = ''; },
+    });
+    return row;
+  }));
+  number();
+  return [el('div', { class: 'center play-hint' }, t('order.hint')), list, btn];
 }
 
 /**
@@ -493,7 +570,7 @@ function matchUI(q, send) {
   wrap.append(grid, svg, cuts);
   // Odpověď: pro každou dvojici (podle původního indexu levé strany) původní index přiřazené pravé strany.
   const answer = () => { const a = q.left.map(() => -1); link.forEach((j, k) => { a[q.left[k].i] = q.right[j].i; }); return a; };
-  const btn = el('button', { class: 'btn big', disabled: true, onclick: () => send(answer()) }, t('match.confirm'));
+  const btn = el('button', { class: 'btn big send-btn', disabled: true, onclick: () => send(answer()) }, t('match.confirm'));
   const face = (it) => [it.img ? el('img', { src: it.img, alt: '', draggable: 'false', onload: () => chains() }) : null, it.text ? el('span', {}, it.text) : null];
   // Popisek pro čtečky obrazovky: text položky, u samotného obrázku „obrázek N“, a číslo dvojice, je-li spojená.
   const label = (it, n, pair) => `${it.text || t('match.img', { n: n + 1 })}${pair >= 0 ? ` – ${t('match.pair', { n: pair + 1 })}` : ''}`;
@@ -543,6 +620,8 @@ function matchUI(q, send) {
   function onDown(e) {
     const node = e.currentTarget;
     drag = { node, side: node.dataset.side, idx: Number(node.dataset.idx), x: e.clientX, y: e.clientY, moved: false, line: null, over: null };
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   }
   function onMove(e) {
     if (!drag) return;
@@ -565,8 +644,8 @@ function matchUI(q, send) {
     if (target !== drag.over) { drag.over?.classList.remove('drop'); target?.classList.add('drop'); drag.over = target; }
   }
   function onUp() {
-    // Otázka už skončila – úklid posluchačů na okně.
-    if (!wrap.isConnected) { window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); return; }
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onUp);
     if (!drag) return;
     const d = drag;
     drag = null;
@@ -582,8 +661,6 @@ function matchUI(q, send) {
     }
   }
   wrap.addEventListener('pointermove', onMove);
-  window.addEventListener('pointerup', onUp);
-  window.addEventListener('pointercancel', onUp);
 
   const item = (side, idx, it, pair, extra, onTap) => {
     const n = el('button', {
@@ -604,7 +681,10 @@ function matchUI(q, send) {
           else if (i >= 0) unlink(i);
         });
       })));
-    btn.disabled = link.some((x) => x == null);
+    const left = link.filter((x) => x == null).length;
+    btn.disabled = left > 0;
+    btn.textContent = left ? t('match.left', { n: left }) : t('match.confirm');
+    grid.classList.toggle('first', left === link.length);   // než spojí první dvojici, pravá strana napovídá
     requestAnimationFrame(chains);
   }
   new ResizeObserver(() => chains()).observe(wrap);
@@ -612,24 +692,47 @@ function matchUI(q, send) {
   return [el('div', { class: 'center play-hint' }, t('match.tap')), wrap, btn];
 }
 
+/** Špendlík: místo jde doladit tažením; nad prstem je lupa, protože prst cíl zakrývá. */
 function pinUI(q, send) {
   let pos = null;
-  const img = el('img', { src: q.media?.url, alt: '' });
+  const img = el('img', { src: q.media?.url, alt: '', draggable: 'false' });
   const dot = el('div', { class: 'pin-dot mine hidden' });
-  const btn = el('button', { class: 'btn big', disabled: true, onclick: () => pos && send(pos) }, t('pin.confirm'));
-  const wrap = el('div', { class: 'pin-wrap', onclick: (e) => {
+  const zoomImg = el('img', { src: q.media?.url, alt: '' });
+  const loupe = el('div', { class: 'pin-loupe hidden', 'aria-hidden': 'true' }, zoomImg, el('i'));
+  const btn = el('button', { class: 'btn big send-btn', disabled: true, onclick: () => pos && send(pos) }, t('pin.confirm'));
+  const wrap = el('div', { class: 'pin-wrap pin-big-pic' }, img, dot, loupe);
+  // Obrázek co největší, ale tak, aby se vešel i s tlačítkem.
+  img.addEventListener('load', () => wrap.style.setProperty('--ar', img.naturalWidth / img.naturalHeight || 1));
+  const ZOOM = 2.2, SIZE = 124;
+  const set = (e) => {
     const r = img.getBoundingClientRect();
-    pos = { x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 };
+    const x = Math.min(r.width, Math.max(0, e.clientX - r.left)), y = Math.min(r.height, Math.max(0, e.clientY - r.top));
+    pos = { x: (x / r.width) * 100, y: (y / r.height) * 100 };
     Object.assign(dot.style, { left: `${pos.x}%`, top: `${pos.y}%` });
     dot.classList.remove('hidden');
     btn.disabled = false;
-  } }, img, dot);
-  return [el('div', { class: 'center' }, t('pin.tap')), el('div', { class: 'center' }, wrap), btn];
+    // U horního okraje displeje se lupa překlopí pod prst.
+    const above = e.clientY > SIZE + 50;
+    Object.assign(loupe.style, { left: `${x}px`, top: `${y + (above ? -SIZE / 2 - 42 : SIZE / 2 + 42)}px` });
+    Object.assign(zoomImg.style, { width: `${r.width * ZOOM}px`, height: `${r.height * ZOOM}px`, left: `${SIZE / 2 - x * ZOOM}px`, top: `${SIZE / 2 - y * ZOOM}px` });
+  };
+  const show = (on) => { loupe.classList.toggle('hidden', !on); dot.classList.toggle('ghost', on); };
+  let down = false;
+  wrap.addEventListener('pointerdown', (e) => { e.preventDefault(); down = true; try { wrap.setPointerCapture(e.pointerId); } catch {} set(e); show(true); });
+  wrap.addEventListener('pointermove', (e) => { if (down) set(e); });
+  for (const ev of ['pointerup', 'pointercancel']) wrap.addEventListener(ev, () => { down = false; show(false); });
+  return [el('div', { class: 'center play-hint' }, t('pin.tap')), el('div', { class: 'center' }, wrap), btn];
 }
 
 function teamLine(s) {
   const mine = s.teamRanking?.find((x) => x.id === s.team);
   return mine ? el('div', { style: { marginTop: '.4em', fontSize: '.65em' } }, t('res.team', { team: teamName(s.team, lang()), rank: mine.rank, n: s.teamRanking.length })) : null;
+}
+
+/** Uznaná odpověď s překlepem nebo bez háčků: ukázat, jak se to píše správně. */
+function spellNote(q, r, s) {
+  const sp = typeof r.answer === 'string' && s.solution?.accepted ? spelling(r.answer, s.solution.accepted) : null;
+  return sp && !sp.exact && !/\d/.test(sp.best) ? el('div', { class: 'spell-note' }, t('res.spell', { t: sp.best })) : null;
 }
 
 function resultView(s) {
@@ -643,20 +746,12 @@ function resultView(s) {
   }
   if (q.type === 'open') return el('div', {}, el('div', { class: 'qtext', style: { marginBottom: '.5em' } }, q.text), openUI(s, q, false));
   if (r.correct == null && !r.missed) return el('div', { class: 'result-neutral big-msg' }, el('span', { class: 'icon' }, '🙌'), t('res.thanks'), rank);
-  if (r.missed) return el('div', { class: 'result-neutral big-msg' }, el('span', { class: 'icon' }, '⌛'), t('res.missed'), rank);
-  if (r.correct) return el('div', { class: 'result-ok big-msg' }, el('span', { class: 'icon' }, '🎉'), t('res.correct'), pts(r.points), rank);
-  if (r.points > 0) return el('div', { class: 'result-neutral big-msg' }, el('span', { class: 'icon' }, '👍'), t('res.partial'), pts(r.points), rank);
-  return el('div', { class: 'result-bad big-msg' }, el('span', { class: 'icon' }, '😬'), t('res.wrong'), correctText(s), rank);
-}
-
-function correctText(s) {
-  const q = s.question, sol = s.solution;
-  let txt = null;
-  if (sol?.correct && q.options) txt = q.options.map((_, i) => i).filter((i) => sol.correct[i]).map((i) => optionText(q, i)).join(', ');
-  else if (sol?.accepted?.length) txt = sol.accepted[0];
-  else if (sol?.items) txt = sol.items.join(' → ');
-  else if (sol?.math) txt = sol.math;
-  return txt ? el('div', { style: { fontSize: '.6em', marginTop: '.6em', fontWeight: 600 } }, t('res.solution', { t: txt })) : null;
+  // Kdo neodpověděl nebo měl chybu, uvidí pod výsledkem svou odpověď a správné řešení.
+  const review = r.correct ? null : reviewCard(q, r.missed ? null : r.answer, s.solution);
+  if (r.missed) return [el('div', { class: 'result-neutral big-msg compact' }, el('span', { class: 'icon' }, '⌛'), t('res.missed'), rank), review];
+  if (r.correct) return el('div', { class: 'result-ok big-msg' }, el('span', { class: 'icon' }, '🎉'), t('res.correct'), pts(r.points), spellNote(q, r, s), rank);
+  if (r.points > 0) return [el('div', { class: 'result-neutral big-msg compact' }, el('span', { class: 'icon' }, '👍'), t('res.partial'), pts(r.points), rank), review];
+  return [el('div', { class: 'result-bad big-msg compact' }, el('span', { class: 'icon' }, '😬'), t('res.wrong'), rank), review];
 }
 
 function endView(s) {

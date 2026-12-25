@@ -6,7 +6,7 @@ import { config } from './config.js';
 import { getUser } from './auth.js';
 import { publicQuestion, normText, SCORED } from './questions.js';
 import { evaluate, sanitizeAnswer } from './grading.js';
-import { MORE_TYPES, MORE_SCORED, isMore, normalizeMore, publicMore, evaluateMore, sanitizeMore, moreStats, moreSolutionText, moreAnswerText } from '../public/js/moreq.js';
+import { sortItems, MORE_TYPES, MORE_SCORED, isMore, normalizeMore, publicMore, evaluateMore, sanitizeMore, moreStats, moreSolutionText, moreAnswerText } from '../public/js/moreq.js';
 import { isMath, mathStats, mathSolutionText, expectedPoints } from '../public/js/mathq.js';
 import { createSnow } from './snow.js';
 import { createMinigames, MINI_KINDS } from './minigames.js';
@@ -162,9 +162,12 @@ function solution(q) {
     case 'match': return { pairs: q.pairs };
     case 'pin': return { pin: q.pin };
     case 'number': case 'numline': case 'expr': case 'angle': case 'fraction':
-      return { math: mathSolutionText(q) };
+      return { math: mathSolutionText(q), value: q.type === 'numline' ? q.line.value : q.type === 'angle' ? q.angle.value : null };
     case 'grid': return { math: mathSolutionText(q), points: q.grid.mode === 'polygon' ? null : expectedPoints(q.grid) };
-    case 'cloze': case 'sort': case 'label': return { math: moreSolutionText(q) };
+    // Podrobnosti po položkách – telefon ukáže, co přesně bylo správně a co špatně.
+    case 'cloze': return { math: moreSolutionText(q), gaps: q.cloze.gaps.map((g) => g.answers) };
+    case 'sort': return { math: moreSolutionText(q), place: sortItems(q).map((it) => it.group) };
+    case 'label': return { math: moreSolutionText(q), labels: q.label.marks.map((m) => m.text) };
     default: return null;
   }
 }
@@ -417,6 +420,13 @@ export function createGameServer(io) {
       s.question = game.qPublic;
       const a = p.answers[q.id];
       s.answered = doneWith(p, q);
+      if (game.phase === 'question' && a) {
+        // Skóre až po skončení otázky – jinak by hned prozradilo, jestli je odpověď správně (a šla by podle toho změnit).
+        s.score = p.score - a.points;
+        s.canChange = canChange(game, q);
+        // Kresbu telefon má u sebe, zpátky se neposílá (je velká).
+        if (!['wordcloud', 'open', 'draw'].includes(q.type)) s.myAnswer = a.answer;
+      }
       if (q.type === 'wordcloud') s.myWords = a?.answer || [];
       if (game.phase === 'results' || game.phase === 'leaderboard') {
         s.result = a ? { correct: a.correct, points: a.points, answer: a.answer } : { missed: true };
@@ -636,7 +646,9 @@ export function createGameServer(io) {
     const q = current(game);
     if (q?.type === 'open') return game.phase === 'question' && postOpen(game, p, q, raw);
     if (q?.type === 'wordcloud') return game.phase === 'question' && addWords(game, p, q, raw);
-    if (!q || game.phase !== 'question' || q.type === 'slide' || p.answers[q.id]) return false;
+    if (!q || game.phase !== 'question' || q.type === 'slide') return false;
+    const prev = p.answers[q.id];
+    if (prev && !canChange(game, q)) return false;
     const answer = sanitizeAnswer(q, raw);
     if (answer == null || (Array.isArray(answer) && !answer.length)) return false;
     const ev = evaluate(q, answer);
@@ -650,10 +662,13 @@ export function createGameServer(io) {
       points = Math.round(base * timeFactor * ev.fraction);
     }
     p.answers[q.id] = { answer, correct: ev ? ev.correct : null, points, at: now() - game.qStartedAt };
-    p.score += points;
+    // Změna odpovědi: platí poslední, body se počítají podle jejího času.
+    p.score += points - (prev?.points || 0);
     closeIfAllAnswered(game);
     return true;
   }
+  /** Smí žák odeslanou odpověď ještě změnit? (dokud běží otázka; učitel to může vypnout) */
+  function canChange(game, q) { return game.allowChange && !['wordcloud', 'open', 'slide'].includes(q.type); }
 
   /** Myšlenková mapa: žák posílá slova postupně po jednom (nejvýš maxWords), stejné slovo dvakrát nepošle. */
   function addWords(game, p, q, raw) {
@@ -743,6 +758,7 @@ export function createGameServer(io) {
           manual: Boolean(opts.manual),
           tempo: opts.tempo === 'fast' ? 'fast' : 'normal',
           showOnDevices: opts.showOnDevices !== false,
+          allowChange: opts.allowChange !== false,
           locked: false,
           lang: effectiveLang(row),
           theme: THEMES.includes(opts.theme) ? opts.theme : mode === 'snow' ? 'zima' : 'pastel',

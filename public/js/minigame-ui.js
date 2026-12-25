@@ -196,13 +196,11 @@ function buildFish() {
   ui.root.append(ui.scene, ui.panel, howToFish());
 }
 
-/** Vrstvy scény (obloha, břeh, voda s vlnkami a rybami, počasí) – sdílí telefon i projektor. */
-const SHORE = { sea: ['🏝️', '⛵'], river: ['🌲', '🪨', '🌲'], pond: ['🌾', '🪷', '🌾'] };
+/** Vrstvy scény (obloha s kresleným břehem, voda s vlnkami a rybami, počasí) – sdílí telefon i projektor. */
 export function sceneLayers(w) {
   const fish = [...new Set((FISH[w] || FISH.pond).map((f) => f.ico))].slice(0, 3);
   return [
     el('div', { class: 'mg-sky' }, el('span', { class: 'mg-sun' }, '☀️'), el('span', { class: 'mg-cloud c1' }, '☁️'), el('span', { class: 'mg-cloud c2' }, '☁️')),
-    el('div', { class: 'mg-shore' }, (SHORE[w] || []).map((x) => el('span', {}, x))),
     el('div', { class: 'mg-sea' }, el('div', { class: 'mg-wave w1' }), el('div', { class: 'mg-wave w2' }),
       fish.map((f, k) => el('span', { class: `mg-swim s${k}` }, f))),
     el('div', { class: 'mg-weather' }),
@@ -243,7 +241,7 @@ function floatUp(text, bad = false) {
 function updateFish() {
   const i = ui.info;
   if (ui.sceneWater !== (i.water || 'pond')) buildScene(i.water || 'pond');
-  ui.scene.dataset.water = i.water || '';
+  ui.scene.dataset.water = i.water || 'pond';
   // Nahození: splávek přiletí po oblouku a šplouchne.
   if (i.state === 'waiting' && !ui.scene.classList.contains('waiting')) flash(ui.scene, 'casting', 900);
   ui.scene.classList.toggle('waiting', i.state === 'waiting');

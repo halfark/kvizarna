@@ -5,10 +5,10 @@ import { parseExpr, fmtNum, fmtFrac, polyArea, expectedPoints } from './mathq.js
 const TX = {
   cs: { send: 'Odeslat', ph: 'Napiš číslo', exprPh: 'Napiš výraz', undo: '↶ Zpět', clear: 'Smazat', bad: 'Tohle nejde přečíst – zkontroluj zápis.',
     line: 'Ťukni nebo táhni na ose.', grid: { points: 'Ťukáním vyznač body v síti.', mirror: 'Vyznač vrcholy obrazu podle osy souměrnosti.', polygon: 'Ťukáním po sobě vyznač vrcholy obrazce.' },
-    angle: 'Táhni rameno úhlu.', frac: 'Ťukáním vybarvi části.', needPts: 'Vyznač aspoň jeden bod.', needPoly: 'Obrazec potřebuje aspoň 3 vrcholy.', preview: 'Náhled' },
+    angle: 'Táhni modré rameno od nuly.', frac: 'Ťukáním vybarvi části.', needPts: 'Vyznač aspoň jeden bod.', needPoly: 'Obrazec potřebuje aspoň 3 vrcholy.', preview: 'Náhled' },
   en: { send: 'Send', ph: 'Type a number', exprPh: 'Type an expression', undo: '↶ Undo', clear: 'Clear', bad: 'This can’t be read – check what you wrote.',
     line: 'Tap or drag on the line.', grid: { points: 'Tap to mark points on the grid.', mirror: 'Mark the vertices of the mirror image.', polygon: 'Tap the vertices of the shape one after another.' },
-    angle: 'Drag the arm of the angle.', frac: 'Tap to colour the parts.', needPts: 'Mark at least one point.', needPoly: 'A shape needs at least 3 vertices.', preview: 'Preview' },
+    angle: 'Drag the blue arm from zero.', frac: 'Tap to colour the parts.', needPts: 'Mark at least one point.', needPoly: 'A shape needs at least 3 vertices.', preview: 'Preview' },
 };
 const tx = () => TX[document.documentElement.lang === 'en' ? 'en' : 'cs'];
 
@@ -70,9 +70,12 @@ function keyInput({ placeholder, keys, unit, inputmode, preview }) {
 /** Ovládání odpovědi pro matematickou otázku. send(answer) odešle; vrací pole uzlů. */
 export function mathAnswerUI(q, send) {
   const T = tx();
-  const sendBtn = (onclick) => el('button', { class: 'btn big mq-send', type: 'button', onclick }, T.send);
+  // Odeslat jde, až je co – enable(true) po prvním zásahu.
+  const btn = el('button', { class: 'btn big mq-send', type: 'button', disabled: true }, T.send);
+  const sendBtn = (onclick) => { btn.onclick = onclick; return btn; };
+  const enable = (on) => { btn.disabled = !on; };
   const msg = el('div', { class: 'mq-msg', role: 'alert' });
-  const lockAnd = (wrap, ans) => { wrap.querySelectorAll('button, input').forEach((x) => { x.disabled = true; }); wrap.classList.add('mq-locked'); send(ans); };
+  const lockAnd = (wrap, ans) => { wrap.inert = true; wrap.classList.add('mq-locked'); send(ans); };
   const wrap = el('div', { class: 'mq' });
 
   switch (q.type) {
@@ -87,23 +90,25 @@ export function mathAnswerUI(q, send) {
         lockAnd(wrap, v);
       };
       k.input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
-      k.input.addEventListener('input', () => { msg.textContent = ''; });
+      k.input.addEventListener('input', () => { msg.textContent = ''; enable(k.input.value.trim()); });
+      wrap.classList.add('typing');
       setTimeout(() => k.input.focus(), 50);
       wrap.append(k.node, msg, sendBtn(go));
       return [wrap];
     }
     case 'numline': {
-      const nl = numberLine(q.line, { interactive: true });
-      wrap.append(el('div', { class: 'mq-hint' }, T.line), nl.node, sendBtn(() => nl.value != null && lockAnd(wrap, nl.value)));
+      const nl = numberLine(q.line, { interactive: true, onchange: () => enable(true) });
+      const fine = nl.fine ? el('div', { class: 'mq-keys' }, [['◀', -1], ['▶', 1]].map(([s, d]) => el('button', { type: 'button', class: 'mq-key', 'aria-label': s, onclick: () => nl.step(d) }, s))) : null;
+      wrap.append(el('div', { class: 'mq-hint' }, T.line), ...[nl.node, fine].filter(Boolean), sendBtn(() => nl.value != null && lockAnd(wrap, nl.value)));
       return [wrap];
     }
     case 'angle': {
-      const a = angleView({ protractor: q.angle?.protractor, interactive: true });
+      const a = angleView({ protractor: q.angle?.protractor, interactive: true, onchange: () => enable(true) });
       wrap.append(el('div', { class: 'mq-hint' }, T.angle), a.node, sendBtn(() => lockAnd(wrap, a.value)));
       return [wrap];
     }
     case 'fraction': {
-      const f = fractionView(q.frac, { interactive: true });
+      const f = fractionView(q.frac, { interactive: true, onchange: (n) => enable(n > 0) });
       wrap.append(el('div', { class: 'mq-hint' }, T.frac), f.node, sendBtn(() => lockAnd(wrap, [...f.value])));
       return [wrap];
     }
@@ -115,7 +120,7 @@ export function mathAnswerUI(q, send) {
         if (!pts.length) { msg.textContent = T.needPts; return; }
         lockAnd(wrap, pts);
       };
-      g.onchange = () => { msg.textContent = ''; };
+      g.onchange = () => { msg.textContent = ''; enable(g.value.length >= (q.grid.mode === 'polygon' ? 3 : 1)); };
       wrap.append(el('div', { class: 'mq-hint' }, T.grid[q.grid.mode]), g.node,
         el('div', { class: 'row mq-tools' }, el('button', { type: 'button', class: 'btn small secondary', onclick: g.undo }, T.undo), el('button', { type: 'button', class: 'btn small secondary', onclick: g.clear }, T.clear)),
         msg, sendBtn(go));
@@ -128,7 +133,8 @@ export function mathAnswerUI(q, send) {
 /* ---------- Číselná osa ---------- */
 /** opts: interactive, answers [{v, correct}], solution (číslo). Vrací { node, value }. */
 export function numberLine(line, opts = {}) {
-  const W = 640, P = 34, Y = 62, H = 104;
+  // Pro prst je osa užší a vyšší, takže jsou na telefonu čísla i značka větší.
+  const W = opts.interactive ? 400 : 640, P = opts.interactive ? 28 : 34, Y = opts.interactive ? 92 : 62, H = opts.interactive ? 146 : 104;
   const { min, max, den } = line;
   const span = max - min;
   const X = (v) => P + ((v - min) / span) * (W - 2 * P);
@@ -142,7 +148,7 @@ export function numberLine(line, opts = {}) {
     const whole = Math.abs(v - Math.round(v)) < 1e-9;
     root.append(svg('line', { x1: X(v), y1: Y - (whole ? 11 : 6), x2: X(v), y2: Y + (whole ? 11 : 6), stroke: INK, 'stroke-width': whole ? 2.5 : 1.5 }));
   }
-  const labelEvery = Math.max(1, Math.ceil(span / 12));
+  const labelEvery = Math.max(1, Math.ceil(span / (opts.interactive ? 8 : 12)));
   for (let v = Math.ceil(min); v <= max + 1e-9; v++) {
     if ((v - Math.ceil(min)) % labelEvery && v !== 0) continue;
     root.append(svg('text', { x: X(v), y: Y + 32, 'text-anchor': 'middle', 'font-size': 18, 'font-weight': 700, fill: INK }, fmtNum(v)));
@@ -159,17 +165,23 @@ export function numberLine(line, opts = {}) {
   if (opts.interactive) {
     root.classList.add('mq-touch');
     const mark = svg('g', { class: 'mq-mark', visibility: 'hidden' },
-      svg('line', { x1: 0, y1: Y - 30, x2: 0, y2: Y, stroke: ACC, 'stroke-width': 3 }),
-      svg('circle', { cx: 0, cy: Y - 34, r: 12, fill: ACC, stroke: '#fff', 'stroke-width': 3 }));
+      svg('line', { x1: 0, y1: Y - 40, x2: 0, y2: Y, stroke: ACC, 'stroke-width': 4 }),
+      svg('circle', { cx: 0, cy: Y - 52, r: 20, fill: ACC, stroke: '#fff', 'stroke-width': 3 }));
     root.append(mark);
     const set = (e) => {
       const r = root.getBoundingClientRect();
       const x = ((e.clientX - r.left) / r.width) * W;
-      let v = min + ((x - P) / (W - 2 * P)) * span;
+      put(min + ((x - P) / (W - 2 * P)) * span);
+    };
+    // Posun o jeden dílek – u jemné osy se prstem netrefíš přesně.
+    res.fine = steps > 24;
+    res.step = (d) => put((res.value ?? min + span / 2) + d / den);
+    const put = (v) => {
       v = Math.round(Math.min(max, Math.max(min, v)) * den) / den;
       res.value = v;
       mark.setAttribute('transform', `translate(${X(v)} 0)`);
       mark.setAttribute('visibility', 'visible');
+      opts.onchange?.();
     };
     dragger(root, set);
   }
@@ -206,9 +218,9 @@ export function angleView(opts = {}) {
   root.append(ray(0, { stroke: INK, 'stroke-width': 5 }));
   for (const a of opts.answers || []) root.append(ray(a.v, { stroke: a.correct ? OK : BAD, 'stroke-width': 3, 'stroke-opacity': 0.45 }));
   const arc = svg('path', { fill: 'rgba(66,99,235,.18)', stroke: ACC, 'stroke-width': 2 });
-  const arm = ray(opts.value ?? 40, { stroke: ACC, 'stroke-width': 5 });
-  const knob = svg('circle', { r: 13, fill: ACC, stroke: '#fff', 'stroke-width': 3 });
-  const res = { node: root, value: Math.round(opts.value ?? 40) };
+  const arm = ray(opts.value ?? 0, { stroke: ACC, 'stroke-width': 5 });
+  const knob = svg('circle', { r: 17, fill: ACC, stroke: '#fff', 'stroke-width': 3 });
+  const res = { node: root, value: Math.round(opts.value ?? 0) };
   const draw = (d) => {
     const [x, y] = pt(d, R);
     arm.setAttribute('x2', x); arm.setAttribute('y2', y);
@@ -234,6 +246,7 @@ export function angleView(opts = {}) {
       const d = Math.round(((Math.atan2(y, x) * 180) / Math.PI + 360) % 360);
       res.value = d;
       draw(d);
+      opts.onchange?.();
     });
   }
   root.append(svg('circle', { cx: C, cy: C, r: 5, fill: INK }));
@@ -275,7 +288,7 @@ export function fractionView(frac, opts = {}) {
   });
   cells.forEach((c, i) => {
     root.append(c);
-    if (opts.interactive) c.addEventListener('click', () => { value.has(i) ? value.delete(i) : value.add(i); paint(); navigator.vibrate?.(10); });
+    if (opts.interactive) c.addEventListener('click', () => { value.has(i) ? value.delete(i) : value.add(i); paint(); navigator.vibrate?.(10); opts.onchange?.(value.size); });
   });
   if (opts.interactive) root.classList.add('mq-tap');
   paint();

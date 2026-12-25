@@ -676,6 +676,7 @@ function syncStartForm() {
   $('#optSnowRule').closest('.opt').classList.toggle('hidden', $('#optSnowTeams').value === '0');
   $('#teamOpts').classList.toggle('hidden', practice);
   $('#qaOpts').classList.toggle('hidden', practice);
+  $('#changeOpt').classList.toggle('hidden', practice);
   $('#noTimerOpt').classList.toggle('hidden', mode !== 'quiz');
   // Při ručním řízení se samo nepokračuje – tempo by nic neměnilo.
   $('#tempoOpt').classList.toggle('hidden', mode !== 'quiz' || $('#optControl').value === 'manual');
@@ -740,6 +741,7 @@ function openStart(q) {
   $('#optArena').value = ARENA_CHOICES.some((a) => a.id === prefs.arena) ? prefs.arena : '';
   $('#optQa').checked = mode === 'present';
   $('#optQaApprove').checked = Boolean(prefs.qaApprove);
+  $('#optChange').checked = prefs.change !== false;
   syncStartForm();
   $('#dlgStart').showModal();
 }
@@ -748,11 +750,11 @@ $('#btnStartGo').onclick = () => {
   const mode = document.querySelector('input[name=mode]:checked').value;
   const prefs = {
     theme: $('#optTheme').value, teams: $('#optTeams').value, teamPick: $('#optTeamPick').value,
-    mode, tempo: $('#optTempo').value, limit: $('#optLimit').value, target: $('#optTarget').value, sabotage: $('#optSabotage').value, minutes: $('#optMinutes').value, snowTeams: $('#optSnowTeams').value, snowRule: $('#optSnowRule').value, balls: $('#optBalls').value, arena: $('#optArena').value, qaApprove: $('#optQaApprove').checked, pastel: true,
+    mode, tempo: $('#optTempo').value, limit: $('#optLimit').value, target: $('#optTarget').value, sabotage: $('#optSabotage').value, minutes: $('#optMinutes').value, snowTeams: $('#optSnowTeams').value, snowRule: $('#optSnowRule').value, balls: $('#optBalls').value, arena: $('#optArena').value, qaApprove: $('#optQaApprove').checked, change: $('#optChange').checked, pastel: true,
   };
   try { localStorage.setItem(START_KEY, JSON.stringify(prefs)); } catch {}
   const p = new URLSearchParams({ quiz: startQuiz.id, mode, login: $('#optLogin').checked ? '1' : '0', devices: $('#optDevices').checked ? '1' : '0',
-    shuffle: $('#optShuffle').checked ? '1' : '0', timer: $('#optControl').value === 'auto' ? '1' : '0', manual: $('#optControl').value === 'manual' ? '1' : '0', tempo: prefs.tempo, feedback: $('#optFeedback').checked ? '1' : '0', theme: prefs.theme,
+    change: prefs.change ? '1' : '0', shuffle: $('#optShuffle').checked ? '1' : '0', timer: $('#optControl').value === 'auto' ? '1' : '0', manual: $('#optControl').value === 'manual' ? '1' : '0', tempo: prefs.tempo, feedback: $('#optFeedback').checked ? '1' : '0', theme: prefs.theme,
     teams: mode === 'snow' ? prefs.snowTeams : prefs.teams, teamPick: prefs.teamPick, minutes: prefs.minutes,
     ...(mode === 'snow' && prefs.snowTeams === '0' ? { ffa: '1' } : {}),
     qa: !['snow', 'fish', 'cafe'].includes(mode) && $('#optQa').checked ? '1' : '0', qaMode: prefs.qaApprove ? 'approve' : 'visible' });
@@ -1124,7 +1126,7 @@ async function renderStats() {
   const MODE = { quiz: '🏆 Kvíz', present: '📽 Prezentace', snow: '❄️ Koulovaná', fish: '🎣 Rybaření', cafe: '☕ Kavárna', homework: '🏠 Úkol' };
   const scopeTabs = me.user.role === 'admin' ? el('div', { class: 'tabs', style: { marginBottom: '.6em' } },
     ...[['me', 'Moje hry'], ['school', 'Celá škola']].map(([k, l]) => el('button', { class: statsScope === k ? 'active' : '', onclick: () => { statsScope = k; show('stats'); } }, l))) : null;
-  content.replaceChildren(scopeTabs,
+  content.replaceChildren(...[scopeTabs,
     st.scope === 'school' ? usageSection() : null,
     st.scope === 'school' ? el('h2', { class: 'stats-h' }, '🎮 Hry a kvízy') : null,
     el('div', { class: 'stat-tiles' },
@@ -1146,7 +1148,7 @@ async function renderStats() {
       st.teachers ? el('div', { class: 'card', style: { gridColumn: '1 / -1' } }, el('h3', {}, 'Učitelé'), el('div', { class: 'table-wrap' }, el('table', { class: 'table' },
         el('thead', {}, el('tr', {}, ['Učitel', 'Her', 'Účastí žáků', 'Naposledy'].map((h) => el('th', {}, h)))),
         el('tbody', {}, st.teachers.map((x) => el('tr', {}, el('td', {}, x.name), el('td', {}, num(x.games)), el('td', {}, num(x.players)), el('td', {}, fmtDate(x.last)))))))) : null),
-    studentsCard());
+    studentsCard()].filter(Boolean));
 }
 
 /** Žáci přihlášení školním účtem: úspěšnost, body a chyby k procvičení; klepnutím přehled žáka. */

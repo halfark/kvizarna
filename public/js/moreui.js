@@ -2,16 +2,17 @@
 // Ovládání pro žáka (telefon, úkol, pokrok) a zobrazení na projektoru a v tisku.
 import { el } from './common.js';
 import { sortItems, seededShuffle } from './moreq.js';
+import { dragItem } from './drag.js';
 
 const TX = {
-  cs: { send: 'Odeslat', choose: 'vyber', fill: 'Doplň chybějící slova.', sortHint: 'Ťukni na položku a pak na skupinu, kam patří.', sortPick: '👉 Teď ťukni na skupinu.', sortLeft: 'Zbývá zařadit: {n}',
+  cs: { send: 'Odeslat', choose: 'vyber', fill: 'Doplň chybějící slova.', fillPick: 'Ťukni na mezeru a vyber, co do ní patří.', gap: 'Mezera', sortHint: 'Přetáhni položky do skupin, nebo ťukni na položku a pak na skupinu.', sortPick: '👉 Teď ťukni na skupinu.', sortLeft: 'Zbývá zařadit: {n}',
     sortDone: 'Vše zařazeno – můžeš odeslat.', labelHint: 'Vyber značku na obrázku a pak správný název.', labelMissing: 'Přiřaď název ke každé značce.',
     starsHint: 'Ohodnoť hvězdičkami.', numHint: 'Vyber číslo.', sliderHint: 'Posuň jezdcem.', drawHint: 'Nakresli odpověď.', undo: '↶ Zpět', clear: 'Smazat vše',
-    eraser: 'Guma', tooBig: 'Kresba je moc velká – zkus ji zjednodušit.', empty: 'Nejdřív něco nakresli.', unplaced: 'Nezařazené', fillSome: 'Doplň aspoň jedno slovo.' },
-  en: { send: 'Send', choose: 'choose', fill: 'Fill in the missing words.', sortHint: 'Tap an item, then the group it belongs to.', sortPick: '👉 Now tap a group.', sortLeft: 'Still to sort: {n}',
+    eraser: 'Guma', size: 'Tloušťka', tooBig: 'Kresba je moc velká – zkus ji zjednodušit.', empty: 'Nejdřív něco nakresli.', unplaced: 'Nezařazené', fillSome: 'Doplň aspoň jedno slovo.' },
+  en: { send: 'Send', choose: 'choose', fill: 'Fill in the missing words.', fillPick: 'Tap a gap and pick what belongs there.', gap: 'Gap', sortHint: 'Drag the items into the groups, or tap an item and then a group.', sortPick: '👉 Now tap a group.', sortLeft: 'Still to sort: {n}',
     sortDone: 'All sorted – you can send.', labelHint: 'Pick a marker on the picture, then the right name.', labelMissing: 'Give every marker a name.',
     starsHint: 'Rate with stars.', numHint: 'Pick a number.', sliderHint: 'Move the slider.', drawHint: 'Draw your answer.', undo: '↶ Undo', clear: 'Clear all',
-    eraser: 'Eraser', tooBig: 'The drawing is too big – try to simplify it.', empty: 'Draw something first.', unplaced: 'Not sorted', fillSome: 'Fill in at least one word.' },
+    eraser: 'Eraser', size: 'Line width', tooBig: 'The drawing is too big – try to simplify it.', empty: 'Draw something first.', unplaced: 'Not sorted', fillSome: 'Fill in at least one word.' },
 };
 const tx = () => TX[document.documentElement.lang === 'en' ? 'en' : 'cs'];
 const fmt = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]);
@@ -21,26 +22,43 @@ export function moreAnswerUI(q, send, opts = {}) {
   const T = tx();
   const say = opts.toast || ((m) => alert(m));
   const wrap = el('div', { class: 'mo' });
-  const lockAnd = (ans) => { wrap.querySelectorAll('button, input, select').forEach((x) => { x.disabled = true; }); wrap.classList.add('mo-locked'); send(ans); };
-  const sendBtn = (fn) => el('button', { class: 'btn big mo-send', type: 'button', onclick: fn }, T.send);
+  const lockAnd = (ans) => { wrap.inert = true; wrap.classList.add('mo-locked'); send(ans); };
+  const sendBtn = (fn, disabled = false) => el('button', { class: 'btn big mo-send', type: 'button', disabled, onclick: fn }, T.send);
 
   switch (q.type) {
     case 'cloze': {
-      const fields = [];
+      // Mezera s nabídkou je tlačítko: ťuknutím se vybere a dole jsou velké možnosti. Po výběru se skočí na další prázdnou.
+      const fields = [], opts = [], values = q.cloze.filter((p) => typeof p !== 'string').map(() => '');
+      let active = null;
+      const read = () => values.map((v) => v.trim());
       const text = el('div', { class: 'mo-cloze' }, q.cloze.map((part) => {
         if (typeof part === 'string') return part;
-        const f = part.options
-          ? el('select', { class: 'mo-gap' }, el('option', { value: '' }, '…'), part.options.map((o) => el('option', { value: o }, o)))
-          : el('input', { class: 'mo-gap', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: 40, size: 6,
-            oninput: (e) => { e.target.size = Math.max(4, Math.min(18, e.target.value.length + 1)); } });
-        fields[part.g] = f;
-        return f;
+        const g = part.g;
+        opts[g] = part.options;
+        return (fields[g] = part.options
+          ? el('button', { type: 'button', class: 'mo-gap pick', onclick: () => { active = g; draw(); } })
+          : el('input', { class: 'mo-gap', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: 40, size: 6, onfocus: () => { active = null; draw(); },
+            oninput: (e) => { values[g] = e.target.value; e.target.size = Math.max(4, Math.min(18, e.target.value.length + 1)); draw(); } }));
       }));
-      wrap.append(el('div', { class: 'mo-hint' }, T.fill), text, sendBtn(() => {
-        const ans = fields.map((f) => f?.value.trim() || '');
-        if (!ans.some(Boolean)) return say(T.fillSome);
-        lockAnd(ans);
-      }));
+      const nextGap = (from) => { const n = opts.length; for (let k = 1; k <= n; k++) { const g = (from + k) % n; if (opts[g] && !values[g]) return g; } return from; };
+      const choices = el('div', { class: 'mo-choices' });
+      const btn = sendBtn(() => (read().some(Boolean) ? lockAnd(read()) : say(T.fillSome)), true);
+      const draw = () => {
+        fields.forEach((f, g) => {
+          if (!opts[g]) return;
+          f.textContent = values[g] || '…';
+          f.classList.toggle('active', g === active);
+          f.classList.toggle('filled', Boolean(values[g]));
+          f.setAttribute('aria-label', `${T.gap} ${g + 1}: ${values[g] || T.choose}`);
+        });
+        choices.replaceChildren(...(active == null ? [] : opts[active].map((o) => el('button', { type: 'button', class: `mo-choice${values[active] === o ? ' on' : ''}`,
+          onclick: () => { values[active] = o; active = nextGap(active); navigator.vibrate?.(15); draw(); } }, o))));
+        btn.disabled = !read().some(Boolean);
+      };
+      if (opts.some(Boolean)) active = nextGap(opts.length - 1);
+      if (opts.some((o) => !o)) wrap.classList.add('typing');
+      draw();
+      wrap.append(el('div', { class: 'mo-hint' }, opts.some(Boolean) ? T.fillPick : T.fill), text, ...(opts.some(Boolean) ? [choices] : []), btn);
       return [wrap];
     }
     case 'sort': {
@@ -51,8 +69,24 @@ export function moreAnswerUI(q, send, opts = {}) {
       const boxes = q.sort.groups.map((name, gi) => el('div', { class: `mo-group g${gi}`, role: 'button', tabindex: 0,
         onclick: (e) => { if (e.target.closest('.mo-item')) return; if (picked != null) { place.set(picked, gi); picked = null; draw(); navigator.vibrate?.(15); } } },
       el('div', { class: 'mo-group-name' }, name || `${gi + 1}`), el('div', { class: 'mo-group-items' })));
-      const chip = (it) => el('button', { type: 'button', class: `mo-item${picked === it.i ? ' picked' : ''}`,
-        onclick: () => { picked = picked === it.i ? null : it.i; draw(); } }, it.text);
+      const chip = (it) => {
+        const b = el('button', { type: 'button', class: `mo-item${picked === it.i ? ' picked' : ''}`,
+          onclick: () => { picked = picked === it.i ? null : it.i; draw(); } }, it.text);
+        let sx = 0, sy = 0;
+        const at = (x, y) => boxes.findIndex((box) => { const r = box.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; });
+        dragItem(b, {
+          start: (x, y) => { sx = x; sy = y; picked = null; },
+          move: (x, y) => { b.style.transform = `translate(${x - sx}px, ${y - sy}px)`; const o = at(x, y); boxes.forEach((box, gi) => box.classList.toggle('drop', gi === o)); },
+          end: (x, y, cancel) => {
+            const o = at(x, y);
+            boxes.forEach((box) => box.classList.remove('drop'));
+            // Mimo skupiny = zpátky mezi nezařazené.
+            if (!cancel) { place.set(it.i, o); navigator.vibrate?.(15); }
+            draw();
+          },
+        });
+        return b;
+      };
       const draw = () => {
         pool.replaceChildren(...q.sort.items.filter((it) => place.get(it.i) === -1).map(chip));
         boxes.forEach((b, gi) => { b.classList.toggle('target', picked != null); b.lastChild.replaceChildren(...q.sort.items.filter((it) => place.get(it.i) === gi).map(chip)); });
@@ -72,6 +106,8 @@ export function moreAnswerUI(q, send, opts = {}) {
       let active = 0;
       const img = el('img', { src: q.media?.url || '', alt: '' });
       const pic = el('div', { class: 'mo-label-pic' }, img);
+      // I malý obrázek se zvětší, aby se k němu vešly popisky.
+      img.addEventListener('load', () => pic.style.setProperty('--ar', img.naturalWidth / img.naturalHeight || 1));
       const marks = q.label.marks.map((m, i) => {
         const b = el('button', { type: 'button', class: 'mo-mark', style: { left: `${m.x}%`, top: `${m.y}%` }, onclick: () => { active = i; draw(); } }, String(i + 1));
         pic.append(b);
@@ -79,8 +115,19 @@ export function moreAnswerUI(q, send, opts = {}) {
       });
       const pool = el('div', { class: 'mo-pool' });
       const list = el('div', { class: 'mo-label-list' });
+      const btn = sendBtn(() => {
+        if (chosen.some((v) => v < 0)) return say(T.labelMissing);
+        lockAnd(chosen);
+      }, true);
       const draw = () => {
+        btn.disabled = chosen.some((v) => v < 0);
         marks.forEach((b, i) => { b.classList.toggle('active', i === active); b.classList.toggle('done', chosen[i] >= 0); });
+        // Vybraný název je rovnou u značky na obrázku (u okrajů se zarovná dovnitř).
+        marks.forEach((b, i) => {
+          b.querySelector('.mo-mark-tag')?.remove();
+          const x = q.label.marks[i].x;
+          if (chosen[i] >= 0) b.append(el('span', { class: `mo-mark-tag under${x < 25 ? ' l' : x > 75 ? ' r' : ''}${q.label.marks[i].y > 70 ? ' up' : ''}` }, q.label.labels.find((l) => l.i === chosen[i]).text));
+        });
         const used = new Set(chosen.filter((v) => v >= 0));
         pool.replaceChildren(...q.label.labels.filter((l) => !used.has(l.i)).map((l) => el('button', { type: 'button', class: 'mo-item', onclick: () => {
           chosen[active] = l.i;
@@ -94,10 +141,7 @@ export function moreAnswerUI(q, send, opts = {}) {
           chosen[i] >= 0 ? el('button', { type: 'button', class: 'mo-x', 'aria-label': '✕', onclick: (e) => { e.stopPropagation(); chosen[i] = -1; active = i; draw(); } }, '✕') : null)));
       };
       draw();
-      wrap.append(el('div', { class: 'mo-hint' }, T.labelHint), pic, pool, list, sendBtn(() => {
-        if (chosen.some((v) => v < 0)) return say(T.labelMissing);
-        lockAnd(chosen);
-      }));
+      wrap.append(el('div', { class: 'mo-hint' }, T.labelHint), pic, pool, list, btn);
       return [wrap];
     }
     case 'scale': {
@@ -106,7 +150,10 @@ export function moreAnswerUI(q, send, opts = {}) {
       if (s.kind === 'slider') {
         const out = el('div', { class: 'mo-slider-val' }, '50');
         const range = el('input', { type: 'range', min: 0, max: 100, value: 50, class: 'mo-range', oninput: (e) => { out.textContent = e.target.value; } });
-        wrap.append(el('div', { class: 'mo-hint' }, T.sliderHint), out, range, ends, sendBtn(() => lockAnd(Number(range.value))));
+        const btn = sendBtn(() => lockAnd(Number(range.value)), true);
+        // Stačí se jezdce dotknout – i prostřední hodnota je platná odpověď.
+        for (const ev of ['pointerdown', 'input', 'keydown']) range.addEventListener(ev, () => { btn.disabled = false; });
+        wrap.append(el('div', { class: 'mo-hint' }, T.sliderHint), out, range, ends, btn);
         return [wrap];
       }
       const vals = Array.from({ length: s.max - s.min + 1 }, (_, i) => s.min + i);
@@ -119,7 +166,7 @@ export function moreAnswerUI(q, send, opts = {}) {
         return [wrap];
       }
       wrap.append(el('div', { class: 'mo-hint' }, T.numHint),
-        el('div', { class: `mo-nums${vals.length > 6 ? ' many' : ''}` }, vals.map((v) => el('button', { type: 'button', class: 'mo-num', onclick: (e) => { e.target.classList.add('on'); lockAnd(v); } }, String(v)))), ends);
+        el('div', { class: 'mo-numrow', style: `--n:${vals.length}` }, vals.map((v, i) => el('button', { type: 'button', class: 'mo-num', style: `--h:${Math.round((i / (vals.length - 1 || 1)) * 130)}`, onclick: (e) => { e.target.classList.add('on'); lockAnd(v); } }, String(v)))), ends);
       return [wrap];
     }
     case 'draw':
@@ -138,6 +185,10 @@ function drawUI(q, done, say) {
   const strokes = [];
   let color = PENS[0], size = 6, eraser = false, cur = null;
   let bg = null;
+  // Tahy mají vlastní vrstvu: guma maže jen kresbu, ne mřížku nebo obrázek pod ní.
+  const layer = document.createElement('canvas');
+  layer.width = W; layer.height = H;
+  const lx = layer.getContext('2d');
   const paintBg = () => {
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
     if (q.draw?.grid) {
@@ -148,13 +199,20 @@ function drawUI(q, done, say) {
     if (bg) { const r = Math.min(W / bg.width, H / bg.height); ctx.drawImage(bg, (W - bg.width * r) / 2, (H - bg.height * r) / 2, bg.width * r, bg.height * r); }
   };
   const stroke = (s) => {
-    ctx.strokeStyle = s.eraser ? '#fff' : s.color; ctx.lineWidth = s.size; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.beginPath();
-    s.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-    if (s.pts.length === 1) ctx.lineTo(s.pts[0][0] + .1, s.pts[0][1]);
-    ctx.stroke();
+    lx.globalCompositeOperation = s.eraser ? 'destination-out' : 'source-over';
+    lx.strokeStyle = s.color; lx.lineWidth = s.size; lx.lineCap = 'round'; lx.lineJoin = 'round';
+    lx.beginPath();
+    s.pts.forEach(([x, y], i) => (i ? lx.lineTo(x, y) : lx.moveTo(x, y)));
+    if (s.pts.length === 1) lx.lineTo(s.pts[0][0] + .1, s.pts[0][1]);
+    lx.stroke();
   };
-  const redraw = () => { paintBg(); strokes.forEach(stroke); };
+  const compose = () => { paintBg(); ctx.drawImage(layer, 0, 0); };
+  // Odeslat jde, až je na plátně aspoň jeden tah pera.
+  // „Smazat vše“ je taky krok, takže ho jde vzít zpět.
+  const live = () => strokes.slice(strokes.map((s) => Boolean(s.clear)).lastIndexOf(true) + 1);
+  const syncSend = () => { if (send) send.disabled = !live().some((s) => !s.eraser); };
+  let send = null;
+  const redraw = () => { lx.clearRect(0, 0, W, H); live().forEach(stroke); compose(); syncSend(); };
   // Obrázek k otázce jako podklad (jen z vlastního serveru – cizí obrázek by kresbu nedovolil uložit).
   if (q.media?.kind === 'image' && q.media.url?.startsWith('/')) {
     const im = new Image();
@@ -169,14 +227,16 @@ function drawUI(q, done, say) {
     cur = { color, size: eraser ? size * 4 : size, eraser, pts: [pos(e)] };
     strokes.push(cur);
     stroke(cur);
+    compose();
+    syncSend();
   });
   canvas.addEventListener('pointermove', (e) => {
     if (!cur) return;
     const p = pos(e), last = cur.pts.at(-1);
     if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 1.5) return;
     cur.pts.push(p);
-    ctx.strokeStyle = cur.eraser ? '#fff' : cur.color; ctx.lineWidth = cur.size; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(...last); ctx.lineTo(...p); ctx.stroke();
+    stroke({ ...cur, pts: [last, p] });
+    compose();
   });
   const end = () => { cur = null; };
   canvas.addEventListener('pointerup', end);
@@ -184,20 +244,20 @@ function drawUI(q, done, say) {
 
   const pens = PENS.map((c) => el('button', { type: 'button', class: `mo-pen${c === color ? ' on' : ''}`, style: { background: c }, 'aria-label': c,
     onclick: () => { color = c; eraser = false; syncTools(); } }));
-  const sizes = [3, 6, 14].map((s) => el('button', { type: 'button', class: `mo-size${s === size ? ' on' : ''}`, 'aria-label': `${s}`,
+  const sizes = [3, 6, 14].map((s) => el('button', { type: 'button', class: `mo-size${s === size ? ' on' : ''}`, 'aria-label': `${T.size} ${s}`,
     onclick: () => { size = s; syncTools(); } }, el('i', { style: { width: `${s + 2}px`, height: `${s + 2}px` } })));
-  const eraserBtn = el('button', { type: 'button', class: 'mo-tool', onclick: () => { eraser = !eraser; syncTools(); } }, `🧽 ${T.eraser}`);
+  const eraserBtn = el('button', { type: 'button', class: 'mo-tool', title: T.eraser, 'aria-label': T.eraser, onclick: () => { eraser = !eraser; syncTools(); } }, '🧽');
   const syncTools = () => {
     pens.forEach((b, i) => b.classList.toggle('on', !eraser && PENS[i] === color));
     sizes.forEach((b, i) => b.classList.toggle('on', [3, 6, 14][i] === size));
     eraserBtn.classList.toggle('on', eraser);
   };
-  const tools = el('div', { class: 'mo-tools' }, pens, el('span', { class: 'mo-sep' }), sizes, eraserBtn);
-  const row2 = el('div', { class: 'mo-tools' },
-    el('button', { type: 'button', class: 'btn small secondary', onclick: () => { strokes.pop(); redraw(); } }, T.undo),
-    el('button', { type: 'button', class: 'btn small secondary', onclick: () => { if (strokes.length && confirm(`${T.clear}?`)) { strokes.length = 0; redraw(); } } }, T.clear));
-  const send = el('button', { class: 'btn big mo-send', type: 'button', onclick: () => {
-    if (!strokes.length) return say(T.empty);
+  const tools = el('div', { class: 'mo-tools' }, pens);
+  const step = (icon, name, fn) => el('button', { type: 'button', class: 'mo-tool', title: name, 'aria-label': name, onclick: fn }, icon);
+  const row2 = el('div', { class: 'mo-tools' }, sizes, el('span', { class: 'mo-sep' }), eraserBtn,
+    step('↶', T.undo, () => { strokes.pop(); redraw(); }), step('🗑️', T.clear, () => { if (live().length) { strokes.push({ clear: true }); redraw(); } }));
+  send = el('button', { class: 'btn big mo-send', type: 'button', disabled: true, onclick: () => {
+    if (!live().some((s) => !s.eraser)) return say(T.empty);
     let data = canvas.toDataURL('image/webp', 0.72);
     if (!data.startsWith('data:image/webp')) data = canvas.toDataURL('image/jpeg', 0.75);
     if (data.length > 440000) data = canvas.toDataURL('image/jpeg', 0.5);
